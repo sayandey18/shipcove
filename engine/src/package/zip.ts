@@ -18,6 +18,8 @@ export interface ZipFileInput {
   sourcePath: string;
   size: number;
   mtime: Date;
+  /** Put the file in without compression (already-compressed media, or data that compresses too well). */
+  store?: boolean;
 }
 
 export interface WriteZipOptions {
@@ -89,7 +91,7 @@ export async function writeZip(options: WriteZipOptions): Promise<WriteZipResult
     // yazl asks for each stream only when it reaches that entry, so one file is open at a time.
     zip.addReadStreamLazy(
       file.archivePath,
-      { mtime: file.mtime, mode: 0o100644, compress: !shouldStore(file.archivePath), size: file.size },
+      { mtime: file.mtime, mode: 0o100644, compress: !(file.store || shouldStore(file.archivePath)), size: file.size },
       (cb) => {
         const hash = createHash('sha256');
         const read = createReadStream(file.sourcePath);

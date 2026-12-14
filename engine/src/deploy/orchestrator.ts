@@ -316,6 +316,11 @@ export async function runJob(args: {
   let lastStep: string | null = null;
   let failingSince: number | undefined;
   let final: ApplyResponse | undefined;
+  const order = phase === 'apply' ? DEPLOY_STEPS : ROLLBACK_STEPS;
+  const startStep = (step: string) => {
+    if (step === 'backup_db') bus.phase('backup', 'start', STEP_LABELS.backup_db as string);
+    bus.step(phase, step, 'running', STEP_LABELS[step] ?? step);
+  };
   bus.phase(phase, 'start', phase === 'apply' ? 'Applying the deployment on the server' : 'Rolling back on the server');
 
   while (!final) {
@@ -346,10 +351,13 @@ export async function runJob(args: {
     }
 
     if (answer.step && answer.step !== lastStep) {
-      if (lastStep) bus.step(phase, lastStep, 'done', STEP_LABELS[lastStep] ?? lastStep);
+      // One apply call can run several steps; report each step passed, in order.
+      for (const passed of stepsBetween(order, lastStep, answer.step)) {
+        if (passed !== lastStep) startStep(passed);
+        bus.step(phase, passed, 'done', STEP_LABELS[passed] ?? passed);
+      }
       lastStep = answer.step;
-      if (answer.step === 'backup_db') bus.phase('backup', 'start', STEP_LABELS.backup_db as string);
-      bus.step(phase, answer.step, 'running', STEP_LABELS[answer.step] ?? answer.step);
+      startStep(answer.step);
     }
     const percent = Math.max(0, Math.min(100, Math.round((answer.progress ?? 0) * 100)));
     bus.progress(phase, percent, 100, 'percent', answer.message ?? (answer.step ? STEP_LABELS[answer.step] : undefined));
@@ -374,12 +382,37 @@ export async function runJob(args: {
     progress: final.progress,
     error: final.error ?? null,
   };
-  if (lastStep) {
-    bus.step(phase, lastStep, final.status === 'completed' ? 'done' : 'failed', final.message ?? STEP_LABELS[lastStep] ?? lastStep);
+  if (final.status === 'completed') {
+    // Steps the last call finished without the client seeing them start.
+    const finalStep = final.step && order.includes(final.step) ? final.step : order[order.length - 1]!;
+    for (const passed of stepsBetween(order, lastStep, finalStep)) {
+      if (passed !== lastStep) startStep(passed);
+      bus.step(phase, passed, 'done', STEP_LABELS[passed] ?? passed);
+    }
+    if (finalStep !== lastStep) startStep(finalStep);
+    bus.step(phase, finalStep, 'done', final.message ?? STEP_LABELS[finalStep] ?? finalStep);
+  } else if (lastStep) {
+    bus.step(phase, lastStep, 'failed', final.message ?? STEP_LABELS[lastStep] ?? lastStep);
   }
   if (summary.backup?.available) bus.phase('backup', 'done', 'Backup of the live site saved on the server');
   bus.phase(phase, 'done', final.status === 'completed' ? 'Job completed' : `Job ${final.status}`);
   return { job: summary, final };
+}
+
+/** The steps of each job kind, in order (PROTOCOL.md §3.5). */
+export const DEPLOY_STEPS: readonly string[] = ['preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup'];
+export const ROLLBACK_STEPS: readonly string[] = ['preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup'];
+
+/**
+ * Steps finished when the job moves from `from` to `to`: `from` itself and
+ * everything between them. Unknown step names fall back to just `from`.
+ */
+export function stepsBetween(order: readonly string[], from: string | null, to: string): string[] {
+  const end = order.indexOf(to);
+  if (end < 0) return from ? [from] : [];
+  const start = from === null ? 0 : order.indexOf(from);
+  if (start < 0) return from ? [from] : [];
+  return order.slice(start, Math.max(start, end));
 }
 
 async function pullLogs(client: WPShipClient, bus: EventBus, jobId: string, after: number, phase: Phase): Promise<number> {

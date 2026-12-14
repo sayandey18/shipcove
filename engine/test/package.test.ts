@@ -179,4 +179,29 @@ describe('building a package from a Studio site', () => {
     const sum = (await readFile(built.file)).length;
     expect(sum).toBe(built.bytes);
   });
+  it('stores very repetitive large files uncompressed so the server zip-bomb guard accepts them', async () => {
+    const copy = await makeStudioSite();
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-ratio-'));
+    try {
+      await writeFile(path.join(copy, 'wp-content/uploads/repetitive.txt'), 'Lorem ipsum '.repeat(300_000));
+      const logs: string[] = [];
+      const pkg = await buildPackage({
+        site: { path: copy, localUrl: 'http://localhost:8881', phpVersion: '8.3' },
+        outFile: path.join(dir, 'p.zip'),
+        dbStrategy: 'converter',
+        onEvent: (e) => { if (e.type === 'log') logs.push(e.message); },
+      });
+      const entry = (await listZip(pkg.file)).find((e) => e.name === 'wp-content/uploads/repetitive.txt')!;
+      expect(entry.compressedSize).toBe(entry.uncompressedSize);
+      expect(logs.some((m) => m.includes('without compression'))).toBe(true);
+      // Smaller files still get compressed.
+      const db = (await listZip(pkg.file)).find((e) => e.name === 'database.sql')!;
+      expect(db.compressedSize).toBeLessThan(db.uncompressedSize);
+      await verifyPackage(pkg.file, { deep: true });
+      await pkg.cleanup();
+    } finally {
+      await rm(copy, { recursive: true, force: true });
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });
