@@ -1,0 +1,171 @@
+/**
+ * Data shapes shared by the main process, the preload bridge and the renderer.
+ *
+ * Nothing in here may carry a target's secret: secrets stay in the main process
+ * (see src/main/targets-store.ts) and never cross the IPC bridge after save.
+ */
+
+export type DatabaseKind = 'sqlite' | 'mysql' | 'unknown';
+
+/** A WordPress Studio site found on this machine (or added by path). */
+export interface StudioSite {
+  /** Stable id (the engine's id, or a hash of the path). */
+  id: string;
+  name: string;
+  /** Absolute path of the site's folder. */
+  path: string;
+  /** The local URL Studio serves it on, when known. */
+  localUrl?: string;
+  wpVersion?: string;
+  phpVersion?: string;
+  /** Studio sites use SQLite by default; never assume MySQL. */
+  database: DatabaseKind;
+  source: 'studio' | 'manual';
+}
+
+/** A saved Plesk target as the renderer sees it: no secret, ever. */
+export interface TargetPublic {
+  id: string;
+  name: string;
+  /** https:// URL of the production WordPress site running the receiver plugin. */
+  productionUrl: string;
+  keyId: string;
+  /** True when an encrypted secret is stored for this target. */
+  hasSecret: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastConnection?: ConnectionResult;
+}
+
+/** What the renderer sends to create or edit a target. */
+export interface TargetInput {
+  name: string;
+  productionUrl: string;
+  keyId: string;
+  /** Required on create. On edit, omit or leave empty to keep the stored secret. */
+  secret?: string;
+}
+
+export interface ConnectionResult {
+  ok: boolean;
+  checkedAt: string;
+  /** Short human summary, for example "Receiver plugin 1.0.0 reachable". */
+  message: string;
+  pluginVersion?: string;
+  wpVersion?: string;
+  phpVersion?: string;
+  /** Upload limit the server reports, in bytes. */
+  maxUploadBytes?: number;
+}
+
+/**
+ * Deploy steps: export, package and upload run on this computer; the rest are
+ * the server job steps named in docs/PROTOCOL.md section 3.5.
+ */
+export type DeployStepId =
+  | 'export'
+  | 'package'
+  | 'upload'
+  | 'preflight'
+  | 'extract'
+  | 'db_import'
+  | 'db_prepare'
+  | 'db_replace'
+  | 'backup_db'
+  | 'swap'
+  | 'cleanup';
+
+export type RollbackStepId = 'preflight' | 'db_import' | 'db_prepare' | 'backup_db' | 'swap' | 'cleanup';
+
+export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+/** The receiver plugin reports "warning"; the app accepts both spellings. */
+export type IncomingLogLevel = LogLevel | 'warning';
+
+/** Events the engine emits while it works. The renderer only renders these. */
+export type EngineEvent =
+  | { type: 'step'; step: string; status: Exclude<StepStatus, 'pending'>; message?: string }
+  /** current/total in `unit`; for server steps the engine may send a fraction as current 0..1 with total 1. */
+  | { type: 'progress'; step: string; current: number; total: number; unit?: 'bytes' | 'files' | 'rows' }
+  | { type: 'log'; level: IncomingLogLevel; message: string; at: string }
+  | { type: 'error'; code: string; message: string; step?: string; hint?: string };
+
+export type RunKind = 'deploy' | 'rollback';
+
+export interface RunStarted {
+  runId: string;
+  kind: RunKind;
+  siteId?: string;
+  targetId: string;
+  startedAt: string;
+}
+
+export type RunOutcome =
+  | { status: 'succeeded'; deploymentId?: string; backupId?: string; finishedAt: string }
+  | { status: 'failed'; error: AppErrorPayload; finishedAt: string }
+  | { status: 'cancelled'; finishedAt: string };
+
+/** One push from main to renderer about a run. */
+export type RunMessage =
+  | { runId: string; kind: 'event'; event: EngineEvent }
+  | { runId: string; kind: 'finished'; outcome: RunOutcome };
+
+/** Job statuses defined by docs/PROTOCOL.md (receiver plugin). */
+export type JobStatus = 'uploading' | 'uploaded' | 'ready' | 'applying' | 'completed' | 'failed' | 'cancelled';
+
+/** One job from the receiver plugin's history (GET /deployments), newest first. */
+export interface HistoryEntry {
+  /** Job id the server assigned (26 chars of [0-9a-z]). */
+  id: string;
+  kind: 'deploy' | 'rollback';
+  status: JobStatus;
+  createdAt: string;
+  finishedAt?: string | null;
+  /** Studio URL the package came from. */
+  sourceUrl?: string;
+  targetUrl?: string;
+  error?: string | null;
+  /** On failure: true when production was restored after a partial swap. */
+  reverted?: boolean;
+  /** The pre-deploy backup (database dump and old folders) still exists on the server. */
+  backupAvailable: boolean;
+  /** Set on rollback jobs: the job they undid. */
+  rollbackOf?: string | null;
+  /** Set on jobs that were rolled back: the rollback job. */
+  rolledBackBy?: string | null;
+  warnings?: string[];
+}
+
+/** Options the user picks at publish time. */
+export interface DeployOptions {
+  /** Keep production's users and usermeta tables instead of the Studio site's. */
+  preserveUsers: boolean;
+}
+
+export interface EngineStatus {
+  wired: boolean;
+  /** Version of the engine package, when wired. */
+  version?: string;
+  /** Why it is not wired, shown to the user as is. */
+  reason?: string;
+}
+
+export interface StorageStatus {
+  /** OS-backed encryption for secrets is available (DPAPI on Windows). */
+  available: boolean;
+  /** Linux only: the backend Electron picked. "basic_text" is not real encryption. */
+  backend?: string;
+}
+
+/** Errors crossing IPC are plain data. */
+export interface AppErrorPayload {
+  code: string;
+  message: string;
+  hint?: string;
+  step?: string;
+}
+
+/** Every IPC call returns this envelope so errors keep their code and hint. */
+export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: AppErrorPayload };

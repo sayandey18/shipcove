@@ -1,0 +1,110 @@
+import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron';
+import path from 'node:path';
+import { createEngine } from './engine';
+import { toErrorPayload } from './errors';
+import { createHandlers } from './handlers';
+import { RunManager } from './run-manager';
+import { hardenApp, isTrustedSender } from './security';
+import { SettingsStore } from './settings-store';
+import { TargetsStore } from './targets-store';
+import { IPC, RUN_CHANNEL } from '../shared/ipc';
+import type { IpcResult, RunMessage } from '../shared/types';
+
+const RENDERER_INDEX = path.join(__dirname, '..', 'renderer', 'index.html');
+const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.cjs');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+hardenApp(RENDERER_INDEX);
+
+let mainWindow: BrowserWindow | null = null;
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1180,
+    height: 780,
+    minWidth: 900,
+    minHeight: 600,
+    title: 'WPShip',
+    backgroundColor: '#f8fafc',
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+  win.once('ready-to-show', () => win.show());
+  void win.loadFile(RENDERER_INDEX);
+  return win;
+}
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+void app.whenReady().then(() => {
+  const userData = app.getPath('userData');
+  const send = (message: RunMessage) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(RUN_CHANNEL, message);
+  };
+
+  const handlers = createHandlers({
+    engine: createEngine(),
+    targets: new TargetsStore(path.join(userData, 'targets.json'), safeStorage),
+    settings: new SettingsStore(path.join(userData, 'settings.json')),
+    runs: new RunManager(send),
+    appVersion: app.getVersion(),
+    platform: process.platform,
+    workDir: path.join(app.getPath('temp'), 'wpship-work'),
+    receiverZip: app.isPackaged ? path.join(process.resourcesPath, 'wpship-receiver.zip') : (process.env.WPSHIP_RECEIVER_ZIP ?? null),
+    pickSaveFile: async (defaultName) => {
+      const options = { title: 'Save the WPShip receiver plugin', defaultPath: defaultName, filters: [{ name: 'ZIP', extensions: ['zip'] }] };
+      const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+      return result.canceled || !result.filePath ? null : result.filePath;
+    },
+    pickFolder: async () => {
+      const options = { title: 'Choose a WordPress site folder', properties: ['openDirectory' as const] };
+      const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    },
+  });
+
+  for (const channel of Object.values(IPC)) {
+    const handler = handlers[channel];
+    if (!handler) throw new Error(`No handler for ${channel}`);
+    ipcMain.handle(channel, async (event, ...args): Promise<IpcResult<unknown>> => {
+      if (!isTrustedSender(event.senderFrame?.url, RENDERER_INDEX))
+        return { ok: false, error: { code: 'FORBIDDEN', message: 'Request refused.' } };
+      try {
+        return { ok: true, value: await handler(...args) };
+      } catch (error) {
+        return { ok: false, error: toErrorPayload(error) };
+      }
+    });
+  }
+
+  mainWindow = createWindow();
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
