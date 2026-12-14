@@ -163,17 +163,20 @@ export async function runChecks(ctx, checks) {
       for (const kind of ['flip-byte', 'modified-file', 'extra-file', 'path-traversal', 'outside-wp-content']) {
         const file = tamperPackage(pkg.file, kind, path.join(ctx.work, 'tamper'));
         const res = await client.upload(file, pkg.manifest, kind === 'flip-byte' ? { sha256Override: pkg.sha256 } : {});
+        // Only a refusal for the right reason counts: a rate limit or a busy
+        // server means the case did not really run.
+        const VALIDATION = ['wpship_checksum_mismatch', 'wpship_invalid_package', 'wpship_bad_manifest', 'wpship_missing_chunks', 'wpship_bad_chunk'];
         let refused = false;
         let detail = '';
         if (res.init.status !== 201) {
-          refused = res.init.status >= 400;
+          refused = VALIDATION.includes(res.init.data?.code);
           detail = `init HTTP ${res.init.status} ${res.init.data?.code || ''}`;
         } else if (res.chunk) {
-          refused = true;
+          refused = VALIDATION.includes(res.chunk.data?.code);
           detail = `chunk HTTP ${res.chunk.status} ${res.chunk.data?.code || ''}`;
         } else if (res.finalize.status !== 200) {
-          refused = true;
-          detail = `finalize HTTP ${res.finalize.status} ${res.finalize.data?.code || ''}`;
+          refused = VALIDATION.includes(res.finalize.data?.code);
+          detail = `finalize HTTP ${res.finalize.status} ${res.finalize.data?.code || ''} ${JSON.stringify(res.finalize.data?.data?.problems || '').slice(0, 160)}`;
         } else {
           // Accepted at finalize: it must still fail during apply without touching production.
           const applied = await client.applyUntilDone(res.id);
@@ -192,6 +195,7 @@ export async function runChecks(ctx, checks) {
   // ---------------------------------------------------------------- history
   try {
     const history = await client.request('GET', '/deployments');
+    if (history.status !== 200) throw new Error(`history: HTTP ${history.status} ${history.data?.code || ''}`);
     const items = history.data?.items || [];
     const found = items.find((j) => j.id === deployResult.id);
     check('deployment history lists the deploy as completed', !!found && found.status === 'completed' && found.backup?.available === true, found ? `${found.status}, backup ${found.backup?.available}` : `${items.length} items, deploy ${deployResult.id} not found`);

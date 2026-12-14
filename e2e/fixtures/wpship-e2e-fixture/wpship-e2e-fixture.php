@@ -11,6 +11,6 @@ defined( 'ABSPATH' ) || exit;
 add_shortcode(
 	'wpship_marker',
 	static function () {
-		return '<span class="wpship-marker">' . esc_html( get_option( 'wpship_e2e_marker', 'missing' ) ) . '</span>';
+		return '<span class="wpship-marker">' . esc_html( get_option( 'e2efix_marker', 'missing' ) ) . '</span>';
 	}
 );
