@@ -9,17 +9,20 @@ should work in theory. It is updated with each release.
   Plesk-like stack (nginx TLS proxy in front of Apache + PHP 8.2, MySQL 8.0,
   shared-hosting PHP limits) in Docker on Linux. Real Plesk differences that
   are not covered: Plesk's ModSecurity rule sets, PHP-FPM process limits,
-  per-subscription disk quotas, MariaDB instead of MySQL, and the `private`
-  folder layout used for backups.
+  per-subscription disk quotas, and the `private` folder layout used for
+  backups. Both MySQL 8.0 and MariaDB 10.11 are tested as the production
+  database.
 - **WordPress Studio itself has not been run in tests.** Studio is a desktop
   app; CI cannot drive it. The suite builds a site with the same layout and
   the same official SQLite Database Integration plugin that Studio uses
-  (versions v2.2.23 and v3.2.1). Studio releases that change their site layout
+  (versions v2.2.23 and v3.2.1, both deployed successfully; the engine
+  converts the database itself, Studio's CLI is not needed). Studio releases that change their site layout
   or bundle a different SQLite plugin version may need engine updates.
-- **The deploy path is tested end to end on Linux only.** The Windows build
-  is compiled, packaged and launched in CI (the app starts and stays up), and
-  the engine's unit tests run on Windows, but a full publish from Windows to a
-  server has not been run automatically.
+- **The deploy path is tested end to end on Linux only.** The full publish and
+  rollback is tested both through the engine and by pressing the desktop app's
+  own buttons, but on Linux. The Windows build is compiled, installed, launched
+  and uninstalled in CI, and the engine's and app's unit tests run on Windows,
+  but a full publish from Windows to a server has not been run automatically.
 - Tested with WordPress 7.2 on both sides. PHP 7.4/8.1/8.3 for the plugin's
   syntax and unit tests; the end-to-end target runs PHP 8.2.
 
@@ -28,7 +31,11 @@ should work in theory. It is updated with each release.
 - **Publishing replaces production.** Content created on production after the
   last publish (orders, comments, form entries, new users) is overwritten. There
   is no merge or selective sync.
-- **Users come from Studio by default** (see Setup, *Users and passwords*).
+- **Production keeps its own users by default.** With *Keep production's user
+  accounts* on, posts keep the author IDs they have in Studio, so those authors
+  must already exist on production; otherwise those posts end up without an
+  author. With it off, production's users and passwords are replaced by
+  Studio's.
 - **Multisite is not supported.**
 - WordPress core files and `wp-config.php` on production are not updated;
   update WordPress core on production separately (Plesk WordPress Toolkit).
