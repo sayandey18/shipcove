@@ -10,14 +10,14 @@ require __DIR__ . '/bootstrap.php';
 
 $site = rtrim( $argv[1] ?? home_url(), '/' );
 
-if ( get_option( 'wpship_e2e_seeded' ) ) {
+if ( get_option( 'e2efix_seeded' ) ) {
 	echo "already seeded\n";
 	exit( 0 );
 }
 
 update_option( 'blogdescription', 'Built locally in Studio' );
 update_option( 'permalink_structure', '/%postname%/' );
-update_option( 'wpship_e2e_marker', 'marker-from-studio' );
+update_option( 'e2efix_marker', 'marker-from-studio' );
 
 // Child theme of twentytwentythree.
 switch_theme( 'wpship-e2e-child' );
@@ -90,8 +90,8 @@ $post_id = wp_insert_post(
 		'post_content' => '<!-- wp:image --><figure class="wp-block-image"><img src="' . $small_url . '" alt=""/></figure><!-- /wp:image -->'
 			. '<!-- wp:paragraph --><p>Large file: <a href="' . $large_url . '">download</a>. Escaped JSON URL: ' . str_replace( '/', '\\/', $site ) . '\\/about-studio-source\\/</p><!-- /wp:paragraph -->',
 		'meta_input'   => array(
-			'wpship_e2e_meta_url' => $site . '/about-studio-source/',
-			'wpship_e2e_meta_arr' => array(
+			'e2efix_meta_url' => $site . '/about-studio-source/',
+			'e2efix_meta_arr' => array(
 				'link' => $site . '/hello-from-studio/',
 				'deep' => array( 'img' => $small_url ),
 			),
@@ -115,7 +115,7 @@ wp_insert_post(
 
 // Serialized option containing URLs: after replacement it must still unserialize.
 update_option(
-	'wpship_e2e_serialized',
+	'e2efix_serialized',
 	array(
 		'home'   => $site,
 		'nested' => array(
@@ -135,5 +135,5 @@ wp_insert_user(
 	)
 );
 
-update_option( 'wpship_e2e_seeded', 1 );
+update_option( 'e2efix_seeded', 1 );
 echo "seeded source at $site\n";

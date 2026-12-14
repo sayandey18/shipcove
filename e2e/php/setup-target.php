@@ -4,7 +4,7 @@
  * so the suite can tell a rollback from a no-op and a deploy from a merge.
  */
 require __DIR__ . '/bootstrap.php';
-if ( get_option( 'wpship_e2e_target_seeded' ) ) {
+if ( get_option( 'e2efix_target_seeded' ) ) {
 	echo "target already seeded\n";
 	exit( 0 );
 }
@@ -20,5 +20,5 @@ $id = wp_insert_post(
 if ( is_wp_error( $id ) ) {
 	e2e_fail( $id->get_error_message() );
 }
-update_option( 'wpship_e2e_target_seeded', 1 );
+update_option( 'e2efix_target_seeded', 1 );
 echo "target seeded\n";

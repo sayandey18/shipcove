@@ -21,14 +21,14 @@ $out = array(
 	'files'     => array(),
 );
 
-foreach ( array( 'siteurl', 'home', 'blogname', 'blogdescription', 'template', 'stylesheet', 'permalink_structure', 'wpship_e2e_marker' ) as $name ) {
+foreach ( array( 'siteurl', 'home', 'blogname', 'blogdescription', 'template', 'stylesheet', 'permalink_structure', 'e2efix_marker' ) as $name ) {
 	$out['options'][ $name ] = get_option( $name );
 }
 $out['options']['active_plugins'] = array_values( (array) get_option( 'active_plugins', array() ) );
 sort( $out['options']['active_plugins'] );
 
 // Raw serialized value straight from the table, and whether it unserializes.
-$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", 'wpship_e2e_serialized' ) );
+$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", 'e2efix_serialized' ) );
 $out['serialized'] = array(
 	'present'      => null !== $raw,
 	'unserializes' => null !== $raw && false !== @unserialize( $raw, array( 'allowed_classes' => array( 'stdClass' ) ) ),
@@ -45,7 +45,7 @@ $posts = get_posts(
 	)
 );
 foreach ( $posts as $p ) {
-	$meta_arr       = get_post_meta( $p->ID, 'wpship_e2e_meta_arr', true );
+	$meta_arr       = get_post_meta( $p->ID, 'e2efix_meta_arr', true );
 	$out['posts'][] = array(
 		'title'         => $p->post_title,
 		'type'          => $p->post_type,
@@ -53,7 +53,7 @@ foreach ( $posts as $p ) {
 		'name'          => $p->post_name,
 		'content_sha1'  => sha1( $p->post_content ),
 		'content'       => strlen( $p->post_content ) < 4000 ? $p->post_content : null,
-		'meta_url'      => get_post_meta( $p->ID, 'wpship_e2e_meta_url', true ),
+		'meta_url'      => get_post_meta( $p->ID, 'e2efix_meta_url', true ),
 		'meta_arr'      => is_array( $meta_arr ) ? $meta_arr : null,
 		'has_thumbnail' => has_post_thumbnail( $p ),
 	);
@@ -87,7 +87,14 @@ foreach ( get_users( array( 'orderby' => 'login' ) ) as $u ) {
 }
 
 // Count needles across all text-like columns of all tables with our prefix.
-$tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) );
+// The receiver plugin's own tables (<prefix>wpship_*) log the source URL by
+// design; they are not site content.
+$tables = array_filter(
+	$wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) ),
+	static function ( $t ) use ( $wpdb ) {
+		return 0 !== strpos( $t, $wpdb->prefix . 'wpship_' );
+	}
+);
 foreach ( $needles as $needle ) {
 	$total = 0;
 	$where = array();
