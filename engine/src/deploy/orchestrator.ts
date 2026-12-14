@@ -1,0 +1,509 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { stat } from 'node:fs/promises';
+import { WPShipError, isWPShipError, throwIfAborted, toWPShipError } from '../errors';
+import { EventBus, type LogLevel, type Phase } from '../events';
+import { WPShipClient, type ClientOptions } from '../http/client';
+import type { SiteConnection } from '../http/connection';
+import { PROTOCOL_VERSION, type ApplyResponse, type Job, type ServerStatus } from '../http/types';
+import { buildPackage, formatBytes, type BuildPackageOptions, type BuiltPackage } from '../package/builder';
+import type { PackageManifest } from '../package/manifest';
+import { DEFAULT_LIMITS, verifyPackage, type PackageLimits } from '../package/verify';
+import { sha256File } from '../package/zip';
+import { expectedChunks, uploadChunks } from './uploader';
+
+/** Steps after which production has been changed; a cancel is not honoured from here on. */
+const POINT_OF_NO_RETURN = new Set(['swap', 'cleanup']);
+
+const STEP_LABELS: Record<string, string> = {
+  preflight: 'Checking the package and the server',
+  extract: 'Unpacking files into a staging folder',
+  db_import: 'Importing the database into temporary tables',
+  db_prepare: 'Preparing the imported database',
+  db_replace: 'Replacing the local address with the live address',
+  backup_db: 'Backing up the live database',
+  swap: 'Switching the live site to the new version',
+  cleanup: 'Cleaning up',
+};
+
+export interface ConnectOptions {
+  connection: SiteConnection;
+  client?: ClientOptions;
+  bus?: EventBus;
+  signal?: AbortSignal;
+}
+
+export interface DeployOptions extends ConnectOptions {
+  /** Build a fresh package from this Studio site... */
+  site?: BuildPackageOptions['site'];
+  /** ...or upload a package that was built earlier. */
+  packageFile?: string;
+  build?: Omit<BuildPackageOptions, 'site' | 'bus' | 'signal' | 'limits' | 'maxSqlStatementBytes'>;
+  /** Keep the production users and usermeta tables (PROTOCOL.md §6.4). Default false. */
+  preserveUsers?: boolean;
+  /** Keep the built package on disk after the deployment. Default false. */
+  keepPackage?: boolean;
+  /** Called with the deployment id as soon as the server has created it. */
+  onDeploymentCreated?: (id: string) => void;
+}
+
+export interface DeployResult {
+  deploymentId: string;
+  job: Job;
+  status: 'completed';
+  sourceUrl: string;
+  targetUrl: string | undefined;
+  package: { file: string | undefined; sha256: string; bytes: number };
+  warnings: string[];
+  durationMs: number;
+}
+
+export interface RunJobResult {
+  job: Job;
+  final: ApplyResponse;
+}
+
+/** Opens a client and checks that the receiver speaks our protocol. */
+export async function connect(options: ConnectOptions): Promise<{ client: WPShipClient; status: ServerStatus }> {
+  const bus = options.bus ?? new EventBus();
+  bus.redactor.add(options.connection.secret);
+  bus.phase('connect', 'start', `Connecting to ${options.connection.url}`);
+  const client = new WPShipClient(options.connection, {
+    ...options.client,
+    redactor: bus.redactor,
+    log: (level, message) => {
+      options.client?.log?.(level, message);
+      bus.log(level, message, 'connect');
+    },
+  });
+  const status = await client.status(options.signal);
+  checkServerStatus(status);
+  if (!status.https) {
+    bus.log('warn', 'The server reports that this request did not arrive over HTTPS. Only use this for local testing.', 'connect');
+  }
+  bus.phase(
+    'connect',
+    'done',
+    `Connected to ${status.siteUrl}: WPShip Receiver ${status.pluginVersion}, WordPress ${status.wpVersion}, PHP ${status.phpVersion}`,
+  );
+  return { client, status };
+}
+
+export function checkServerStatus(status: ServerStatus): void {
+  if (!status || typeof status !== 'object' || status.plugin !== 'wpship-receiver') {
+    throw new WPShipError('PROTOCOL_MISMATCH', 'The site answered, but not as the WPShip Receiver plugin.');
+  }
+  if (status.protocol !== PROTOCOL_VERSION) {
+    throw new WPShipError(
+      'PROTOCOL_MISMATCH',
+      `The plugin speaks protocol version ${status.protocol}, this app speaks version ${PROTOCOL_VERSION}. Update whichever is older.`,
+    );
+  }
+  const limits = status.limits;
+  if (!limits || !(limits.chunkSize > 0) || !(limits.maxPackageBytes > 0)) {
+    throw new WPShipError('PROTOCOL_MISMATCH', 'The plugin did not report its upload limits.');
+  }
+  if (!Array.isArray(status.capabilities) || !status.capabilities.includes('chunked-upload')) {
+    throw new WPShipError('PROTOCOL_MISMATCH', 'The plugin does not support chunked uploads.');
+  }
+}
+
+export function limitsFromStatus(status: ServerStatus): PackageLimits {
+  return {
+    maxPackageBytes: status.limits.maxPackageBytes || DEFAULT_LIMITS.maxPackageBytes,
+    maxUncompressedBytes: status.limits.maxUncompressedBytes || DEFAULT_LIMITS.maxUncompressedBytes,
+    maxEntries: status.limits.maxEntries || DEFAULT_LIMITS.maxEntries,
+    maxRatio: DEFAULT_LIMITS.maxRatio,
+  };
+}
+
+/**
+ * Publishes a Studio site (or a package built earlier) to a site running the
+ * WPShip Receiver: build → upload → finalize → apply until done. Resolves only
+ * when the server reports the job `completed`; every other outcome throws a
+ * WPShipError whose `details.deploymentId` names the job on the server.
+ */
+export async function deploy(options: DeployOptions): Promise<DeployResult> {
+  const started = Date.now();
+  const bus = options.bus ?? new EventBus();
+  const signal = options.signal;
+  if (!options.site === !options.packageFile) {
+    throw new WPShipError('CONFIG_INVALID', 'Give either a Studio site or a package file to deploy, not both.');
+  }
+
+  const { client, status } = await connect({ ...options, bus });
+  if (status.activeJob) {
+    throw new WPShipError(
+      'BUSY',
+      `Another ${status.activeJob.kind} (${status.activeJob.id}) is ${status.activeJob.status} on this site. Let it finish, or cancel it first.`,
+      { details: { activeJob: status.activeJob } },
+    );
+  }
+  if (status.maintenance) bus.log('warn', 'The site is currently in maintenance mode.', 'connect');
+  const limits = limitsFromStatus(status);
+
+  // 1. The package.
+  let built: BuiltPackage | undefined;
+  let file: string;
+  let sha256: string;
+  let bytes: number;
+  let manifest: PackageManifest;
+  const warnings: string[] = [];
+  if (options.site) {
+    built = await buildPackage({
+      ...options.build,
+      site: options.site,
+      bus,
+      limits,
+      maxSqlStatementBytes: status.limits.maxSqlStatementBytes,
+      ...(signal ? { signal } : {}),
+    });
+    ({ file, sha256, bytes, manifest } = built);
+    warnings.push(...built.warnings);
+  } else {
+    file = options.packageFile as string;
+    bus.phase('verify-package', 'start', `Checking ${file}`);
+    bytes = (await stat(file)).size;
+    const verified = await verifyPackage(file, { limits, deep: true, packageBytes: bytes });
+    manifest = verified.manifest;
+    ({ sha256 } = await sha256File(file, signal));
+    bus.phase('verify-package', 'done', `Package is valid: ${verified.entries} entries, ${formatBytes(bytes)}`);
+  }
+
+  let deploymentId: string | undefined;
+  try {
+    if (bytes > status.limits.maxPackageBytes) {
+      throw new WPShipError(
+        'PACKAGE_TOO_LARGE',
+        `The package is ${formatBytes(bytes)}, but the site accepts at most ${formatBytes(status.limits.maxPackageBytes)}.`,
+      );
+    }
+    if (status.diskFreeBytes !== null && status.diskFreeBytes < bytes * 3) {
+      bus.log(
+        'warn',
+        `The server reports ${formatBytes(status.diskFreeBytes)} free; the upload, unpacked files and backup may need more than that.`,
+        'init',
+      );
+    }
+
+    // 2. Create the deployment.
+    bus.phase('init', 'start', 'Creating the deployment on the server');
+    const created = await client.createDeployment(
+      { manifest, totalSize: bytes, sha256, options: { preserveUsers: options.preserveUsers ?? false } },
+      signal,
+    );
+    deploymentId = created.id;
+    options.onDeploymentCreated?.(created.id);
+    bus.phase('init', 'done', `Deployment ${created.id} created (${created.totalChunks} chunks of ${formatBytes(created.chunkSize)})`);
+
+    // 3. Upload and finalize.
+    await uploadAndFinalize({ client, bus, deploymentId, file, bytes, chunkSize: created.chunkSize, totalChunks: created.totalChunks, signal });
+
+    // 4. Apply.
+    const { job, final } = await runJob({ client, bus, jobId: deploymentId, phase: 'apply', signal });
+    if (final.status !== 'completed') {
+      throw jobFailure(final, job, 'DEPLOY_FAILED');
+    }
+    warnings.push(...(job.warnings ?? []));
+    bus.phase('done', 'done', `Published to ${job.targetUrl ?? status.siteUrl}`);
+    return {
+      deploymentId,
+      job,
+      status: 'completed',
+      sourceUrl: manifest.sourceUrl,
+      targetUrl: job.targetUrl ?? status.siteUrl,
+      package: { file: options.keepPackage || !built ? file : undefined, sha256, bytes },
+      warnings,
+      durationMs: Date.now() - started,
+    };
+  } catch (error) {
+    const wrapped = toWPShipError(error, 'DEPLOY_FAILED');
+    if (deploymentId && wrapped.code === 'CANCELLED') {
+      await cancelQuietly(client, deploymentId, bus);
+    }
+    bus.error(wrapped.code, wrapped.message, wrapped.retryable);
+    throw withDeploymentId(wrapped, deploymentId);
+  } finally {
+    if (built && !options.keepPackage) await built.cleanup().catch(() => undefined);
+  }
+}
+
+/** Uploads every chunk, finalizes, and re-sends any chunks the server says are missing. */
+async function uploadAndFinalize(args: {
+  client: WPShipClient;
+  bus: EventBus;
+  deploymentId: string;
+  file: string;
+  bytes: number;
+  chunkSize: number;
+  totalChunks: number;
+  only?: number[];
+  signal: AbortSignal | undefined;
+}): Promise<void> {
+  const { client, bus, deploymentId, signal } = args;
+  if (args.totalChunks !== expectedChunks(args.bytes, args.chunkSize)) {
+    throw new WPShipError('PROTOCOL_MISMATCH', 'The server and the app disagree on the number of chunks.');
+  }
+  bus.phase('upload', 'start', `Uploading ${formatBytes(args.bytes)}`);
+  let only = args.only;
+  for (let round = 0; ; round += 1) {
+    await uploadChunks({
+      client,
+      deploymentId,
+      file: args.file,
+      totalSize: args.bytes,
+      chunkSize: args.chunkSize,
+      totalChunks: args.totalChunks,
+      ...(only ? { only } : {}),
+      ...(signal ? { signal } : {}),
+      onProgress: (sent, total) => bus.progress('upload', sent, total, 'bytes'),
+    });
+    if (round === 0) bus.phase('upload', 'done', 'Upload complete');
+    bus.phase('finalize', 'start', 'Server is checking the uploaded package');
+    try {
+      const result = await client.finalize(deploymentId, signal);
+      for (const warning of result.warnings ?? []) bus.log('warn', `Server: ${warning}`, 'finalize');
+      bus.phase('finalize', 'done', 'The server accepted the package');
+      return;
+    } catch (error) {
+      const missing = isWPShipError(error) && error.details?.apiCode === 'wpship_missing_chunks' ? error.details.missing : undefined;
+      if (Array.isArray(missing) && missing.length > 0 && round < 2) {
+        bus.log('warn', `The server is missing ${missing.length} chunk(s); sending them again.`, 'finalize');
+        only = missing.map(Number);
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * Drives a deploy or rollback job with POST /apply until the server says it is
+ * done, mirroring the server's progress and log lines into events.
+ *
+ * A cancel request stops the loop only before the `swap` step; after that the
+ * live site is being changed and stopping half-way would leave it in
+ * maintenance mode, so the loop finishes the job first.
+ */
+export async function runJob(args: {
+  client: WPShipClient;
+  bus: EventBus;
+  jobId: string;
+  phase: Extract<Phase, 'apply' | 'rollback'>;
+  signal?: AbortSignal | undefined;
+  /** How long to keep retrying after the server stops answering. Default 15 minutes. */
+  unreachableLimitMs?: number;
+}): Promise<RunJobResult> {
+  const { client, bus, jobId, phase, signal } = args;
+  const unreachableLimit = args.unreachableLimitMs ?? 15 * 60_000;
+  let lastLogId = 0;
+  let lastStep: string | null = null;
+  let failingSince: number | undefined;
+  let final: ApplyResponse | undefined;
+  bus.phase(phase, 'start', phase === 'apply' ? 'Applying the deployment on the server' : 'Rolling back on the server');
+
+  while (!final) {
+    const pastNoReturn = lastStep !== null && POINT_OF_NO_RETURN.has(lastStep);
+    if (signal?.aborted && !pastNoReturn) {
+      throw new WPShipError('CANCELLED', 'The operation was cancelled.', { cause: signal.reason });
+    }
+    let answer: ApplyResponse;
+    try {
+      // Past the point of no return a cancel must not abort the request in flight.
+      answer = await client.apply(jobId, pastNoReturn ? undefined : signal);
+      failingSince = undefined;
+    } catch (error) {
+      const wrapped = toWPShipError(error, 'SERVER_ERROR');
+      if (wrapped.code === 'CANCELLED' && !pastNoReturn) throw wrapped;
+      if (!wrapped.retryable && wrapped.code !== 'CANCELLED') throw wrapped;
+      failingSince ??= Date.now();
+      if (Date.now() - failingSince > unreachableLimit) {
+        throw new WPShipError(
+          phase === 'apply' ? 'DEPLOY_FAILED' : 'ROLLBACK_FAILED',
+          `Lost contact with the server while the job was running (${wrapped.message}). The job is paused on the server; resume it to finish.`,
+          { cause: error, retryable: true, details: { paused: true, step: lastStep } },
+        );
+      }
+      bus.log('warn', `${wrapped.message} Still trying.`, phase);
+      await sleep(5000);
+      continue;
+    }
+
+    if (answer.step && answer.step !== lastStep) {
+      if (lastStep) bus.step(phase, lastStep, 'done', STEP_LABELS[lastStep] ?? lastStep);
+      lastStep = answer.step;
+      if (answer.step === 'backup_db') bus.phase('backup', 'start', STEP_LABELS.backup_db as string);
+      bus.step(phase, answer.step, 'running', STEP_LABELS[answer.step] ?? answer.step);
+    }
+    const percent = Math.max(0, Math.min(100, Math.round((answer.progress ?? 0) * 100)));
+    bus.progress(phase, percent, 100, 'percent', answer.message ?? (answer.step ? STEP_LABELS[answer.step] : undefined));
+
+    if (typeof answer.lastLogId === 'number' && answer.lastLogId > lastLogId) {
+      lastLogId = await pullLogs(client, bus, jobId, lastLogId, phase);
+    }
+    if (answer.done) {
+      final = answer;
+      break;
+    }
+    if (answer.busy) await sleep(2000);
+  }
+
+  const job = await client.getDeployment(jobId, lastLogId, 1000).catch(() => undefined);
+  if (job?.logs?.length) emitLogs(bus, job.logs, phase);
+  const summary: Job = job ?? {
+    id: final.id,
+    kind: final.kind,
+    status: final.status,
+    step: final.step,
+    progress: final.progress,
+    error: final.error ?? null,
+  };
+  if (lastStep) {
+    bus.step(phase, lastStep, final.status === 'completed' ? 'done' : 'failed', final.message ?? STEP_LABELS[lastStep] ?? lastStep);
+  }
+  if (summary.backup?.available) bus.phase('backup', 'done', 'Backup of the live site saved on the server');
+  bus.phase(phase, 'done', final.status === 'completed' ? 'Job completed' : `Job ${final.status}`);
+  return { job: summary, final };
+}
+
+async function pullLogs(client: WPShipClient, bus: EventBus, jobId: string, after: number, phase: Phase): Promise<number> {
+  try {
+    const job = await client.getDeployment(jobId, after, 1000);
+    const logs = job.logs ?? [];
+    emitLogs(bus, logs, phase);
+    return logs.reduce((max, line) => Math.max(max, line.id), after);
+  } catch (error) {
+    bus.log('debug', `Could not fetch server log lines: ${toWPShipError(error, 'SERVER_ERROR').message}`, phase);
+    return after;
+  }
+}
+
+function emitLogs(bus: EventBus, logs: NonNullable<Job['logs']>, phase: Phase): void {
+  for (const line of logs) {
+    const level: LogLevel = line.level === 'warning' ? 'warn' : line.level;
+    bus.log(level, `Server: ${line.message}`, phase);
+  }
+}
+
+function jobFailure(final: ApplyResponse, job: Job, code: 'DEPLOY_FAILED' | 'ROLLBACK_FAILED'): WPShipError {
+  const reason = final.error ?? job.error ?? `the job ended as ${final.status}`;
+  const effect = final.untouched || job.untouched
+    ? 'The live site was not changed.'
+    : final.reverted || job.reverted
+      ? 'The live site was restored to how it was before.'
+      : 'Check the live site: the server did not confirm that it was restored.';
+  return new WPShipError(code, `The server could not finish: ${reason} ${effect}`, {
+    details: {
+      status: final.status,
+      step: final.step,
+      reverted: Boolean(final.reverted ?? job.reverted),
+      untouched: Boolean(final.untouched ?? job.untouched),
+    },
+  });
+}
+
+function withDeploymentId(error: WPShipError, deploymentId: string | undefined): WPShipError {
+  if (!deploymentId) return error;
+  return new WPShipError(error.code, error.message, {
+    cause: error.cause ?? error,
+    retryable: error.retryable,
+    ...(error.status !== undefined ? { status: error.status } : {}),
+    details: { ...error.details, deploymentId },
+  });
+}
+
+async function cancelQuietly(client: WPShipClient, id: string, bus: EventBus): Promise<void> {
+  try {
+    await client.cancel(id);
+    bus.log('info', `Cancelled deployment ${id} on the server.`);
+  } catch (error) {
+    bus.log('warn', `Could not cancel deployment ${id} on the server: ${toWPShipError(error, 'SERVER_ERROR').message}`);
+  }
+}
+
+/** Rolls the site back to how it was just before `deploymentId` (PROTOCOL.md §3.8). */
+export async function rollback(options: ConnectOptions & { deploymentId: string }): Promise<RunJobResult & { rollbackId: string }> {
+  const bus = options.bus ?? new EventBus();
+  const { client, status } = await connect({ ...options, bus });
+  if (status.activeJob) {
+    throw new WPShipError('BUSY', `Another ${status.activeJob.kind} (${status.activeJob.id}) is ${status.activeJob.status} on this site.`, {
+      details: { activeJob: status.activeJob },
+    });
+  }
+  if (!status.capabilities.includes('rollback')) {
+    throw new WPShipError('PROTOCOL_MISMATCH', 'This version of the plugin does not support rollback.');
+  }
+  throwIfAborted(options.signal);
+  const job = await client.createRollback(options.deploymentId, options.signal);
+  bus.log('info', `Rollback job ${job.id} created for deployment ${options.deploymentId}.`, 'rollback');
+  try {
+    const result = await runJob({ client, bus, jobId: job.id, phase: 'rollback', signal: options.signal });
+    if (result.final.status !== 'completed') throw jobFailure(result.final, result.job, 'ROLLBACK_FAILED');
+    bus.phase('done', 'done', 'Rollback completed');
+    return { ...result, rollbackId: job.id };
+  } catch (error) {
+    const wrapped = toWPShipError(error, 'ROLLBACK_FAILED');
+    if (wrapped.code === 'CANCELLED') await cancelQuietly(client, job.id, bus);
+    bus.error(wrapped.code, wrapped.message, wrapped.retryable, 'rollback');
+    throw withDeploymentId(wrapped, job.id);
+  }
+}
+
+/**
+ * Continues a job that was interrupted: re-sends missing chunks and finalizes
+ * an upload, or keeps calling apply for a job that was already applying.
+ * Needs the original package file only when chunks are missing.
+ */
+export async function resume(
+  options: ConnectOptions & { deploymentId: string; packageFile?: string },
+): Promise<RunJobResult> {
+  const bus = options.bus ?? new EventBus();
+  const { client } = await connect({ ...options, bus });
+  const job = await client.getDeployment(options.deploymentId, 0, 1, options.signal);
+  const phase = job.kind === 'rollback' ? 'rollback' : 'apply';
+  if (job.status === 'uploading') {
+    if (!options.packageFile) {
+      throw new WPShipError('CONFIG_INVALID', 'This deployment was still uploading; give the same package file to finish the upload.');
+    }
+    const bytes = (await stat(options.packageFile)).size;
+    if (job.totalSize !== undefined && bytes !== job.totalSize) {
+      throw new WPShipError('PACKAGE_INVALID', 'This is not the package that was being uploaded (the size differs).');
+    }
+    const totalChunks = job.totalChunks ?? 0;
+    // The job does not repeat its chunk size; it is the server's chunkSize from GET /status.
+    const status = await client.status(options.signal);
+    const size = status.limits.chunkSize;
+    if (expectedChunks(bytes, size) !== totalChunks) {
+      throw new WPShipError('PROTOCOL_MISMATCH', 'The server changed its chunk size since the upload started; start a new deployment.');
+    }
+    await uploadAndFinalize({
+      client,
+      bus,
+      deploymentId: job.id,
+      file: options.packageFile,
+      bytes,
+      chunkSize: size,
+      totalChunks,
+      only: job.missingChunks ?? [],
+      signal: options.signal,
+    });
+  } else if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+    throw new WPShipError('CONFIG_INVALID', `Deployment ${job.id} has already ended (${job.status}).`);
+  }
+  const result = await runJob({ client, bus, jobId: job.id, phase, signal: options.signal });
+  if (result.final.status !== 'completed') {
+    throw withDeploymentId(jobFailure(result.final, result.job, phase === 'apply' ? 'DEPLOY_FAILED' : 'ROLLBACK_FAILED'), job.id);
+  }
+  return result;
+}
+
+/** The server's deployment history, newest first. */
+export async function history(options: ConnectOptions & { page?: number; perPage?: number }) {
+  const client = new WPShipClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
+  return client.listDeployments(options.page ?? 1, options.perPage ?? 20, options.signal);
+}
+
+/** Cancels a job that has not started applying. */
+export async function cancelDeployment(options: ConnectOptions & { deploymentId: string }): Promise<Job> {
+  const client = new WPShipClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
+  return client.cancel(options.deploymentId, options.signal);
+}

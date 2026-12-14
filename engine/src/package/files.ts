@@ -1,0 +1,267 @@
+import { existsSync } from 'node:fs';
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+import ignore, { type Ignore } from 'ignore';
+import { throwIfAborted } from '../errors';
+
+/**
+ * Chooses which files under wp-content/ go into a deployment package.
+ *
+ * The rules combine:
+ *  - what WordPress Studio's own export leaves out
+ *    (apps/cli/lib/import-export/export/exporters/default-exporter.ts and
+ *    packages/common/lib/sync/constants.ts in github.com/Automattic/studio):
+ *    the SQLite drop-in and database folder, Studio's mu-plugins, caches,
+ *    logs, .git and node_modules folders;
+ *  - what the receiver would skip anyway (docs/PROTOCOL.md §4.3), so the
+ *    package stays small: unknown top-level wp-content entries, the receiver
+ *    plugin itself, and executable files in media folders;
+ *  - the site's own `.deployignore` file (gitignore syntax, the same file
+ *    Studio honours), plus patterns the user adds in WPShip.
+ *
+ * Symlinks are followed and the target's content is packaged, as Studio's
+ * exporter does, because the receiver rejects symlinks in a package.
+ */
+
+export const DEPLOYED_DIRS = ['themes', 'plugins', 'mu-plugins', 'uploads', 'languages', 'fonts'] as const;
+const MEDIA_DIRS = new Set(['uploads', 'languages', 'fonts']);
+const EXECUTABLE = /\.(php\d?|phtml|phar|pht|phps|shtml|cgi|pl|py|sh|asp|aspx|jsp)$/i;
+const SERVER_CONFIG = new Set(['.htaccess', '.user.ini', 'web.config']);
+const ALWAYS_SKIP_DIRS = new Set(['.git', 'node_modules', '.svn', '.hg']);
+const ALWAYS_SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', 'debug.log', 'studio-error.log']);
+
+const STUDIO_MU_PLUGINS = new Set([
+  '99-studio-loader.php',
+  // Written straight into mu-plugins/ by older Studio versions.
+  '0-allowed-redirect-hosts.php',
+  '0-auto-login.php',
+  '0-check-theme-availability.php',
+  '0-clear-stat-cache-before-upgrade.php',
+  '0-deactivate-jetpack-modules.php',
+  '0-disable-auto-updates.php',
+  '0-enable-auto-updates.php',
+  '0-http-request-timeout.php',
+  '0-https-for-reverse-proxy.php',
+  '0-permalinks.php',
+  '0-redirect-to-siteurl-constant.php',
+  '0-sqlite-command.php',
+  '0-studio-admin-api.php',
+  '0-studio-cli-commands.php',
+  '0-suppress-dns-get-record-warnings.php',
+  '0-thumbnails.php',
+  '0-tmp-fix-hide-plugins-spinner.php',
+  '0-tmp-fix-qm-plugin-sapi.php',
+  '0-wp-admin-trailing-slash.php',
+  '0-32bit-integer-warnings.php',
+  '0-dns-functions.php',
+  '0-sqlite.php',
+  '0-wp-config-constants-polyfill.php',
+]);
+
+export interface CollectedFile {
+  /** Path inside the package, always with forward slashes, e.g. `wp-content/themes/x/style.css`. */
+  archivePath: string;
+  /** Real file on disk (symlinks resolved). */
+  sourcePath: string;
+  size: number;
+  mtime: Date;
+}
+
+export interface SkippedEntry {
+  archivePath: string;
+  reason: string;
+}
+
+export interface CollectOptions {
+  sitePath: string;
+  /** Which of the deployable wp-content folders to include. Default: all that exist. */
+  include?: readonly (typeof DEPLOYED_DIRS)[number][];
+  /** Extra gitignore-style patterns, relative to the site root (e.g. `wp-content/uploads/backups/`). */
+  excludePatterns?: string[];
+  /** Read `<site>/.deployignore`. Default true. */
+  useDeployIgnore?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (filesFound: number) => void;
+}
+
+export interface CollectResult {
+  files: CollectedFile[];
+  skipped: SkippedEntry[];
+  totalBytes: number;
+}
+
+export async function collectWpContent(options: CollectOptions): Promise<CollectResult> {
+  const wpContent = path.join(options.sitePath, 'wp-content');
+  const files: CollectedFile[] = [];
+  const skipped: SkippedEntry[] = [];
+  const filter = await buildIgnore(options);
+  const included = new Set(options.include ?? DEPLOYED_DIRS);
+  const seenNames = new Map<string, string>();
+  let totalBytes = 0;
+
+  const addFile = async (sourcePath: string, archivePath: string) => {
+    const info = await stat(sourcePath);
+    if (!info.isFile()) {
+      skipped.push({ archivePath, reason: 'not a regular file' });
+      return;
+    }
+    // Two names that differ only by case would collide on a case-insensitive server disk.
+    const lower = archivePath.toLowerCase();
+    const clash = seenNames.get(lower);
+    if (clash !== undefined) {
+      skipped.push({ archivePath, reason: `same name as ${clash} apart from letter case` });
+      return;
+    }
+    seenNames.set(lower, archivePath);
+    files.push({ archivePath, sourcePath, size: info.size, mtime: info.mtime });
+    totalBytes += info.size;
+    if (files.length % 500 === 0) options.onProgress?.(files.length);
+  };
+
+  let entries: string[] = [];
+  try {
+    entries = (await readdir(wpContent)).sort();
+  } catch {
+    return { files, skipped: [{ archivePath: 'wp-content/', reason: 'wp-content folder not found' }], totalBytes };
+  }
+
+  for (const name of entries) {
+    throwIfAborted(options.signal);
+    const full = path.join(wpContent, name);
+    const archivePath = `wp-content/${name}`;
+    if (name === 'index.php') {
+      if (!filter.ignores(archivePath)) await addFile(full, archivePath);
+      continue;
+    }
+    if (!(DEPLOYED_DIRS as readonly string[]).includes(name)) {
+      const isDir = await stat(full).then((st) => st.isDirectory(), () => false);
+      skipped.push({ archivePath: isDir ? `${archivePath}/` : archivePath, reason: reasonForTopLevel(name) });
+      continue;
+    }
+    if (!included.has(name as (typeof DEPLOYED_DIRS)[number])) {
+      skipped.push({ archivePath: `${archivePath}/`, reason: 'not selected for this deployment' });
+      continue;
+    }
+    const info = await stat(full).catch(() => undefined);
+    if (!info?.isDirectory()) {
+      skipped.push({ archivePath, reason: 'expected a folder' });
+      continue;
+    }
+    await walk(full, archivePath, name, new Set([await realpath(full)]));
+  }
+
+  return { files, skipped, totalBytes };
+
+  async function walk(dir: string, archiveDir: string, top: string, ancestors: Set<string>): Promise<void> {
+    throwIfAborted(options.signal);
+    const names = (await readdir(dir)).sort();
+    for (const name of names) {
+      const full = path.join(dir, name);
+      const archivePath = `${archiveDir}/${name}`;
+      if (name.includes('\\')) {
+        skipped.push({ archivePath, reason: 'file name contains a backslash' });
+        continue;
+      }
+      const link = await lstat(full);
+      let info = link;
+      let resolved = full;
+      if (link.isSymbolicLink()) {
+        try {
+          resolved = await realpath(full);
+          info = await stat(resolved);
+        } catch {
+          skipped.push({ archivePath, reason: 'broken symbolic link' });
+          continue;
+        }
+      }
+      if (info.isDirectory()) {
+        if (ALWAYS_SKIP_DIRS.has(name)) {
+          skipped.push({ archivePath: `${archivePath}/`, reason: 'development folder' });
+          continue;
+        }
+        if (isRuleSkippedDir(top, archiveDir, name)) {
+          skipped.push({ archivePath: `${archivePath}/`, reason: ruleSkipReason(top, name) });
+          continue;
+        }
+        if (filter.ignores(`${archivePath}/`)) {
+          skipped.push({ archivePath: `${archivePath}/`, reason: 'excluded by .deployignore or WPShip settings' });
+          continue;
+        }
+        const real = await realpath(full);
+        if (ancestors.has(real)) {
+          skipped.push({ archivePath: `${archivePath}/`, reason: 'symbolic link loop' });
+          continue;
+        }
+        await walk(full, archivePath, top, new Set([...ancestors, real]));
+        continue;
+      }
+      if (!info.isFile()) {
+        skipped.push({ archivePath, reason: 'not a regular file' });
+        continue;
+      }
+      if (ALWAYS_SKIP_FILES.has(name)) {
+        skipped.push({ archivePath, reason: 'log or system file' });
+        continue;
+      }
+      if (top === 'mu-plugins' && archiveDir === 'wp-content/mu-plugins') {
+        if (STUDIO_MU_PLUGINS.has(name)) {
+          skipped.push({ archivePath, reason: 'WordPress Studio helper, not part of the site' });
+          continue;
+        }
+        if (/^wpship-.*\.php$/i.test(name)) {
+          skipped.push({ archivePath, reason: 'the production copy of WPShip is always kept' });
+          continue;
+        }
+      }
+      if (MEDIA_DIRS.has(top) && (EXECUTABLE.test(name) || SERVER_CONFIG.has(name.toLowerCase()))) {
+        skipped.push({ archivePath, reason: `code or server settings are not deployed into ${top}/` });
+        continue;
+      }
+      if (filter.ignores(archivePath)) {
+        skipped.push({ archivePath, reason: 'excluded by .deployignore or WPShip settings' });
+        continue;
+      }
+      await addFile(resolved, archivePath);
+    }
+  }
+}
+
+function isRuleSkippedDir(top: string, archiveDir: string, name: string): boolean {
+  if (top === 'plugins' && archiveDir === 'wp-content/plugins' && name === 'wpship-receiver') return true;
+  if (top === 'mu-plugins' && archiveDir === 'wp-content/mu-plugins' && name === 'sqlite-database-integration') return true;
+  return false;
+}
+
+function ruleSkipReason(top: string, name: string): string {
+  if (name === 'wpship-receiver') return 'the production copy of WPShip is always kept';
+  if (top === 'mu-plugins') return 'WordPress Studio helper, not part of the site';
+  return 'excluded';
+}
+
+function reasonForTopLevel(name: string): string {
+  switch (name) {
+    case 'db.php':
+      return 'SQLite drop-in (production uses MySQL)';
+    case 'database':
+      return 'local SQLite database (exported separately as database.sql)';
+    case 'object-cache.php':
+    case 'advanced-cache.php':
+    case 'cache':
+      return 'cache, rebuilt on the server';
+    case 'upgrade':
+    case 'upgrade-temp-backup':
+      return 'temporary WordPress update files';
+    default:
+      return 'not one of the folders the receiver deploys';
+  }
+}
+
+async function buildIgnore(options: CollectOptions): Promise<Ignore> {
+  const ig = ignore();
+  if (options.useDeployIgnore !== false) {
+    const file = path.join(options.sitePath, '.deployignore');
+    if (existsSync(file)) ig.add(await readFile(file, 'utf8'));
+  }
+  if (options.excludePatterns?.length) ig.add(options.excludePatterns);
+  return ig;
+}
