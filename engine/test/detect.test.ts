@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { detectStudioSites, inspectSite, parseSites, resolveSqlitePath, studioSiteUrl } from '../src/studio/detect';
+import { detectStudioSites, inspectSite, parseSites, resolveConfigPath, resolveSqlitePath, studioSiteUrl } from '../src/studio/detect';
 import { evaluatePathExpression, parseWpConfig } from '../src/studio/wp-config';
 import { makeStudioSite } from './helpers/site';
 
@@ -114,5 +114,30 @@ describe('finding the SQLite database file', () => {
     const info = await inspectSite(site);
     expect(info).toMatchObject({ exists: true, isWordPress: true, database: 'sqlite', tablePrefix: 'wp_', wpVersion: '6.9', problems: [] });
     expect(info.sqliteFile).toBe(path.join(site, 'wp-content/database/.ht.sqlite'));
+  });
+});
+
+describe('paths taken from PHP and config strings', () => {
+  it("normalizes PHP's '/' to Windows separators", () => {
+    const site = 'C:\\Users\\arun\\Studio\\my-site';
+    expect(resolveConfigPath(site, site + '\\wp-content/database/.ht.sqlite', path.win32)).toBe(
+      'C:\\Users\\arun\\Studio\\my-site\\wp-content\\database\\.ht.sqlite',
+    );
+    expect(resolveConfigPath(site, 'C:/Users/arun/Studio/my-site/wp-content/database/.ht.0123abcd/.ht.sqlite', path.win32)).toBe(
+      'C:\\Users\\arun\\Studio\\my-site\\wp-content\\database\\.ht.0123abcd\\.ht.sqlite',
+    );
+    expect(resolveConfigPath(site, 'wp-content/db/../database/x.sqlite', path.win32)).toBe(
+      'C:\\Users\\arun\\Studio\\my-site\\wp-content\\database\\x.sqlite',
+    );
+  });
+
+  it('normalizes POSIX paths too', () => {
+    expect(resolveConfigPath('/srv/site', '/srv/site/wp-content//database/./.ht.sqlite', path.posix)).toBe('/srv/site/wp-content/database/.ht.sqlite');
+    expect(resolveConfigPath('/srv/site', 'wp-content/database/.ht.sqlite', path.posix)).toBe('/srv/site/wp-content/database/.ht.sqlite');
+  });
+
+  it("normalizes a site folder from Studio's config", () => {
+    const [site] = parseSites([{ id: 'a', path: path.join(os.tmpdir(), 'x', '..', 'site') + '/' }], 'config.json');
+    expect(site?.path).toBe(path.normalize(path.join(os.tmpdir(), 'site') + '/'));
   });
 });
