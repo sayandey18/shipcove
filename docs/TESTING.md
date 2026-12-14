@@ -108,8 +108,10 @@ listed in [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 
 ## Last full run
 
-On 14 December 2026, on the combined final branches (release, plugin 7c3595f,
-engine ed5c0ae, app 35c0bfe), locally on Linux:
+On 14 December 2026, on the four final branches merged together (release
+97f88e2, plugin 7c3595f, engine 2b240c2, app 35c0bfe), in GitHub Actions run
+[49316706670](https://github.com/sayanmatrix/WPShip/actions/runs/49316706670):
+every job passed.
 
 | Setup | Result |
 |---|---|
@@ -118,7 +120,8 @@ engine ed5c0ae, app 35c0bfe), locally on Linux:
 | SQLite v3.2.1 → MariaDB 10.11 | 61 of 61 checks passed |
 | SQLite v3.2.1 → MySQL 8.0, through the desktop app's buttons | 61 of 61 checks passed |
 
-Also: plugin `php -l` on 30 files and 156 unit tests passed, the committed
-plugin ZIP matched a fresh build byte for byte, engine 83 tests and app 45
-tests passed, both type-check and lint cleanly, and the Windows app was
-packaged (WPShip.exe with the engine bundled and the plugin ZIP inside). Snapshots of each state are kept in `e2e/work/snapshots/`.
+Also in that run: the plugin on PHP 7.4, 8.1 and 8.3 (`php -l`, 156 unit
+tests, committed ZIP matches a fresh build), engine and app lint, type checks
+and tests on Ubuntu and Windows, and the Windows installer
+(`WPShip-Setup-0.1.0.exe`, 116 MB) built, installed silently, launched with
+the engine wired and Windows secret storage working, and uninstalled.
