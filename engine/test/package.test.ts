@@ -1,0 +1,182 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import yazl from 'yazl';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildPackage, type BuiltPackage } from '../src/package/builder';
+import { collectWpContent } from '../src/package/files';
+import { validateManifest } from '../src/package/manifest';
+import { verifyPackage } from '../src/package/verify';
+import { listZip } from '../src/package/zip';
+import { EventBus, type EngineEvent } from '../src/events';
+import { makeStudioSite, readAll } from './helpers/site';
+
+let site: string;
+let out: string;
+let built: BuiltPackage;
+const events: EngineEvent[] = [];
+
+beforeAll(async () => {
+  site = await makeStudioSite();
+  out = await mkdtemp(path.join(os.tmpdir(), 'wpship-pkg-test-'));
+  const bus = new EventBus();
+  bus.on((e) => events.push(e));
+  built = await buildPackage({
+    site: { path: site, localUrl: 'http://localhost:8881', phpVersion: '8.3', name: 'Demo' },
+    outFile: path.join(out, 'package.zip'),
+    dbStrategy: 'converter',
+    bus,
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await built?.cleanup();
+  await rm(site, { recursive: true, force: true });
+  await rm(out, { recursive: true, force: true });
+});
+
+describe('collecting wp-content', () => {
+  it('keeps site content and leaves out Studio internals, caches and risky files', async () => {
+    const result = await collectWpContent({ sitePath: site });
+    const files = result.files.map((f) => f.archivePath).sort();
+    expect(files).toEqual([
+      'wp-content/index.php',
+      'wp-content/mu-plugins/my-mu.php',
+      'wp-content/plugins/hello/hello.php',
+      'wp-content/themes/mytheme/functions.php',
+      'wp-content/themes/mytheme/style.css',
+      'wp-content/uploads/2026/12/notes ünïcode.txt',
+      'wp-content/uploads/2026/12/photo.jpg',
+    ]);
+    const skipped = result.skipped.map((s) => s.archivePath);
+    for (const expected of [
+      'wp-content/database/',
+      'wp-content/db.php',
+      'wp-content/debug.log',
+      'wp-content/cache/',
+      'wp-content/upgrade/',
+      'wp-content/plugins/hello/.git/',
+      'wp-content/plugins/hello/node_modules/',
+      'wp-content/mu-plugins/99-studio-loader.php',
+      'wp-content/mu-plugins/sqlite-database-integration/',
+      'wp-content/uploads/evil.php',
+      'wp-content/uploads/.htaccess',
+    ]) {
+      expect(skipped).toContain(expected);
+    }
+  });
+
+  it('honours .deployignore and extra patterns', async () => {
+    await writeFile(path.join(site, '.deployignore'), 'wp-content/uploads/2026/12/*.txt\n');
+    try {
+      const result = await collectWpContent({ sitePath: site, excludePatterns: ['functions.php'] });
+      const files = result.files.map((f) => f.archivePath);
+      expect(files).not.toContain('wp-content/uploads/2026/12/notes ünïcode.txt');
+      expect(files).not.toContain('wp-content/themes/mytheme/functions.php');
+      expect(files).toContain('wp-content/uploads/2026/12/photo.jpg');
+    } finally {
+      await rm(path.join(site, '.deployignore'));
+    }
+  });
+});
+
+describe('building a package from a Studio site', () => {
+  it('produces the layout and manifest the receiver expects', async () => {
+    const entries = await listZip(built.file);
+    const names = entries.map((e) => e.name);
+    expect(names.slice(-2)).toEqual(['checksums.sha256', 'manifest.json']);
+    expect(names).toContain('database.sql');
+    expect(names.every((n) => n === 'database.sql' || n === 'checksums.sha256' || n === 'manifest.json' || n.startsWith('wp-content/'))).toBe(true);
+    const m = validateManifest(built.manifest);
+    expect(m.sourceUrl).toBe('http://localhost:8881');
+    expect(m.tablePrefix).toBe('wp_');
+    expect(m.wpVersion).toBe('6.9');
+    expect(m.files.count).toBe(7);
+    expect(built.dbExport.method).toBe('converter');
+    expect(built.dbExport.tables).toContain('wp_options');
+  });
+
+  it('writes a database.sql that only uses the accepted SQL subset', async () => {
+    const data = await readAll(built.file, ['database.sql']);
+    const sql = data.get('database.sql')!.toString('utf8');
+    expect(sql).toMatch(/CREATE TABLE `wp_posts`/);
+    expect(sql).not.toMatch(/^SET /m);
+    // The NUL byte, emoji and quotes in the fixture post survive.
+    expect(sql).toContain("Quotes \\' \\\" back\\\\slash");
+    expect(sql).toContain('NUL[\\0]');
+    expect(sql).toContain('🚀');
+  });
+
+  it('passes its own deep verification and reports progress events', async () => {
+    const result = await verifyPackage(built.file, { deep: true });
+    expect(result.entries).toBe(10);
+    const phases = events.filter((e) => e.type === 'phase' && e.status === 'done').map((e) => (e as { phase: string }).phase);
+    expect(phases).toEqual(['detect', 'export-db', 'collect-files', 'build-package', 'verify-package']);
+  });
+
+  it('detects a tampered file', async () => {
+    const tampered = path.join(out, 'tampered.zip');
+    const entries = await readAll(built.file);
+    const zip = new yazl.ZipFile();
+    for (const [name, data] of entries) {
+      zip.addBuffer(name === 'wp-content/themes/mytheme/style.css' ? Buffer.from('/* changed */') : data, name);
+    }
+    zip.end();
+    const chunks: Buffer[] = [];
+    for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
+    await writeFile(tampered, Buffer.concat(chunks));
+    await expect(verifyPackage(tampered, { deep: true })).rejects.toMatchObject({ code: 'PACKAGE_INVALID' });
+  });
+
+  it('rejects unsafe paths', async () => {
+    const bad = path.join(out, 'traversal.zip');
+    const entries = await readAll(built.file);
+    const zip = new yazl.ZipFile();
+    for (const [name, data] of entries) zip.addBuffer(data, name);
+    // yazl refuses "..", so write a same-length placeholder and patch the name bytes afterwards.
+    zip.addBuffer(Buffer.from('x'), 'wp-content/QQ/wp-config.php');
+    zip.end();
+    const chunks: Buffer[] = [];
+    for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
+    const bytes = Buffer.concat(chunks);
+    const needle = Buffer.from('wp-content/QQ/');
+    let at = bytes.indexOf(needle);
+    expect(at).toBeGreaterThan(0);
+    while (at >= 0) {
+      bytes.write('..', at + 'wp-content/'.length, 'latin1');
+      at = bytes.indexOf(needle, at + 1);
+    }
+    await writeFile(bad, bytes);
+    await expect(verifyPackage(bad, { deep: true })).rejects.toMatchObject({ code: 'PACKAGE_INVALID' });
+  });
+
+  it('refuses a package over the size limit before uploading', async () => {
+    await expect(
+      buildPackage({
+        site: { path: site, localUrl: 'http://localhost:8881', phpVersion: '8.3' },
+        dbStrategy: 'converter',
+        limits: { maxUncompressedBytes: 1000 },
+      }),
+    ).rejects.toMatchObject({ code: 'PACKAGE_TOO_LARGE' });
+  });
+
+  it('never assumes MySQL: a site without the SQLite drop-in is refused', async () => {
+    const copy = await makeStudioSite();
+    try {
+      await rm(path.join(copy, 'wp-content/db.php'));
+      await writeFile(path.join(copy, 'wp-config.php'), `<?php\ndefine('DB_NAME','real');\ndefine('DB_USER','u');\ndefine('DB_PASSWORD','p');\ndefine('DB_HOST','localhost');\n$table_prefix='wp_';\n`);
+      await expect(buildPackage({ site: { path: copy, localUrl: 'http://localhost:1', phpVersion: '8.3' }, dbStrategy: 'converter' })).rejects.toMatchObject({
+        code: 'DB_UNSUPPORTED',
+      });
+    } finally {
+      await rm(copy, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the manifest byte-identical to what it reports', async () => {
+    const data = await readAll(built.file, ['manifest.json']);
+    expect(JSON.parse(data.get('manifest.json')!.toString('utf8'))).toEqual(built.manifest);
+    const sum = (await readFile(built.file)).length;
+    expect(sum).toBe(built.bytes);
+  });
+});
