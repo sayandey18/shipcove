@@ -37,6 +37,8 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     const electronBin = req('electron');
     const args = ['--remote-debugging-port=0', `--user-data-dir=${userData}`];
     if (process.platform === 'linux') {
+      // Chromium refuses its sandbox when run as root (containers). In CI the
+      // app runs as a normal user with its sandbox on.
       if (process.getuid?.() === 0) args.push('--no-sandbox');
       args.push('--password-store=gnome-libsecret');
     }
@@ -58,7 +60,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
           resolve(m[1]);
         }
       });
-      child.on('exit', (code) => reject(new Error(`the app exited early with ${code}`)));
+      child.on('exit', (code, signal) => reject(new Error(`the app exited early (code ${code}, signal ${signal}); see e2e/work/app-stderr.log: ${buf.slice(-400)}`)));
     });
     const browser = await chromium.connectOverCDP(wsUrl);
     const problems = [];
