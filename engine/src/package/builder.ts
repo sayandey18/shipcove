@@ -5,7 +5,7 @@ import path from 'node:path';
 import { WPShipError, throwIfAborted } from '../errors';
 import { EventBus, type EngineEvent } from '../events';
 import { checkAndCleanDump } from '../db/dump';
-import { inspectSite, type StudioSite } from '../studio/detect';
+import { inspectSite, studioPhpVersionFor, type DetectOptions, type StudioSite } from '../studio/detect';
 import { exportDatabase, type DbExportStrategy } from '../studio/export-db';
 import { readSiteUrls } from '../studio/site-url';
 import type { LocateCliOptions } from '../studio/cli';
@@ -18,6 +18,7 @@ import {
   formatChecksums,
   isPlainHttpUrl,
   validateManifest,
+  versionOrUndefined,
   type PackageManifest,
 } from './manifest';
 import { DEFAULT_LIMITS, RATIO_CHECK_MIN_BYTES, verifyPackage, type PackageLimits } from './verify';
@@ -38,6 +39,8 @@ export interface BuildPackageOptions {
   limits?: Partial<PackageLimits>;
   /** Largest SQL statement accepted (server's maxSqlStatementBytes). */
   maxSqlStatementBytes?: number;
+  /** Where to find Studio's site list, to look up the PHP version when `site.phpVersion` is not given. */
+  studio?: DetectOptions;
   /** Re-hash every file inside the finished zip. Default true. */
   deepVerify?: boolean;
   bus?: EventBus;
@@ -79,6 +82,10 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     // 1. What kind of site is this?
     bus.phase('detect', 'start', `Inspecting ${options.site.name ?? options.site.path}`);
     const inspection = await inspectSite(options.site.path);
+    // Studio's own record of the site's PHP version; left out of the manifest when unknown.
+    const phpVersion =
+      versionOrUndefined(options.site.phpVersion) ??
+      versionOrUndefined(await studioPhpVersionFor(options.site.path, options.studio ?? {}));
     if (!inspection.isWordPress) {
       throw new WPShipError('SITE_INVALID', inspection.problems.join(' ') || 'Not a WordPress site.');
     }
@@ -150,7 +157,11 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       signal: options.signal,
       onProgress: (count) => bus.progress('collect-files', count, 0, 'files', `${count} files found`),
     });
-    for (const s of collected.skipped.filter((x) => !/development folder|log or system file/.test(x.reason)).slice(0, 50)) {
+    for (const s of collected.skipped.filter((x) => x.warn)) {
+      const message = `Skipped ${s.archivePath}: ${s.reason}.`;
+      warnings.push(message);
+    }
+    for (const s of collected.skipped.filter((x) => !x.warn && !/development folder|log or system file/.test(x.reason)).slice(0, 50)) {
       bus.log('debug', `Skipped ${s.archivePath}: ${s.reason}`, 'collect-files');
     }
     const entryCount = collected.files.length + 3;
@@ -195,8 +206,8 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
           generator: GENERATOR,
           createdAt: new Date().toISOString(),
           sourceUrl,
-          wpVersion: inspection.wpVersion ?? '',
-          phpVersion: options.site.phpVersion ?? '',
+          ...(versionOrUndefined(inspection.wpVersion) ? { wpVersion: versionOrUndefined(inspection.wpVersion) } : {}),
+          ...(phpVersion ? { phpVersion } : {}),
           tablePrefix,
           db: {
             format: 'mysql-sql',

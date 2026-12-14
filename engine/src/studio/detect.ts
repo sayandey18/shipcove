@@ -293,6 +293,19 @@ async function readWpVersion(sitePath: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * The PHP version Studio records for the site in this folder, if Studio knows
+ * the folder. Never throws: a missing or unreadable Studio config just means unknown.
+ */
+export async function studioPhpVersionFor(sitePath: string, options: DetectOptions = {}): Promise<string | undefined> {
+  try {
+    const { sites } = await detectStudioSites(options);
+    return sites.find((site) => samePath(site.path, path.resolve(sitePath)))?.phpVersion;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function findSite(
   idOrPath: string,
   options: DetectOptions = {},
