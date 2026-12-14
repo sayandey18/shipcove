@@ -17,7 +17,9 @@ if ( defined( 'WPSHIP_DATA_DIR' ) && WPSHIP_DATA_DIR ) {
 foreach ( array( 'jobs', 'log', 'nonces', 'hits' ) as $wpship_t ) {
 	$wpdb->query( 'DROP TABLE IF EXISTS `' . $wpdb->base_prefix . 'wpship_' . $wpship_t . '`' ); // phpcs:ignore WordPress.DB
 }
-$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'wpship\\_%'" ); // phpcs:ignore WordPress.DB
+foreach ( array( 'wpship_keys', 'wpship_data_dir', 'wpship_db_version' ) as $wpship_o ) {
+	delete_option( $wpship_o );
+}
 
 foreach ( array( WP_CONTENT_DIR . '/wpship-maintenance.flag', WP_CONTENT_DIR . '/wpship-active.flag', WPMU_PLUGIN_DIR . '/wpship-guard.php' ) as $wpship_f ) {
 	if ( is_file( $wpship_f ) ) {

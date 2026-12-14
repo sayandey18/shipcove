@@ -16,6 +16,12 @@ class WPShip_DB {
 		return $wpdb->base_prefix;
 	}
 
+	/** The plugin's own tables (suffix after the table prefix). */
+	const OWN_TABLES = array( 'wpship_jobs', 'wpship_log', 'wpship_nonces', 'wpship_hits' );
+
+	/** The plugin's own options, kept from production on every deployment. */
+	const OWN_OPTIONS = array( 'wpship_keys', 'wpship_data_dir', 'wpship_db_version' );
+
 	public static function table( $name ) {
 		return self::prefix() . 'wpship_' . $name;
 	}

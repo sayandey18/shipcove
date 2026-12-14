@@ -13,7 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WPShip_Search_Replace {
 
-	const BOUNDARY  = '(?![A-Za-z0-9.\-])';
+	/**
+	 * A match must not continue the host or port: not followed by a letter,
+	 * digit or "-", nor by "." plus a letter or digit (localhost:8881.example).
+	 * A sentence-ending full stop ("… http://localhost:8881.") is fine.
+	 */
+	const BOUNDARY  = '(?![A-Za-z0-9\-]|\.[A-Za-z0-9])';
 	const MAX_DEPTH = 256;
 
 	private $patterns     = array();

@@ -32,13 +32,23 @@ class WPShip_SQL_Importer {
 	 * @param array $opts src_prefix, dst_prefix, skip_suffixes (array), collations (array|null),
 	 *                    execute (callable(string)), warn (callable(string)).
 	 */
+	/**
+	 * Trusted input is the plugin's own backup dump (SHOW CREATE TABLE output of
+	 * production), used for rollback: production's own table definitions are
+	 * restored as they were, without the package restrictions on table options.
+	 *
+	 * @var bool
+	 */
+	private $trusted = false;
+
 	public function __construct( array $opts ) {
 		$this->src           = $opts['src_prefix'];
 		$this->dst           = $opts['dst_prefix'];
-		$this->skip_suffixes = isset( $opts['skip_suffixes'] ) ? $opts['skip_suffixes'] : array( 'wpship_' );
+		$this->skip_suffixes = isset( $opts['skip_suffixes'] ) ? $opts['skip_suffixes'] : array( 'wpship_jobs', 'wpship_log', 'wpship_nonces', 'wpship_hits' );
 		$this->collations    = isset( $opts['collations'] ) && is_array( $opts['collations'] ) ? array_change_key_case( array_fill_keys( $opts['collations'], true ) ) : null;
 		$this->exec          = $opts['execute'];
 		$this->warn          = isset( $opts['warn'] ) ? $opts['warn'] : function () {};
+		$this->trusted       = ! empty( $opts['trusted'] );
 		if ( ! preg_match( '/^[A-Za-z0-9_]{1,20}$/', $this->src ) || ! preg_match( '/^[A-Za-z0-9_]{1,24}$/', $this->dst ) ) {
 			throw new InvalidArgumentException( 'Bad table prefix.' );
 		}
@@ -166,7 +176,7 @@ class WPShip_SQL_Importer {
 		}
 		$suffix = substr( $name, strlen( $this->src ) );
 		foreach ( $this->skip_suffixes as $skip ) {
-			if ( 0 === strpos( $suffix, $skip ) ) {
+			if ( $suffix === $skip ) {
 				return null;
 			}
 		}
@@ -329,13 +339,23 @@ class WPShip_SQL_Importer {
 			$this->skipped++;
 			return 'skipped';
 		}
-		$body    = substr( $sql, $open + 1, $close - $open - 1 );
-		$options = substr( $sql, $close + 1 );
+		if ( $this->trusted ) {
+			$body    = substr( $sql, $open + 1, $close - $open - 1 );
+			$options = substr( $sql, $close + 1 );
+		} else {
+			$body    = $this->strip_comments( substr( $sql, $open + 1, $close - $open - 1 ), $sql );
+			$options = $this->strip_comments( substr( $sql, $close + 1 ), $sql );
+			$this->check_expressions( $body, $sql );
+		}
 
-		if ( preg_match( '/\b(SELECT|UNION|DATA\s+DIRECTORY|INDEX\s+DIRECTORY|CONNECTION|TABLESPACE|PARTITION|ENCRYPTION)\b/i', $options ) ) {
+		if ( $this->trusted ) {
+			if ( preg_match( '/\b(SELECT|UNION)\b/i', $options ) ) {
+				$this->fail( 'Table options are not allowed.', $sql );
+			}
+		} elseif ( preg_match( '/\b(SELECT|UNION|DATA\s+DIRECTORY|INDEX\s+DIRECTORY|CONNECTION|TABLESPACE|PARTITION|ENCRYPTION)\b/i', $options ) ) {
 			$this->fail( 'Table options are not allowed.', $sql );
 		}
-		if ( preg_match( '/\bENGINE\s*=?\s*`?([A-Za-z]+)`?/i', $options, $em ) && ! in_array( strtolower( $em[1] ), array( 'innodb', 'myisam', 'aria' ), true ) ) {
+		if ( ! $this->trusted && preg_match( '/\bENGINE\s*=?\s*`?([A-Za-z]+)`?/i', $options, $em ) && ! in_array( strtolower( $em[1] ), array( 'innodb', 'myisam', 'aria' ), true ) ) {
 			$this->fail( 'Storage engine ' . $em[1] . ' is not allowed (use InnoDB, MyISAM or Aria).', $sql );
 		}
 		$defs = self::split_top_level( $body );
@@ -358,6 +378,95 @@ class WPShip_SQL_Importer {
 		call_user_func( $this->exec, $out );
 		$this->executed++;
 		return 'executed';
+	}
+
+	/**
+	 * Remove comments that sit outside quoted text in a CREATE TABLE.
+	 * MySQL/MariaDB execute the content of version comments, so those are not
+	 * allowed, apart from a few harmless table options dumps contain.
+	 */
+	private function strip_comments( $text, $sql ) {
+		$out = '';
+		$len = strlen( $text );
+		$i   = 0;
+		while ( $i < $len ) {
+			$c = $text[ $i ];
+			if ( "'" === $c || '"' === $c || '`' === $c ) {
+				$j = $i + 1;
+				while ( $j < $len ) {
+					$j += strcspn( $text, '`' === $c ? '`' : $c . '\\', $j );
+					if ( $j < $len && '\\' === $text[ $j ] && '`' !== $c ) {
+						$j += 2;
+						continue;
+					}
+					break;
+				}
+				if ( $j >= $len ) {
+					$this->fail( 'Unterminated quoted text in CREATE TABLE.', $sql );
+				}
+				$out .= substr( $text, $i, $j - $i + 1 );
+				$i    = $j + 1;
+				continue;
+			}
+			if ( '/' === $c && $i + 1 < $len && '*' === $text[ $i + 1 ] ) {
+				$end = strpos( $text, '*/', $i + 2 );
+				if ( false === $end ) {
+					$this->fail( 'Unterminated comment in CREATE TABLE.', $sql );
+				}
+				$comment = substr( $text, $i, $end + 2 - $i );
+				if ( preg_match( '#^/\*(M?!)\d*\s*(.*?)\s*\*/$#s', $comment, $cm ) ) {
+					if ( ! preg_match( "/^(DEFAULT\s+ENCRYPTION\s*=\s*'N'|INVISIBLE|STATS_PERSISTENT\s*=\s*[01])$/i", $cm[2] ) ) {
+						$this->fail( 'Version comments ("/*!" or "/*M!") are not allowed inside CREATE TABLE.', $sql );
+					}
+				}
+				$out .= ' ';
+				$i    = $end + 2;
+				continue;
+			}
+			if ( ( '#' === $c ) || ( '-' === $c && $i + 2 < $len && '-' === $text[ $i + 1 ] && ord( $text[ $i + 2 ] ) <= 32 ) ) {
+				$end  = strpos( $text, "\n", $i );
+				$out .= ' ';
+				$i    = false === $end ? $len : $end + 1;
+				continue;
+			}
+			$out .= $c;
+			$i++;
+		}
+		return $out;
+	}
+
+	/**
+	 * Column definitions may only use constant defaults. Generated columns,
+	 * CHECK constraints and expression defaults could call functions.
+	 */
+	private function check_expressions( $body, $sql ) {
+		$allowed = array( 'current_timestamp', 'now', 'localtimestamp', 'localtime', 'curdate', 'curtime', 'current_date', 'current_time', 'utc_timestamp' );
+		foreach ( self::split_top_level( $body ) as $def ) {
+			// Blank out quoted text so keywords inside strings or names do not count.
+			$bare = preg_replace( "/'(?:[^'\\\\]|\\\\.|'')*'|\"(?:[^\"\\\\]|\\\\.|\"\")*\"|`[^`]*`/s", "''", $def );
+			$bare = ltrim( $bare );
+			if ( preg_match( '/^(PRIMARY|KEY|INDEX|UNIQUE|FULLTEXT|SPATIAL|CONSTRAINT)\b/i', $bare ) ) {
+				if ( preg_match( '/\bCHECK\s*\(/i', $bare ) ) {
+					$this->fail( 'CHECK constraints are not allowed.', $sql );
+				}
+				continue;
+			}
+			if ( preg_match( '/\b(GENERATED\s+ALWAYS|AS\s*\(|CHECK\s*\(|PERSISTENT|VIRTUAL|STORED)\b/i', $bare ) ) {
+				$this->fail( 'Generated columns and CHECK constraints are not allowed.', $sql );
+			}
+			// Skip the column name and its type with arguments, e.g. "'' varchar(255)" or "'' enum('','')".
+			$attrs = preg_replace( '/^(\'\'|[A-Za-z0-9_$]+)\s+[A-Za-z]+(\s+[A-Za-z]+)?\s*(\([^()]*\))?/', '', $bare );
+			if ( preg_match_all( '/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/', $attrs, $mm ) ) {
+				foreach ( $mm[1] as $fn ) {
+					if ( ! in_array( strtolower( $fn ), $allowed, true ) ) {
+						$this->fail( 'Function calls are not allowed in column definitions (' . $fn . ').', $sql );
+					}
+				}
+			}
+			if ( preg_match( '/\bDEFAULT\s*\(/i', $attrs ) ) {
+				$this->fail( 'Expression defaults are not allowed.', $sql );
+			}
+		}
 	}
 
 	private function insert( $sql ) {
