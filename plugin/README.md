@@ -96,7 +96,7 @@ each time for the same source).
 
 ## Known limits
 
-- Tested on WordPress 6.8.3, PHP 8.3 and MariaDB 10.11 with PHP's built-in web
+- Tested on WordPress 6.8.3 and 7.2, PHP 8.3 and MariaDB 10.11 with PHP's built-in web
   server. **Not yet tested on a real Plesk server** (Apache or nginx, PHP-FPM,
   ModSecurity) or on MySQL 8.
 - Single sites only; WordPress multisite is not supported.
