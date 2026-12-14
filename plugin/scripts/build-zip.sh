@@ -29,6 +29,8 @@ sort( $files );
 $z = new ZipArchive();
 $z->open( $out, ZipArchive::CREATE | ZipArchive::OVERWRITE ) || exit( 1 );
 $z->addEmptyDir( "wpship-receiver" );
+$z->setMtimeName( "wpship-receiver/", 1767225600 );
+$z->setExternalAttributesName( "wpship-receiver/", ZipArchive::OPSYS_UNIX, 040755 << 16 );
 foreach ( $files as $rel ) {
 	$name = "wpship-receiver/" . $rel;
 	$z->addFile( "$src/$rel", $name );
