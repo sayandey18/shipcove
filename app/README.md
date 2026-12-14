@@ -30,7 +30,7 @@ does only after the server says the job completed.
 | Path | What |
 | --- | --- |
 | `src/main/` | Electron main process: window, IPC handlers, encrypted target store, run manager |
-| `src/main/engine/` | The only place the app touches the deployment engine (`adapter.ts` is the contract) |
+| `src/main/engine/` | The only place the app touches the deployment engine: `adapter.ts` is the contract, `real.ts` maps it onto `@wpship/engine` |
 | `src/preload/` | The typed bridge exposed as `window.wpship` |
 | `src/renderer/` | React + Tailwind UI |
 | `src/shared/` | Types, IPC channel names, validation shared by both sides |
@@ -52,17 +52,35 @@ does only after the server says the job completed.
 - On Linux the app refuses to save secrets when Electron falls back to its
   `basic_text` store, because that is not real encryption.
 
+## The engine
+
+The app uses `@wpship/engine` from the `/engine` folder of this repository
+(`"@wpship/engine": "file:../engine"` in devDependencies). esbuild compiles
+it into `dist/main/main.cjs`, so the packaged app carries no separate copy.
+Build the engine before the app:
+
+```bash
+cd engine && npm ci && npm run build
+```
+
+`src/main/engine/real.ts` turns the engine's events into the steps the
+Publish screen shows (Export, Package, Upload, then the server's steps),
+turns its error codes into messages with advice, and reads the server's
+history. A job can be rolled back only when the server reports both its
+database and its files backup as available.
+
 ## Develop
 
 ```bash
+cd engine && npm ci && npm run build && cd ..
 cd app
 npm ci
 npm run dev          # build, then start Electron
 npm run typecheck
 npm run lint
-npm test             # unit tests
+npm test             # unit tests, including the real engine against a closed local port
 npm run build
-npm run smoke        # launches the built app, checks every screen, writes screenshots/
+npm run smoke        # launches the built app with a stand-in Studio site, checks every screen, writes screenshots/
 ```
 
 On Linux CI run the smoke test under a virtual display:
