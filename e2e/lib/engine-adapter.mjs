@@ -9,9 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseConnectionString } from './client.mjs';
 
-export async function createEngineAdapter({ root, work, caFile, execIn }) {
+export async function createEngineAdapter({ root, work, caFile }) {
   const pkgJson = path.join(root, 'engine', 'package.json');
   if (!fs.existsSync(pkgJson)) {
     throw new Error('engine/package.json not found: the engine has not landed on this branch yet');
@@ -27,17 +26,6 @@ export async function createEngineAdapter({ root, work, caFile, execIn }) {
 
   return {
     describe: () => ({ name: meta.name, version: meta.version, entry: path.relative(root, entry), exports: Object.keys(engine).sort() }),
-
-    // Creates an access key on the target the way an administrator would, by
-    // calling the plugin's own key-creation code inside the container.
-    pairTarget({ targetUrl, plugin }) {
-      const res = execIn('target', ['php', '/e2e/php/create-key.php', 'e2e'], { quiet: true, host: 'localhost:8443' });
-      const conn = res.stdout.trim().split('\n').pop();
-      const creds = parseConnectionString(conn);
-      if (creds.url.replace(/\/$/, '') !== targetUrl) throw new Error(`key was issued for ${creds.url}, expected ${targetUrl}`);
-      fs.writeFileSync(path.join(work, 'connection-string.txt'), conn + '\n', { mode: 0o600 });
-      return { ...creds, connectionString: conn, pluginBasename: plugin.basename, pluginFolder: plugin.folder };
-    },
 
     async deploy() {
       throw new Error('engine adapter: deploy is not mapped to the engine API yet');

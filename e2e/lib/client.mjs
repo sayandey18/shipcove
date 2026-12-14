@@ -25,10 +25,41 @@ export class WpshipClient {
     this.keyId = keyId;
     this.secret = secret;
     this.ca = caFile ? fs.readFileSync(caFile) : undefined;
+    this.restRoute = null; // null = not detected yet; true = use ?rest_route=
+  }
+
+  // PROTOCOL.md §1: with plain permalinks /wp-json/ does not route. WordPress
+  // then answers 404, or 301 (canonical redirect adding a slash). Either way,
+  // switch to ?rest_route=. Redirects are never followed with a signed request.
+  rawGet(url) {
+    return new Promise((resolve, reject) => {
+      https
+        .get(url, { ca: this.ca }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+  }
+
+  async detectRoute() {
+    if (this.restRoute !== null) return;
+    const res = await this.rawGet(`${this.url}/wp-json/wpship/v1/status`);
+    let code = '';
+    try {
+      code = JSON.parse(res.body).code || '';
+    } catch {}
+    this.restRoute = !code.startsWith('wpship_') && res.status !== 200;
   }
 
   // overrides: { secret, keyId, nonce, timestamp, signature } to forge bad requests.
-  request(method, route, { json, raw, overrides = {}, query = '' } = {}) {
+  async request(method, route, opts = {}) {
+    await this.detectRoute();
+    return this.requestOnce(method, route, opts);
+  }
+
+  requestOnce(method, route, { json, raw, overrides = {}, query = '' } = {}) {
     const body = raw ? raw : json !== undefined ? Buffer.from(JSON.stringify(json)) : Buffer.alloc(0);
     const path = `/wpship/v1${route}`;
     const timestamp = overrides.timestamp ?? Math.floor(Date.now() / 1000);
@@ -44,7 +75,9 @@ export class WpshipClient {
     };
     if (raw) headers['Content-Type'] = 'application/octet-stream';
     else if (json !== undefined) headers['Content-Type'] = 'application/json';
-    const target = new URL(`${this.url}/wp-json${path}${query}`);
+    const target = this.restRoute
+      ? new URL(`${this.url}/?rest_route=${encodeURIComponent(path)}${query ? '&' + query.replace(/^\?/, '') : ''}`)
+      : new URL(`${this.url}/wp-json${path}${query}`);
     return new Promise((resolve, reject) => {
       const req = https.request(target, { method, headers, ca: this.ca }, (res) => {
         const chunks = [];
