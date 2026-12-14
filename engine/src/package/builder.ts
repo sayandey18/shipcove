@@ -20,8 +20,8 @@ import {
   validateManifest,
   type PackageManifest,
 } from './manifest';
-import { DEFAULT_LIMITS, verifyPackage, type PackageLimits } from './verify';
-import { writeZip } from './zip';
+import { DEFAULT_LIMITS, RATIO_CHECK_MIN_BYTES, verifyPackage, type PackageLimits } from './verify';
+import { listZip, writeZip, type ZipFileInput } from './zip';
 
 export interface BuildPackageOptions {
   /** A site from detectStudioSites(), or just a folder plus a URL. */
@@ -177,9 +177,9 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       ...collected.files,
     ];
     const totalBytes = zipFiles.reduce((sum, f) => sum + f.size, 0);
-    const written = await writeZip({
+    const writePackage = (files: ZipFileInput[]) => writeZip({
       outFile,
-      files: zipFiles,
+      files,
       signal: options.signal,
       onProgress: (done) => bus.progress('build-package', done, totalBytes, 'bytes'),
       finish: (hashes) => {
@@ -220,6 +220,21 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
         ];
       },
     });
+    let written = await writePackage(zipFiles);
+    // The server refuses any entry over 1 MiB that deflates more than maxRatio:1
+    // (its zip-bomb guard). Very repetitive data, such as a large option full of
+    // the same text, can do that legitimately. Such entries are stored without
+    // compression instead, which the guard accepts; the package just gets bigger.
+    const tooCompressible = new Set(
+      (await listZip(outFile))
+        .filter((e) => e.uncompressedSize > RATIO_CHECK_MIN_BYTES && e.compressedSize > 0
+          && e.uncompressedSize / e.compressedSize > limits.maxRatio)
+        .map((e) => e.name),
+    );
+    if (tooCompressible.size > 0) {
+      bus.log('info', `Storing ${[...tooCompressible].join(', ')} without compression, because it compresses more than ${limits.maxRatio}:1 and the server would refuse it.`);
+      written = await writePackage(zipFiles.map((f) => (tooCompressible.has(f.archivePath) ? { ...f, store: true } : f)));
+    }
     if (!manifest) throw new WPShipError('PACKAGE_INVALID', 'The manifest was not written.');
     if (written.bytes > limits.maxPackageBytes) {
       throw new WPShipError(

@@ -20,6 +20,9 @@ export interface PackageLimits {
 }
 
 /** The receiver's defaults (PROTOCOL.md §4.4). The server's GET /status values win when known. */
+/** Entries at or below this size are not held to the compression-ratio limit (same as the plugin). */
+export const RATIO_CHECK_MIN_BYTES = 1024 * 1024;
+
 export const DEFAULT_LIMITS: PackageLimits = {
   maxPackageBytes: 2 * 1024 ** 3,
   maxUncompressedBytes: 8 * 1024 ** 3,
@@ -63,7 +66,7 @@ export async function verifyPackage(
     fileEntries++;
     uncompressed += entry.uncompressedSize;
     if (
-      entry.uncompressedSize > 1024 * 1024 &&
+      entry.uncompressedSize > RATIO_CHECK_MIN_BYTES &&
       entry.compressedSize > 0 &&
       entry.uncompressedSize / entry.compressedSize > limits.maxRatio
     ) {
