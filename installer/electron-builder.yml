@@ -1,0 +1,51 @@
+# electron-builder configuration for the WPShip Windows installer.
+# Used by installer/build-win.mjs with --projectDir app, so paths below are
+# relative to app/.
+appId: io.github.sayanmatrix.wpship
+productName: WPShip
+copyright: Copyright © WPShip contributors
+
+directories:
+  output: ../dist-installer
+  buildResources: ../installer/resources
+
+# app/package.json "main" must point inside one of these.
+files:
+  - package.json
+  - "dist/**/*"
+  - "dist-electron/**/*"
+  - "out/**/*"
+  - "!**/*.map"
+  - "!**/*.ts"
+  - "!**/{test,tests,__tests__}/**"
+
+# The receiver plugin ZIP travels with the app so it can be handed to the user.
+extraResources:
+  - from: ../installer/.staging/wpship-receiver.zip
+    to: wpship-receiver.zip
+
+asar: true
+# Native modules and the engine's worker scripts must be readable as real files.
+asarUnpack:
+  - "**/*.node"
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: WPShip-Setup-${version}.${ext}
+  # Not code-signed yet (see docs/KNOWN-LIMITATIONS.md). Without a certificate,
+  # electron-builder still edits the exe resources (icon, version info).
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: WPShip
+  deleteAppDataOnUninstall: false
+
+publish: null
