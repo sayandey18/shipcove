@@ -87,7 +87,7 @@ describe('finding the SQLite database file', () => {
     const site = await tmp();
     const config = `<?php\ndefine('DB_PATH', '/private/db.sqlite');\n`;
     const dropIn = `<?php\ndefine( 'DB_PATH', __DIR__ . '/database/.ht.sqlite' );\n`;
-    expect(await resolveSqlitePath(site, config, dropIn)).toBe('/private/db.sqlite');
+    expect(await resolveSqlitePath(site, config, dropIn)).toBe(path.normalize('/private/db.sqlite'));
   });
 
   it('follows the secret path in database/db-path.php (SQLite Database Integration 3.x)', async () => {
