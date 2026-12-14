@@ -202,7 +202,12 @@ class WPShip_Runner {
 		if ( ! empty( $this->st['inflight'] ) ) {
 			$this->st['crashes'] = ( isset( $this->st['crashes'] ) ? $this->st['crashes'] : 0 ) + 1;
 			$this->log( 'warning', 'The previous run of step "' . $this->st['inflight'] . '" stopped unexpectedly (timeout or PHP error). Resuming.' );
-			if ( 'swap' === $this->st['inflight'] || $this->st['crashes'] >= self::MAX_CRASHES ) {
+			if ( ! empty( $this->st['swap']['finished'] ) && 'swap' === $this->st['inflight'] ) {
+				// The new version went live just before the crash; only cleanup is left.
+				$this->st['si']       = array_search( 'cleanup', $steps, true );
+				$this->st['inflight'] = '';
+				$this->st['sub']      = array();
+			} elseif ( 'swap' === $this->st['inflight'] || $this->st['crashes'] >= self::MAX_CRASHES ) {
 				$this->fail( new RuntimeException( 'Step "' . $this->st['inflight'] . '" stopped unexpectedly ' . $this->st['crashes'] . ' time(s). Check the PHP error log and the PHP time and memory limits.' ) );
 				return;
 			}
@@ -258,6 +263,15 @@ class WPShip_Runner {
 
 	private function fail( Throwable $e ) {
 		$msg = $e->getMessage();
+		if ( ! empty( $this->st['swap']['finished'] ) && empty( $this->st['swap']['reverted'] ) ) {
+			// The new version is already live. Never switch back because of a
+			// cleanup problem: report it and finish the job.
+			$this->warn( 'Cleanup did not finish (' . $msg . '). The new version is live; leftover temporary tables or files are removed by the daily cleanup.' );
+			$this->st['inflight'] = '';
+			WPShip_Maintenance::disable();
+			$this->complete();
+			return;
+		}
 		$this->log( 'error', $msg );
 		$touched = ! empty( $this->st['swap'] );
 		try {
@@ -331,7 +345,7 @@ class WPShip_Runner {
 		$out = array();
 		foreach ( WPShip_DB::tables_with_prefix( $p ) as $t ) {
 			$suffix = substr( $t, strlen( $p ) );
-			if ( 0 === strpos( $suffix, 'wpship_' ) ) {
+			if ( in_array( $suffix, WPShip_DB::OWN_TABLES, true ) ) {
 				continue;
 			}
 			if ( preg_match( '/^wp[to][0-9a-z]{6}_/', $t ) && ! preg_match( '/^wp[to][0-9a-z]{6}_/', $p ) ) {
@@ -517,24 +531,40 @@ class WPShip_Runner {
 		WPShip_DB::session_for_import( 'utf8' === $charset ? 'utf8' : 'utf8mb4' );
 		$max_stmt = min( self::max_statement(), WPShip_DB::max_allowed_packet() - 1024 );
 
-		$reader   = new WPShip_SQL_Reader( $file, $sub['offset'], self::max_statement(), $is_rb );
-		$self     = $this;
-		$importer = new WPShip_SQL_Importer(
+		$reader     = new WPShip_SQL_Reader( $file, $sub['offset'], self::max_statement(), $is_rb );
+		$self       = $this;
+		$stmt_start = $sub['offset'];
+		$importer   = new WPShip_SQL_Importer(
 			array(
 				'src_prefix'    => $is_rb ? $this->st['prodPrefix'] : $this->job['manifest']['tablePrefix'],
 				'dst_prefix'    => $tmp,
-				'skip_suffixes' => array( 'wpship_' ),
+				'skip_suffixes' => WPShip_DB::OWN_TABLES,
 				'collations'    => $this->server_collations(),
-				'execute'       => function ( $sql ) use ( $max_stmt, $tmp ) {
+				'trusted'       => $is_rb,
+				'execute'       => function ( $sql ) use ( $max_stmt, $tmp, &$sub, &$stmt_start, $reader ) {
 					if ( strlen( $sql ) > $max_stmt ) {
 						throw new RuntimeException( 'An SQL statement (' . strlen( $sql ) . ' bytes) is larger than this server\'s max_allowed_packet. Export with smaller INSERT statements.' );
+					}
+					$ddl = (bool) preg_match( '/^(CREATE|DROP) TABLE/', $sql );
+					if ( $ddl ) {
+						// DDL commits implicitly. Commit the rows imported so far together
+						// with a resume point just before this statement, so a crash
+						// resumes here (DROP/CREATE are idempotent) and no row is
+						// inserted twice.
+						$sub['offset']   = $stmt_start;
+						$this->st['sub'] = $sub;
+						$this->save( true );
+						WPShip_DB::q( 'COMMIT' );
 					}
 					if ( preg_match( '/^CREATE TABLE `([^`]+)`/', $sql, $m ) && 0 === strpos( $m[1], $tmp ) ) {
 						// Idempotent when a slice is retried; also store staging tables as InnoDB so imports are transactional.
 						WPShip_DB::q( 'DROP TABLE IF EXISTS `' . $m[1] . '`' );
-						$sql = preg_replace( '/\bENGINE\s*=?\s*`?(MyISAM|Aria)`?/i', 'ENGINE=InnoDB', $sql );
+						$sql = preg_replace( '/\bENGINE\s*=?\s*`?(MyISAM|Aria|MEMORY|HEAP)`?/i', 'ENGINE=InnoDB', $sql );
 					}
 					WPShip_DB::q( $sql );
+					if ( $ddl ) {
+						WPShip_DB::q( 'START TRANSACTION' );
+					}
 				},
 				'warn'          => function ( $msg ) use ( $self ) {
 					$self->public_warn( $msg );
@@ -549,7 +579,8 @@ class WPShip_Runner {
 				if ( ! $this->has_time() ) {
 					break;
 				}
-				$stmt = $reader->next();
+				$stmt_start = $reader->offset();
+				$stmt       = $reader->next();
 				if ( null === $stmt ) {
 					$sub['offset'] = $reader->offset();
 					$sub['done']   = true;
@@ -608,7 +639,10 @@ class WPShip_Runner {
 
 		if ( ! $is_rb ) {
 			$src = $this->job['manifest']['tablePrefix'];
-			if ( $src !== $p ) {
+			if ( $src !== $p && empty( $this->st['prefixRenamed'] ) ) {
+				// One transaction with the job state, so a retried slice never renames twice
+				// (wp_capabilities -> wp_abc_capabilities -> wp_abc_abc_capabilities).
+				WPShip_DB::q( 'START TRANSACTION' );
 				WPShip_DB::q( 'UPDATE ' . $opt . ' SET option_name = ' . WPShip_DB::quote( $p . 'user_roles' ) . ' WHERE option_name = ' . WPShip_DB::quote( $src . 'user_roles' ) );
 				if ( WPShip_DB::table_exists( $tmp . 'usermeta' ) ) {
 					WPShip_DB::q(
@@ -616,6 +650,9 @@ class WPShip_Runner {
 						WHERE meta_key LIKE '" . WPShip_DB::esc( WPShip_DB::like_prefix( $src ) ) . "'"
 					);
 				}
+				$this->st['prefixRenamed'] = true;
+				$this->save( true );
+				WPShip_DB::q( 'COMMIT' );
 				$this->log( 'info', 'Renamed prefixed option and user meta keys from ' . $src . ' to ' . $p . '.' );
 			}
 			// Production URLs (the raw option values, so WP_HOME/WP_SITEURL constants stay in charge).
@@ -631,10 +668,11 @@ class WPShip_Runner {
 		}
 
 		// Keep WPShip's own settings and access keys from production.
-		WPShip_DB::q( 'DELETE FROM ' . $opt . " WHERE option_name LIKE 'wpship\\_%'" );
+		$own = implode( ', ', array_map( array( 'WPShip_DB', 'quote' ), WPShip_DB::OWN_OPTIONS ) );
+		WPShip_DB::q( 'DELETE FROM ' . $opt . ' WHERE option_name IN (' . $own . ')' );
 		WPShip_DB::q(
 			'INSERT INTO ' . $opt . ' (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM '
-			. WPShip_DB::ident( $p . 'options' ) . " WHERE option_name LIKE 'wpship\\_%'"
+			. WPShip_DB::ident( $p . 'options' ) . ' WHERE option_name IN (' . $own . ')'
 		);
 
 		// Active plugins: keep the receiver, drop the SQLite integration.
@@ -714,9 +752,14 @@ class WPShip_Runner {
 				}
 			}
 			if ( $done ) {
+				if ( self::has_column( $table, self::ROW_ID ) ) {
+					WPShip_DB::q( 'ALTER TABLE ' . WPShip_DB::ident( $table ) . ' DROP COLUMN ' . WPShip_DB::ident( self::ROW_ID ) );
+				}
 				$sub['ti']++;
 				$sub['last']   = null;
 				$sub['offset'] = 0;
+				$this->st['sub'] = $sub;
+				$this->save( true );
 			}
 			$this->st['sub'] = $sub;
 			$this->progress( $sub['ti'] / max( 1, count( $sub['tables'] ) ), 'Replacing URLs (' . $sub['changed'] . ' values so far).' );
@@ -733,9 +776,41 @@ class WPShip_Runner {
 	}
 
 	/** Process rows of one table until done or out of time. Returns true when the table is done. */
+	const ROW_ID = 'wpship_tmp_row_id';
+
+	private static function add_row_id( $table ) {
+		$qt = WPShip_DB::ident( $table );
+		if ( WPShip_DB::rows( 'SHOW KEYS FROM ' . $qt . " WHERE Key_name = 'PRIMARY'" ) ) {
+			// Composite primary key: add a unique row id instead.
+			WPShip_DB::q( 'ALTER TABLE ' . $qt . ' ADD COLUMN ' . WPShip_DB::ident( self::ROW_ID ) . ' BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE' );
+		} else {
+			WPShip_DB::q( 'ALTER TABLE ' . $qt . ' ADD COLUMN ' . WPShip_DB::ident( self::ROW_ID ) . ' BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY' );
+		}
+	}
+
+	private static function has_column( $table, $column ) {
+		return (bool) WPShip_DB::rows( 'SHOW COLUMNS FROM ' . WPShip_DB::ident( $table ) . ' LIKE ' . WPShip_DB::quote( $column ) );
+	}
+
 	private function replace_table( $table, array $cols, WPShip_Search_Replace $sr, array &$sub ) {
 		$qt    = WPShip_DB::ident( $table );
 		$pk    = WPShip_SQL_Dumper::single_pk( $table );
+		if ( ! $pk ) {
+			// Tables without a single-column primary key (staging copies only) get a
+			// temporary row id, so every row is visited exactly once even when the
+			// new value still contains the search text. Removed again afterwards.
+			if ( ! self::has_column( $table, self::ROW_ID ) ) {
+				try {
+					self::add_row_id( $table );
+				} catch ( Throwable $e ) {
+					$this->warn( 'URLs in table ' . $table . ' were not replaced: it has no primary key and a temporary row id could not be added (' . $e->getMessage() . ').' );
+					WPShip_DB::q( 'START TRANSACTION' );
+					return true;
+				}
+				WPShip_DB::q( 'START TRANSACTION' );
+			}
+			$pk = self::ROW_ID;
+		}
 		$likes = array();
 		foreach ( $cols as $c ) {
 			foreach ( $sr->needles() as $n ) {
@@ -745,13 +820,9 @@ class WPShip_Runner {
 		$filter = '(' . implode( ' OR ', $likes ) . ')';
 		$batch  = 200;
 		while ( $this->has_time() ) {
-			if ( $pk ) {
-				$sel   = array_unique( array_merge( array( $pk ), $cols ) );
-				$where = $filter . ( null === $sub['last'] ? '' : ' AND ' . WPShip_DB::ident( $pk ) . ' > ' . WPShip_DB::quote( $sub['last'] ) );
-				$sql   = 'SELECT ' . implode( ',', array_map( array( 'WPShip_DB', 'ident' ), $sel ) ) . ' FROM ' . $qt . ' WHERE ' . $where . ' ORDER BY ' . WPShip_DB::ident( $pk ) . ' LIMIT ' . $batch;
-			} else {
-				$sql = 'SELECT * FROM ' . $qt . ' WHERE ' . $filter . ' LIMIT ' . $batch . ' OFFSET ' . (int) $sub['offset'];
-			}
+			$sel   = array_unique( array_merge( array( $pk ), $cols ) );
+			$where = $filter . ( null === $sub['last'] ? '' : ' AND ' . WPShip_DB::ident( $pk ) . ' > ' . WPShip_DB::quote( $sub['last'] ) );
+			$sql   = 'SELECT ' . implode( ',', array_map( array( 'WPShip_DB', 'ident' ), $sel ) ) . ' FROM ' . $qt . ' WHERE ' . $where . ' ORDER BY ' . WPShip_DB::ident( $pk ) . ' LIMIT ' . $batch;
 			$rows = WPShip_DB::rows( $sql );
 			foreach ( $rows as $row ) {
 				$set = array();
@@ -764,19 +835,9 @@ class WPShip_Runner {
 						$set[] = WPShip_DB::ident( $c ) . ' = ' . WPShip_DB::quote( $new );
 					}
 				}
-				if ( $pk ) {
-					$sub['last'] = $row[ $pk ];
-					if ( $set ) {
-						WPShip_DB::q( 'UPDATE ' . $qt . ' SET ' . implode( ', ', $set ) . ' WHERE ' . WPShip_DB::ident( $pk ) . ' = ' . WPShip_DB::quote( $row[ $pk ] ) );
-					}
-				} elseif ( $set ) {
-					$conds = array();
-					foreach ( $row as $k => $v ) {
-						$conds[] = WPShip_DB::ident( $k ) . ' <=> ' . WPShip_DB::quote( $v );
-					}
-					WPShip_DB::q( 'UPDATE ' . $qt . ' SET ' . implode( ', ', $set ) . ' WHERE ' . implode( ' AND ', $conds ) . ' LIMIT 1' );
-				} else {
-					$sub['offset']++;
+				$sub['last'] = $row[ $pk ];
+				if ( $set ) {
+					WPShip_DB::q( 'UPDATE ' . $qt . ' SET ' . implode( ', ', $set ) . ' WHERE ' . WPShip_DB::ident( $pk ) . ' = ' . WPShip_DB::quote( $row[ $pk ] ) );
 				}
 			}
 			if ( count( $rows ) < $batch ) {
@@ -934,12 +995,35 @@ class WPShip_Runner {
 		if ( ! $renames ) {
 			throw new RuntimeException( 'No imported tables to switch to.' );
 		}
+		if ( 'rollback' === $this->job['kind'] ) {
+			// Restore the site exactly as it was: tables that did not exist when the
+			// backup was taken were added later (by the rolled-back deployment or
+			// since), so they are moved aside too. They are in this rollback's own
+			// backup, so rolling back the rollback brings them back.
+			$restored = array_map( function ( $x ) use ( $p ) { return $p . $x[0]; }, $pairs );
+			$added    = array();
+			foreach ( array_diff( $this->prod_tables(), $restored ) as $live ) {
+				$suffix = substr( $live, strlen( $p ) );
+				if ( strlen( $old . $suffix ) > 64 ) {
+					throw new RuntimeException( 'Table name too long: ' . $old . $suffix );
+				}
+				$renames[] = WPShip_DB::ident( $live ) . ' TO ' . WPShip_DB::ident( $old . $suffix );
+				$pairs[]   = array( $suffix, true, true );
+				$added[]   = $live;
+			}
+			if ( $added ) {
+				$this->log( 'info', 'Removing tables that were added after the backup: ' . implode( ', ', array_slice( $added, 0, 30 ) ) . ( count( $added ) > 30 ? ' …' : '' ) );
+			}
+		}
 		$this->st['swap']['tables'] = $pairs;
 		$this->journal( array( 'db' ) );
 		WPShip_DB::q( 'RENAME TABLE ' . implode( ', ', $renames ) );
 		$this->journal( array( 'db_done' ) );
 
 		$skipped = array_diff( $this->prod_tables(), array_map( function ( $x ) use ( $p ) { return $p . $x[0]; }, $pairs ) );
+		if ( 'rollback' === $this->job['kind'] ) {
+			$skipped = array();
+		}
 		if ( $skipped ) {
 			$this->log( 'info', 'Production tables not in the package were left in place: ' . implode( ', ', array_slice( $skipped, 0, 30 ) ) . ( count( $skipped ) > 30 ? ' …' : '' ) );
 		}
@@ -1009,6 +1093,11 @@ class WPShip_Runner {
 				if ( $old_exists || $new_only ) {
 					$renames = array();
 					foreach ( $pairs as $pr ) {
+						if ( ! empty( $pr[2] ) ) {
+							// A production table that was only moved aside (rollback).
+							$renames[] = WPShip_DB::ident( $old . $pr[0] ) . ' TO ' . WPShip_DB::ident( $p . $pr[0] );
+							continue;
+						}
 						$renames[] = WPShip_DB::ident( $p . $pr[0] ) . ' TO ' . WPShip_DB::ident( $tmp . $pr[0] );
 						if ( $pr[1] ) {
 							$renames[] = WPShip_DB::ident( $old . $pr[0] ) . ' TO ' . WPShip_DB::ident( $p . $pr[0] );
@@ -1068,7 +1157,13 @@ class WPShip_Runner {
 		}
 		WPShip_Storage::rrmdir( $this->job_dir() );
 		self::prune( $this->job['id'] );
-		flush_rewrite_rules( false );
+		// Rewrite rules: this request still runs with the old site's settings, so
+		// do not build them here. Delete them; the next page load rebuilds them
+		// from the new permalink settings.
+		WPShip_DB::q( 'DELETE FROM ' . WPShip_DB::ident( $this->st['prodPrefix'] . 'options' ) . " WHERE option_name = 'rewrite_rules'" );
+		wp_cache_delete( 'rewrite_rules', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
 		return true;
 	}
 

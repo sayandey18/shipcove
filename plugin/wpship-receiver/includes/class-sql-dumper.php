@@ -72,6 +72,7 @@ class WPShip_SQL_Dumper {
 					$state['last']   = null;
 					$state['offset'] = 0;
 					$state['pk']     = self::single_pk( $table );
+					unset( $state['order'] );
 					continue;
 				}
 				$done = self::dump_rows( $fh, $state, $table, $has_time );
@@ -95,6 +96,24 @@ class WPShip_SQL_Dumper {
 		$state['bytes'] += $len;
 	}
 
+	/**
+	 * Columns that give a stable row order for LIMIT/OFFSET paging: the primary
+	 * key columns, or every column when the table has no primary key.
+	 */
+	public static function order_columns( $table ) {
+		$cols = array();
+		foreach ( WPShip_DB::rows( 'SHOW KEYS FROM ' . WPShip_DB::ident( $table ) . " WHERE Key_name = 'PRIMARY'" ) as $k ) {
+			$cols[ (int) $k['Seq_in_index'] ] = $k['Column_name'];
+		}
+		ksort( $cols );
+		if ( ! $cols ) {
+			foreach ( WPShip_DB::rows( 'SHOW COLUMNS FROM ' . WPShip_DB::ident( $table ) ) as $c ) {
+				$cols[] = $c['Field'];
+			}
+		}
+		return array_values( $cols );
+	}
+
 	/** Name of a single-column primary key, or null. */
 	public static function single_pk( $table ) {
 		$keys = WPShip_DB::rows( 'SHOW KEYS FROM ' . WPShip_DB::ident( $table ) . " WHERE Key_name = 'PRIMARY'" );
@@ -113,7 +132,11 @@ class WPShip_SQL_Dumper {
 				$where = null === $state['last'] ? '' : ' WHERE ' . WPShip_DB::ident( $pk ) . ' > ' . WPShip_DB::quote( $state['last'] );
 				$sql   = 'SELECT * FROM ' . $qt . $where . ' ORDER BY ' . WPShip_DB::ident( $pk ) . ' LIMIT ' . self::ROW_BATCH;
 			} else {
-				$sql = 'SELECT * FROM ' . $qt . ' LIMIT ' . self::ROW_BATCH . ' OFFSET ' . (int) $state['offset'];
+				if ( ! isset( $state['order'] ) ) {
+					$state['order'] = self::order_columns( $table );
+				}
+				$order = implode( ', ', array_map( array( 'WPShip_DB', 'ident' ), $state['order'] ) );
+				$sql   = 'SELECT * FROM ' . $qt . ( $order ? ' ORDER BY ' . $order : '' ) . ' LIMIT ' . self::ROW_BATCH . ' OFFSET ' . (int) $state['offset'];
 			}
 			$res = WPShip_DB::q( $sql );
 			if ( ! ( $res instanceof mysqli_result ) ) {

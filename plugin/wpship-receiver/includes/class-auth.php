@@ -57,6 +57,29 @@ class WPShip_Auth {
 	 * @return true|WP_Error
 	 */
 	public static function check( $request ) {
+		// WordPress calls the permission callback again for every handler of the
+		// matched route when it builds the Allow header (rest_send_allow_header).
+		// Checking again would see our own nonce as a replay, so answer the
+		// repeat calls for the same request object from the first result.
+		if ( null !== self::$checked_request && self::$checked_request === $request ) {
+			return self::$checked_result;
+		}
+		$result                = self::verify( $request );
+		self::$checked_request = $request;
+		self::$checked_result  = $result;
+		return $result;
+	}
+
+	/** @var WP_REST_Request|null */
+	private static $checked_request = null;
+	/** @var true|WP_Error */
+	private static $checked_result = null;
+
+	/**
+	 * @param WP_REST_Request $request Request.
+	 * @return true|WP_Error
+	 */
+	private static function verify( $request ) {
 		self::$key_id = null;
 		if ( ! self::is_https() ) {
 			return self::err( 'wpship_https_required', 'WPShip only accepts HTTPS requests.', 403 );

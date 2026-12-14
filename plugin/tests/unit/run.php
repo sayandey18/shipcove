@@ -1,0 +1,481 @@
+<?php
+/**
+ * Unit tests for the parts of the receiver that do not need WordPress:
+ * package validation, the SQL reader and importer, URL search/replace and
+ * request signing. Plain PHP, no dependencies:
+ *
+ *   php plugin/tests/unit/run.php
+ *
+ * Exit code 0 when every test passes.
+ */
+
+define( 'ABSPATH', __DIR__ . '/' );
+$inc = dirname( __DIR__, 2 ) . '/wpship-receiver/includes/';
+require $inc . 'class-package-validator.php';
+require $inc . 'class-sql-reader.php';
+require $inc . 'class-sql-importer.php';
+require $inc . 'class-search-replace.php';
+require $inc . 'class-auth.php';
+
+$GLOBALS['passed'] = 0;
+$GLOBALS['failed'] = array();
+$GLOBALS['group']  = '';
+
+function group( $name ) {
+	$GLOBALS['group'] = $name;
+	echo "\n$name\n";
+}
+function ok( $cond, $label ) {
+	if ( $cond ) {
+		$GLOBALS['passed']++;
+		echo "  ok    $label\n";
+	} else {
+		$GLOBALS['failed'][] = $GLOBALS['group'] . ': ' . $label;
+		echo "  FAIL  $label\n";
+	}
+}
+function eq( $actual, $expected, $label ) {
+	ok( $actual === $expected, $label . ( $actual === $expected ? '' : "\n          expected: " . var_export( $expected, true ) . "\n          actual:   " . var_export( $actual, true ) ) );
+}
+function tmpdir() {
+	$d = sys_get_temp_dir() . '/wpship-unit-' . bin2hex( random_bytes( 4 ) );
+	mkdir( $d );
+	register_shutdown_function(
+		function () use ( $d ) {
+			exec( 'rm -rf ' . escapeshellarg( $d ) );
+		}
+	);
+	return $d;
+}
+
+// ---------------------------------------------------------------------------
+group( 'Package paths (classify)' );
+$cases = array(
+	'manifest.json'                                   => 'meta',
+	'database.sql'                                    => 'meta',
+	'wp-content/'                                     => 'dir',
+	'wp-content/index.php'                            => 'deploy',
+	'wp-content/themes/t/style.css'                   => 'deploy',
+	'wp-content/plugins/p/p.php'                      => 'deploy',
+	'wp-content/mu-plugins/m.php'                     => 'deploy',
+	'wp-content/uploads/2026/12/a.jpg'                => 'deploy',
+	'wp-content/uploads/2026/12/shell.php'            => 'skip',
+	'wp-content/uploads/x.PHTML'                      => 'skip',
+	'wp-content/uploads/.htaccess'                    => 'skip',
+	'wp-content/languages/.user.ini'                  => 'skip',
+	'wp-content/fonts/web.config'                     => 'skip',
+	'wp-content/db.php'                               => 'skip',
+	'wp-content/object-cache.php'                     => 'skip',
+	'wp-content/database/.ht.sqlite'                  => 'skip',
+	'wp-content/cache/x'                              => 'skip',
+	'wp-content/other/x'                              => 'skip',
+	'wp-content/plugins/wpship-receiver/evil.php'     => 'skip',
+	'wp-content/mu-plugins/wpship-guard.php'          => 'skip',
+	'wp-content/plugins/sqlite-database-integration/load.php' => 'deploy',
+	'../evil.php'                                     => 'reject',
+	'wp-content/../../evil.php'                       => 'reject',
+	'wp-content/themes/../../../x'                    => 'reject',
+	'wp-content/./themes/x'                           => 'reject',
+	'wp-content//themes/x'                            => 'reject',
+	'/etc/passwd'                                     => 'reject',
+	'C:/Windows/x'                                    => 'reject',
+	'c:x'                                             => 'reject',
+	'wp-content\\themes\\x.php'                       => 'reject',
+	"wp-content/themes/a\x00.php"                     => 'reject',
+	"wp-content/themes/\xff\xfe"                      => 'reject',
+	'wp-config.php'                                   => 'reject',
+	'index.php'                                       => 'reject',
+	'wp-admin/x.php'                                  => 'reject',
+	'manifest.json/'                                  => 'reject',
+	''                                                => 'reject',
+	'wp-content/themes/' . str_repeat( 'a', 256 )     => 'reject',
+);
+foreach ( $cases as $path => $want ) {
+	$got = WPShip_Package_Validator::classify( $path );
+	eq( $got[0], $want, var_export( $path, true ) . " -> $want" );
+}
+
+// ---------------------------------------------------------------------------
+group( 'Package validation (real zip files)' );
+$dir = tmpdir();
+
+/**
+ * Build a package. $files: zip path => contents. Options: unlisted (paths not in
+ * checksums), tweak (callable on ZipArchive before close), manifest overrides.
+ */
+function build_pkg( $dir, $name, $files, $opts = array() ) {
+	$sql = isset( $files['database.sql'] ) ? $files['database.sql'] : "CREATE TABLE wp_t (id INT);\n";
+	unset( $files['database.sql'] );
+	$all = array( 'database.sql' => $sql ) + $files;
+	ksort( $all );
+	$sums = '';
+	foreach ( $all as $p => $c ) {
+		if ( empty( $opts['unlisted'] ) || ! in_array( $p, $opts['unlisted'], true ) ) {
+			$sums .= hash( 'sha256', $c ) . '  ' . $p . "\n";
+		}
+	}
+	if ( isset( $opts['sums'] ) ) {
+		$sums = $opts['sums'];
+	}
+	$manifest = array(
+		'schemaVersion' => 1,
+		'generator'     => 'unit-test',
+		'createdAt'     => '2026-12-14T00:00:00Z',
+		'sourceUrl'     => 'http://localhost:8881',
+		'wpVersion'     => '6.8.3',
+		'phpVersion'    => '8.3.0',
+		'tablePrefix'   => 'wp_',
+		'db'            => array( 'format' => 'mysql-sql', 'file' => 'database.sql', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci', 'sha256' => hash( 'sha256', $sql ), 'bytes' => strlen( $sql ) ),
+		'files'         => array( 'root' => 'wp-content/', 'count' => count( $files ), 'bytes' => 0, 'checksums' => 'checksums.sha256', 'checksumsSha256' => hash( 'sha256', $sums ) ),
+	);
+	if ( isset( $opts['manifest'] ) ) {
+		$manifest = array_replace_recursive( $manifest, $opts['manifest'] );
+	}
+	$path = "$dir/$name.zip";
+	$zip  = new ZipArchive();
+	$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+	$zip->addFromString( 'manifest.json', json_encode( $manifest ) );
+	$zip->addFromString( 'checksums.sha256', $sums );
+	foreach ( $all as $p => $c ) {
+		$zip->addFromString( $p, $c );
+	}
+	if ( isset( $opts['tweak'] ) ) {
+		call_user_func( $opts['tweak'], $zip );
+	}
+	$zip->close();
+	return $path;
+}
+function validate_pkg( $path ) {
+	$v = new WPShip_Package_Validator( $path, array() );
+	$r = $v->validate();
+	return array( $r, $v );
+}
+function has_problem( $v, $needle ) {
+	foreach ( $v->problems as $p ) {
+		if ( false !== stripos( $p, $needle ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+$good = array(
+	'wp-content/themes/t/style.css'  => "/* Theme Name: T */\n",
+	'wp-content/themes/t/index.php'  => "<?php echo 1;\n",
+	'wp-content/uploads/a.jpg'       => 'jpeg',
+	'wp-content/uploads/evil.php'    => '<?php system($_GET[1]);',
+	'wp-content/db.php'              => '<?php // sqlite',
+);
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'good', $good ) );
+ok( $r['ok'], 'a valid package passes' . ( $r['ok'] ? '' : ': ' . implode( '; ', $v->problems ) ) );
+eq( $r['dirs'], array( 'themes', 'uploads' ), 'reports the directories it will replace' );
+ok( (bool) array_filter( $v->warnings, function ( $w ) { return false !== strpos( $w, 'executable' ); } ), 'warns that a PHP file in uploads is skipped' );
+ok( (bool) array_filter( $v->warnings, function ( $w ) { return false !== strpos( $w, 'drop-in' ); } ), 'warns that db.php is skipped' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'slip', $good + array( '../../evil.php' => 'x' ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'Rejected entry ../../evil.php' ), 'zip-slip entry "../../evil.php" is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'slip2', $good + array( 'wp-content/themes/../../../wp-config.php' => 'x' ) ) );
+ok( ! $r['ok'], 'zip-slip entry inside wp-content is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'abs', $good + array( '/tmp/x' => 'x' ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'absolute' ), 'absolute path is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'root', $good + array( 'wp-config.php' => '<?php' ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'top level' ), 'file outside wp-content (wp-config.php) is rejected' );
+
+$link = function ( $zip ) {
+	$zip->addFromString( 'wp-content/themes/t/link', '/etc/passwd' );
+	$zip->setExternalAttributesName( 'wp-content/themes/t/link', ZipArchive::OPSYS_UNIX, ( 0120777 << 16 ) );
+};
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'symlink', $good, array( 'tweak' => $link ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'Symlink' ), 'symlink entry is rejected' );
+
+$enc = function ( $zip ) {
+	$zip->setEncryptionName( 'wp-content/uploads/a.jpg', ZipArchive::EM_AES_256, 'pw' );
+};
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'enc', $good, array( 'tweak' => $enc ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'Encrypted' ), 'encrypted entry is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'bomb', $good + array( 'wp-content/uploads/zeros.bin' => str_repeat( "\0", 20 * 1048576 ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'zip bomb' ), 'entry with a 1000:1 compression ratio is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'unlisted', $good, array( 'unlisted' => array( 'wp-content/uploads/a.jpg' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'not listed in checksums' ), 'file missing from checksums.sha256 is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'sumhash', $good, array( 'manifest' => array( 'files' => array( 'checksumsSha256' => str_repeat( 'a', 64 ) ) ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'does not match files.checksumsSha256' ), 'checksums.sha256 that does not match the manifest is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'dbhash', $good, array( 'manifest' => array( 'db' => array( 'sha256' => str_repeat( 'b', 64 ) ) ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'database.sql checksum differs' ), 'database.sql hash mismatch is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'prefix', $good, array( 'manifest' => array( 'tablePrefix' => 'wp_; DROP' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'manifest.json' ), 'bad table prefix in the manifest is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'scheme', $good, array( 'manifest' => array( 'sourceUrl' => 'file:///etc' ) ) ) );
+ok( ! $r['ok'], 'non-http sourceUrl is rejected' );
+
+$fileparent = $good + array( 'wp-content/themes/t/style.css/inner.txt' => 'x' );
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'fileparent', $fileparent ) );
+ok( ! $r['ok'] && has_problem( $v, 'inside a path that is a file' ), 'entry below a path that is a file is rejected' );
+
+file_put_contents( "$dir/notzip.zip", 'this is not a zip' );
+list( $r, $v ) = validate_pkg( "$dir/notzip.zip" );
+ok( ! $r['ok'] && has_problem( $v, 'not a valid zip' ), 'a non-zip file is rejected' );
+
+$v = new WPShip_Package_Validator( build_pkg( $dir, 'many', $good ), array( 'maxEntries' => 3 ) );
+$r = $v->validate();
+ok( ! $r['ok'] && has_problem( $v, 'entries' ), 'entry-count limit is enforced' );
+
+// ---------------------------------------------------------------------------
+group( 'SQL reader' );
+$sql = "-- comment; with semicolon\n"
+	. "/*!40101 SET NAMES utf8mb4 */;\n"
+	. "# hash comment ;\n"
+	. "CREATE TABLE `wp_a` (`x` text) /* c;omment */;\n"
+	. "INSERT INTO `wp_a` VALUES ('semi;colon'),('it''s'),('back\\\\slash'),('esc\\'aped;'),(\"dq;\\\"x\");\n"
+	. "INSERT INTO wp_a VALUES ('multi\nline;\n')\n";
+file_put_contents( "$dir/a.sql", $sql );
+$rd    = new WPShip_SQL_Reader( "$dir/a.sql" );
+$stmts = array();
+while ( null !== ( $s = $rd->next() ) ) {
+	$stmts[] = trim( $s );
+}
+eq( count( $stmts ), 4, 'splits into 4 statements' );
+ok( false !== strpos( $stmts[2], "('esc\\'aped;')" ), 'keeps ; inside quoted strings with escapes' );
+ok( "INSERT INTO wp_a VALUES ('multi\nline;\n')" === $stmts[3], 'last statement without ";" is returned' );
+
+$rd = new WPShip_SQL_Reader( "$dir/a.sql" );
+$rd->next();
+$rd->next();
+$off   = $rd->offset();
+$rd2   = new WPShip_SQL_Reader( "$dir/a.sql", $off );
+$rest  = array();
+while ( null !== ( $s = $rd2->next() ) ) {
+	$rest[] = trim( $s );
+}
+eq( $rest, array_slice( $stmts, 2 ), 'resuming at offset() gives the remaining statements' );
+
+file_put_contents( "$dir/php.sql", "<?php exit; ?>\nCREATE TABLE wp_b (x int);\n" );
+$rd = new WPShip_SQL_Reader( "$dir/php.sql", 0, 16777216, true );
+eq( trim( $rd->next() ), 'CREATE TABLE wp_b (x int)', 'skips the <?php exit; ?> header of backup dumps' );
+
+file_put_contents( "$dir/bad.sql", "INSERT INTO wp_a VALUES ('never closed);\n" );
+$rd = new WPShip_SQL_Reader( "$dir/bad.sql" );
+try {
+	$rd->next();
+	ok( false, 'unterminated string throws' );
+} catch ( RuntimeException $e ) {
+	ok( true, 'unterminated string throws' );
+}
+file_put_contents( "$dir/big.sql", "INSERT INTO wp_a VALUES ('" . str_repeat( 'x', 5000 ) . "');\n" );
+$rd = new WPShip_SQL_Reader( "$dir/big.sql", 0, 1000 );
+try {
+	$rd->next();
+	ok( false, 'statement over the size limit throws' );
+} catch ( RuntimeException $e ) {
+	ok( true, 'statement over the size limit throws' );
+}
+// Statement spanning the 1 MiB read block boundary.
+$long = "INSERT INTO wp_a VALUES ('" . str_repeat( 'é;', 700000 ) . "');\nINSERT INTO wp_a VALUES ('z');\n";
+file_put_contents( "$dir/long.sql", $long );
+$rd = new WPShip_SQL_Reader( "$dir/long.sql" );
+$s1 = $rd->next();
+$s2 = $rd->next();
+ok( strlen( $s1 ) > 2 * 1048576 && false !== strpos( $s2, "('z')" ), 'statement larger than the read block is kept whole' );
+
+// ---------------------------------------------------------------------------
+group( 'SQL importer: allowed statements' );
+function importer( &$ran, &$warnings, $collations = null ) {
+	$ran      = array();
+	$warnings = array();
+	return new WPShip_SQL_Importer(
+		array(
+			'src_prefix' => 'wp_',
+			'dst_prefix' => 'wpt123_',
+			'collations' => $collations,
+			'execute'    => function ( $q ) use ( &$ran ) {
+				$ran[] = $q;
+			},
+			'warn'       => function ( $w ) use ( &$warnings ) {
+				$warnings[] = $w;
+			},
+		)
+	);
+}
+$imp = importer( $ran, $warnings );
+eq( $imp->handle( '/*!40101 SET NAMES utf8mb4 */' ), 'ignored', 'conditional SET is ignored' );
+eq( $imp->handle( 'SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0' ), 'ignored', 'session SET is ignored' );
+eq( $imp->handle( 'LOCK TABLES `wp_posts` WRITE' ), 'ignored', 'LOCK TABLES is ignored' );
+eq( $imp->handle( '/*!40000 ALTER TABLE `wp_posts` DISABLE KEYS */' ), 'ignored', 'ALTER TABLE DISABLE KEYS is ignored' );
+eq( $imp->handle( 'DROP TABLE IF EXISTS `wp_posts`' ), 'executed', 'DROP TABLE IF EXISTS is allowed' );
+eq( end( $ran ), 'DROP TABLE IF EXISTS `wpt123_posts`', 'DROP is rewritten to the temporary prefix' );
+$create = "CREATE TABLE `wp_postmeta` (\n  `meta_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,\n  `meta_key` varchar(255) DEFAULT NULL,\n  `meta_value` longtext DEFAULT NULL,\n  `d` datetime NOT NULL DEFAULT '0000-00-00 00:00:00',\n  `t` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  `e` enum('a','b(c)') DEFAULT 'a',\n  PRIMARY KEY (`meta_id`),\n  KEY `meta_key` (`meta_key`(191))\n) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci";
+eq( $imp->handle( $create ), 'executed', 'a real mysqldump CREATE TABLE is allowed' );
+ok( 0 === strpos( end( $ran ), 'CREATE TABLE `wpt123_postmeta` (' ), 'CREATE is rewritten to the temporary prefix' );
+eq( $imp->handle( "INSERT INTO `wp_postmeta` VALUES (1,'k','v;\\'x',NULL,0x41,X'42',b'1',-1.5e3,'2026-01-01'),(2,_utf8mb4'k2',N'v',TRUE,FALSE,NULL,NULL,NULL,'')" ), 'executed', 'INSERT with literal values is allowed' );
+ok( 0 === strpos( end( $ran ), 'INSERT INTO `wpt123_postmeta` VALUES (1,' ), 'INSERT is rewritten to the temporary prefix' );
+eq( $imp->handle( "INSERT INTO wp_postmeta (`meta_id`, meta_key) VALUES (3,'a')" ), 'executed', 'INSERT with a column list is allowed' );
+eq( $imp->handle( "REPLACE INTO `wp_postmeta` VALUES (3,'a')" ), 'executed', 'REPLACE INTO is allowed' );
+eq( $imp->handle( 'CREATE TABLE `wp_wpship_jobs` (id int)' ), 'skipped', 'the source copy of WPShip tables is skipped' );
+$fk = "CREATE TABLE `wp_child` (\n `id` int NOT NULL,\n `p` int,\n PRIMARY KEY (`id`),\n CONSTRAINT `fk1` FOREIGN KEY (`p`) REFERENCES `wp_parent` (`id`) ON DELETE CASCADE\n) ENGINE=InnoDB";
+eq( $imp->handle( $fk ), 'executed', 'FOREIGN KEY constraints are removed, table is created' );
+ok( false === stripos( end( $ran ), 'FOREIGN' ) && (bool) $warnings, 'the constraint is gone and a warning is given' );
+eq( $imp->handle( "CREATE TABLE `wp_x` (`a` int) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 /*!80016 DEFAULT ENCRYPTION='N' */" ), 'executed', 'harmless MySQL 8 table option comment is accepted' );
+ok( false === strpos( end( $ran ), '/*' ), 'and removed from the executed statement' );
+
+$imp = importer( $ran, $warnings, array( 'utf8mb4_unicode_ci', 'utf8mb4_general_ci', 'utf8_unicode_ci' ) );
+$imp->handle( 'CREATE TABLE `wp_c` (`a` text COLLATE utf8mb4_0900_ai_ci) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci' );
+ok( false === strpos( end( $ran ), '0900' ) && false !== strpos( end( $ran ), 'utf8mb4_unicode_ci' ), 'unknown collation utf8mb4_0900_ai_ci is mapped to utf8mb4_unicode_ci' );
+
+// The real mariadb-dump of the test source site, if present.
+$real = getenv( 'WPSHIP_TEST_DUMP' );
+if ( $real && is_file( $real ) ) {
+	$imp = importer( $ran, $warnings );
+	$rd  = new WPShip_SQL_Reader( $real );
+	$n   = 0;
+	while ( null !== ( $s = $rd->next() ) ) {
+		$imp->handle( $s );
+		$n++;
+	}
+	ok( $imp->executed > 10, "the real mariadb-dump file imports ($n statements, {$imp->executed} executed)" );
+}
+
+// ---------------------------------------------------------------------------
+group( 'SQL importer: rejected statements' );
+$bad = array(
+	'GRANT ALL ON *.* TO x'                                                       => 'GRANT',
+	'DROP DATABASE prod'                                                          => 'DROP DATABASE',
+	'DROP TABLE `wp_posts`; DROP TABLE x'                                         => 'two statements in one',
+	'DROP TABLE `prd_users`'                                                      => 'DROP of a table without the package prefix',
+	'CREATE TABLE `wp_e` SELECT * FROM mysql.user'                                => 'CREATE TABLE … SELECT',
+	'CREATE TABLE `wp_e` LIKE `wp_posts`'                                         => 'CREATE TABLE … LIKE',
+	'CREATE TABLE `wp_e` (a int) SELECT 1'                                        => 'CREATE TABLE (…) SELECT',
+	'CREATE TABLE `wp_e` (a int) ENGINE=FEDERATED CONNECTION=\'mysql://x\''        => 'FEDERATED engine',
+	"CREATE TABLE `wp_e` (a int) DATA DIRECTORY='/tmp'"                           => 'DATA DIRECTORY',
+	'CREATE TABLE `wp_e` (a int) /*!50100 PARTITION BY HASH(a) */'                => 'partitions in a version comment',
+	'CREATE TABLE `wp_e` (a int /*!, b int */)'                                   => 'version comment inside the column list',
+	'CREATE TABLE `wp_e` (a int /*M!100000 , b int */)'                           => 'MariaDB version comment inside the column list',
+	'CREATE TABLE `wp_e` (a text AS (load_file(\'/etc/passwd\')))'                => 'generated column',
+	'CREATE TABLE `wp_e` (a text DEFAULT (load_file(\'/etc/passwd\')))'           => 'expression default',
+	'CREATE TABLE `wp_e` (a int, CHECK (a > 0))'                                  => 'CHECK constraint',
+	'CREATE TABLE `wp_e` (a int REFERENCES wp_b(id))'                             => 'column REFERENCES',
+	'CREATE TABLE `prd_e` (a int)'                                                => 'CREATE without the package prefix',
+	'CREATE TABLE `wp_e;x` (a int)'                                               => 'bad characters in a table name',
+	"INSERT INTO `wp_posts` VALUES (now())"                                       => 'function call in INSERT',
+	"INSERT INTO `wp_posts` VALUES ((SELECT 1))"                                  => 'subquery in INSERT',
+	"INSERT INTO `wp_posts` VALUES (1) ON DUPLICATE KEY UPDATE ID=2"              => 'ON DUPLICATE KEY UPDATE',
+	"INSERT INTO `wp_posts` SELECT * FROM mysql.user"                             => 'INSERT … SELECT',
+	"INSERT INTO `wp_posts` VALUES (1 /*!, (SELECT 1) */)"                        => 'version comment inside VALUES',
+	"INSERT INTO `wp_posts` VALUES (@a)"                                          => 'variable in INSERT',
+	"INSERT INTO `prd_users` VALUES (1)"                                          => 'INSERT without the package prefix',
+	"UPDATE `wp_options` SET option_value='x'"                                    => 'UPDATE',
+	"DELETE FROM `wp_options`"                                                    => 'DELETE',
+	"TRUNCATE `wp_options`"                                                       => 'TRUNCATE',
+	"ALTER TABLE `wp_options` ADD x int"                                          => 'ALTER TABLE ADD',
+	"LOAD DATA INFILE '/etc/passwd' INTO TABLE wp_x"                              => 'LOAD DATA',
+	"SELECT * FROM wp_users INTO OUTFILE '/tmp/x'"                                => 'SELECT INTO OUTFILE',
+	'SET GLOBAL general_log = 1'                                                  => 'SET GLOBAL',
+	'/*!40101 SET GLOBAL sql_mode = 1 */'                                         => 'SET GLOBAL in a version comment',
+	"SET PASSWORD = 'x'"                                                          => 'SET PASSWORD',
+	"/*!50003 CREATE TRIGGER t BEFORE INSERT ON wp_x FOR EACH ROW SET @a=1 */"    => 'trigger in a version comment',
+	'CREATE PROCEDURE p() BEGIN END'                                              => 'stored procedure',
+	'CREATE VIEW wp_v AS SELECT 1'                                                => 'view',
+	'USE mysql'                                                                   => 'USE',
+	'CALL p()'                                                                    => 'CALL',
+	'HANDLER wp_x OPEN'                                                           => 'HANDLER',
+);
+foreach ( $bad as $q => $label ) {
+	$imp = importer( $ran, $warnings );
+	try {
+		$imp->handle( $q );
+		ok( false, "rejects $label" );
+	} catch ( WPShip_SQL_Exception $e ) {
+		ok( empty( $ran ), "rejects $label" );
+	}
+}
+
+// ---------------------------------------------------------------------------
+group( 'URL search/replace' );
+$sr = new WPShip_Search_Replace( 'http://localhost:8881', 'https://example.com' );
+$plain_cases = array(
+	'http://localhost:8881'                              => 'https://example.com',
+	'see http://localhost:8881/about/.'                  => 'see https://example.com/about/.',
+	'https://localhost:8881/x'                           => 'https://example.com/x',
+	'HTTP://LOCALHOST:8881/x'                            => 'https://example.com/x',
+	'{"u":"http:\/\/localhost:8881\/a"}'                 => '{"u":"https:\/\/example.com\/a"}',
+	'u=http%3A%2F%2Flocalhost%3A8881%2Fa'                => 'u=https%3A%2F%2Fexample.com%2Fa',
+	'u=http%3a%2f%2flocalhost%3a8881%2fa'                => 'u=https%3A%2F%2Fexample.com%2fa',
+	'<img src="//localhost:8881/i.png">'                 => '<img src="//example.com/i.png">',
+	'"\/\/localhost:8881\/i.png"'                        => '"\/\/example.com\/i.png"',
+	'http://localhost:88810/x'                           => 'http://localhost:88810/x',
+	'http://localhost:8881.evil.com/'                    => 'http://localhost:8881.evil.com/',
+	'http://localhost:8881-x/'                           => 'http://localhost:8881-x/',
+	'http://localhost:8881a'                             => 'http://localhost:8881a',
+	'Our website address is: http://localhost:8881.'     => 'Our website address is: https://example.com.',
+	'(http://localhost:8881.) and http://localhost:8881...' => '(https://example.com.) and https://example.com...',
+	'http://localhost:8881.co'                           => 'http://localhost:8881.co',
+	'http://localhost:8881?x=1'                          => 'https://example.com?x=1',
+	'http://localhost:8881#top'                          => 'https://example.com#top',
+	'no url here'                                        => 'no url here',
+);
+foreach ( $plain_cases as $in => $want ) {
+	eq( $sr->replace( $in ), $want, 'replace ' . $in );
+}
+
+$val = serialize( array( 'home' => 'http://localhost:8881', 'n' => 5, 'deep' => array( 'x' => 'http://localhost:8881/é' ), 'f' => 1.5, 'b' => true, 'nul' => null ) );
+$out = $sr->replace( $val );
+$un  = @unserialize( $out );
+ok( is_array( $un ) && 'https://example.com' === $un['home'] && 'https://example.com/é' === $un['deep']['x'] && 5 === $un['n'], 'serialized array: URLs replaced and string lengths fixed' );
+
+$nested = serialize( array( 'inner' => serialize( array( 'u' => 'http://localhost:8881/in' ) ) ) );
+$un     = @unserialize( $sr->replace( $nested ) );
+ok( is_array( $un ) && is_array( @unserialize( $un['inner'] ) ) && 'https://example.com/in' === unserialize( $un['inner'] )['u'], 'serialized string inside serialized data is fixed too' );
+
+class WPShip_Test_Obj {
+	public $pub = 'http://localhost:8881/pub';
+	protected $prot = 'http://localhost:8881/prot';
+	private $priv = 'http://localhost:8881/priv';
+	public function get() {
+		return array( $this->pub, $this->prot, $this->priv );
+	}
+}
+$obj = serialize( array( 'o' => new WPShip_Test_Obj() ) );
+$un  = @unserialize( $sr->replace( $obj ) );
+ok( isset( $un['o'] ) && array( 'https://example.com/pub', 'https://example.com/prot', 'https://example.com/priv' ) === $un['o']->get(), 'object with public, protected and private properties' );
+
+$unknown = str_replace( 'WPShip_Test_Obj', 'Not_Loaded_Clss', $obj );
+$res     = $sr->replace( $unknown );
+ok( false !== strpos( $res, 'O:15:"Not_Loaded_Clss"' ) && false !== strpos( $res, 'https://example.com/priv' ) && false !== @unserialize( $res ), 'object of a class that is not loaded keeps its class name and is never instantiated' );
+
+$broken = 's:99:"http://localhost:8881/wrong-length";';
+$before = $sr->bad_serialized;
+eq( $sr->replace( $broken ), $broken, 'serialized data with a wrong length is left unchanged' );
+ok( $sr->bad_serialized === $before + 1, 'and is counted as bad serialized data' );
+
+$json_in_ser = serialize( array( 'j' => json_encode( array( 'u' => 'http://localhost:8881/j' ) ) ) );
+$un          = @unserialize( $sr->replace( $json_in_ser ) );
+ok( is_array( $un ) && 'https://example.com/j' === json_decode( $un['j'], true )['u'], 'JSON inside serialized data' );
+
+$sr2 = new WPShip_Search_Replace( 'http://localhost:8881', 'https://example.com/$1\\x' );
+eq( $sr2->replace( 'http://localhost:8881/a' ), 'https://example.com/$1\\x/a', 'replacement text with $ and \\ is inserted literally' );
+
+$sr3 = new WPShip_Search_Replace( 'http://localhost:8881/sub', 'https://example.com' );
+eq( $sr3->replace( 'http://localhost:8881/sub/page http://localhost:8881/subway http://localhost:8881/other' ), 'https://example.com/page http://localhost:8881/subway http://localhost:8881/other', 'source URL with a path only replaces that path' );
+
+ok( $sr->might_match( 'xx LOCALHOST:8881 yy' ) && ! $sr->might_match( 'nothing' ), 'quick pre-check finds the host' );
+
+// ---------------------------------------------------------------------------
+group( 'Request signing (test vector from docs/PROTOCOL.md)' );
+$secret = 'cPTR-0rHUg1_yAjM2wEbbcjXWWIOJB2fXKTrTbKNBfg';
+$sig    = WPShip_Auth::sign( $secret, 'POST', '/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' );
+eq( WPShip_Auth::string_to_sign( 'POST', '/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' ), "POST\n/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0\n1797257733\nabcdefghijklmnopqrstuvwx\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", 'string to sign' );
+eq( $sig, hash_hmac( 'sha256', "POST\n/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0\n1797257733\nabcdefghijklmnopqrstuvwx\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", $secret ), 'signature is HMAC-SHA256 of the string with the secret as text' );
+echo "  (vector signature: $sig)\n";
+
+// ---------------------------------------------------------------------------
+echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";
+foreach ( $GLOBALS['failed'] as $f ) {
+	echo "  FAILED: $f\n";
+}
+exit( $GLOBALS['failed'] ? 1 : 0 );
