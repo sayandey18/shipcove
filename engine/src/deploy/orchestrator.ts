@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { stat } from 'node:fs/promises';
 import { WPShipError, isWPShipError, throwIfAborted, toWPShipError } from '../errors';
-import { EventBus, type LogLevel, type Phase } from '../events';
+import { EventBus, type EngineEvent, type LogLevel, type Phase } from '../events';
 import { WPShipClient, type ClientOptions } from '../http/client';
 import type { SiteConnection } from '../http/connection';
 import { PROTOCOL_VERSION, type ApplyResponse, type Job, type ServerStatus } from '../http/types';
@@ -29,7 +29,20 @@ export interface ConnectOptions {
   connection: SiteConnection;
   client?: ClientOptions;
   bus?: EventBus;
+  /** Shortcut for bus.on(): receives every progress, log, step and error event. */
+  onEvent?: (event: EngineEvent) => void;
   signal?: AbortSignal;
+}
+
+/** Runs `task` with `onEvent` subscribed to the bus for its duration. */
+async function withEvents<T>(options: ConnectOptions, task: (bus: EventBus) => Promise<T>): Promise<T> {
+  const bus = options.bus ?? new EventBus();
+  const unsubscribe = options.onEvent ? bus.on(options.onEvent) : undefined;
+  try {
+    return await task(bus);
+  } finally {
+    unsubscribe?.();
+  }
 }
 
 export interface DeployOptions extends ConnectOptions {
@@ -65,6 +78,7 @@ export interface RunJobResult {
 /** Opens a client and checks that the receiver speaks our protocol. */
 export async function connect(options: ConnectOptions): Promise<{ client: WPShipClient; status: ServerStatus }> {
   const bus = options.bus ?? new EventBus();
+  if (!options.bus && options.onEvent) bus.on(options.onEvent);
   bus.redactor.add(options.connection.secret);
   bus.phase('connect', 'start', `Connecting to ${options.connection.url}`);
   const client = new WPShipClient(options.connection, {
@@ -123,8 +137,11 @@ export function limitsFromStatus(status: ServerStatus): PackageLimits {
  * WPShipError whose `details.deploymentId` names the job on the server.
  */
 export async function deploy(options: DeployOptions): Promise<DeployResult> {
+  return withEvents(options, (bus) => deployWith(options, bus));
+}
+
+async function deployWith(options: DeployOptions, bus: EventBus): Promise<DeployResult> {
   const started = Date.now();
-  const bus = options.bus ?? new EventBus();
   const signal = options.signal;
   if (!options.site === !options.packageFile) {
     throw new WPShipError('CONFIG_INVALID', 'Give either a Studio site or a package file to deploy, not both.');
@@ -422,7 +439,10 @@ async function cancelQuietly(client: WPShipClient, id: string, bus: EventBus): P
 
 /** Rolls the site back to how it was just before `deploymentId` (PROTOCOL.md §3.8). */
 export async function rollback(options: ConnectOptions & { deploymentId: string }): Promise<RunJobResult & { rollbackId: string }> {
-  const bus = options.bus ?? new EventBus();
+  return withEvents(options, (bus) => rollbackWith(options, bus));
+}
+
+async function rollbackWith(options: ConnectOptions & { deploymentId: string }, bus: EventBus): Promise<RunJobResult & { rollbackId: string }> {
   const { client, status } = await connect({ ...options, bus });
   if (status.activeJob) {
     throw new WPShipError('BUSY', `Another ${status.activeJob.kind} (${status.activeJob.id}) is ${status.activeJob.status} on this site.`, {
@@ -456,7 +476,13 @@ export async function rollback(options: ConnectOptions & { deploymentId: string 
 export async function resume(
   options: ConnectOptions & { deploymentId: string; packageFile?: string },
 ): Promise<RunJobResult> {
-  const bus = options.bus ?? new EventBus();
+  return withEvents(options, (bus) => resumeWith(options, bus));
+}
+
+async function resumeWith(
+  options: ConnectOptions & { deploymentId: string; packageFile?: string },
+  bus: EventBus,
+): Promise<RunJobResult> {
   const { client } = await connect({ ...options, bus });
   const job = await client.getDeployment(options.deploymentId, 0, 1, options.signal);
   const phase = job.kind === 'rollback' ? 'rollback' : 'apply';
