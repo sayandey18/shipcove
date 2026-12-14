@@ -1,0 +1,205 @@
+<?php
+/**
+ * HMAC request authentication, replay protection and rate limiting.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class WPShip_Auth {
+
+	const SKEW           = 300;
+	const FAIL_WINDOW    = 300;
+	const FAIL_LIMIT     = 30;
+	const FAIL_BLOCK     = 900;
+	const KEY_WINDOW     = 60;
+	const KEY_LIMIT      = 1200;
+	const EMPTY_BODY_SHA = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+	/** @var string|null Key id of the request that passed authentication. */
+	public static $key_id = null;
+
+	public static function string_to_sign( $method, $path, $timestamp, $nonce, $body ) {
+		return strtoupper( $method ) . "\n" . $path . "\n" . $timestamp . "\n" . $nonce . "\n" . hash( 'sha256', (string) $body );
+	}
+
+	public static function sign( $secret, $method, $path, $timestamp, $nonce, $body ) {
+		return hash_hmac( 'sha256', self::string_to_sign( $method, $path, $timestamp, $nonce, $body ), $secret );
+	}
+
+	public static function is_https() {
+		if ( defined( 'WPSHIP_ALLOW_INSECURE' ) && WPSHIP_ALLOW_INSECURE ) {
+			return true;
+		}
+		if ( is_ssl() ) {
+			return true;
+		}
+		if ( defined( 'WPSHIP_TRUST_FORWARDED_PROTO' ) && WPSHIP_TRUST_FORWARDED_PROTO
+			&& isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( trim( (string) $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) ) {
+			return true;
+		}
+		return false;
+	}
+
+	public static function client_ip() {
+		return isset( $_SERVER['REMOTE_ADDR'] ) ? substr( preg_replace( '/[^0-9a-fA-F:.]/', '', (string) $_SERVER['REMOTE_ADDR'] ), 0, 45 ) : '';
+	}
+
+	private static function err( $code, $message, $status, $data = array() ) {
+		return new WP_Error( $code, $message, array_merge( array( 'status' => $status ), $data ) );
+	}
+
+	/**
+	 * permission_callback for every route.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return true|WP_Error
+	 */
+	public static function check( $request ) {
+		// WordPress calls the permission callback again for every handler of the
+		// matched route when it builds the Allow header (rest_send_allow_header).
+		// Checking again would see our own nonce as a replay, so answer the
+		// repeat calls for the same request object from the first result.
+		if ( null !== self::$checked_request && self::$checked_request === $request ) {
+			return self::$checked_result;
+		}
+		$result                = self::verify( $request );
+		self::$checked_request = $request;
+		self::$checked_result  = $result;
+		return $result;
+	}
+
+	/** @var WP_REST_Request|null */
+	private static $checked_request = null;
+	/** @var true|WP_Error */
+	private static $checked_result = null;
+
+	/**
+	 * @param WP_REST_Request $request Request.
+	 * @return true|WP_Error
+	 */
+	private static function verify( $request ) {
+		self::$key_id = null;
+		if ( ! self::is_https() ) {
+			return self::err( 'wpship_https_required', 'WPShip only accepts HTTPS requests.', 403 );
+		}
+		$ip       = self::client_ip();
+		$ip_hash  = hash( 'sha256', 'fail|' . $ip );
+		$blocked  = self::blocked_until( $ip_hash );
+		if ( $blocked > time() ) {
+			return self::rate_error( $blocked - time() );
+		}
+
+		$key_id = (string) $request->get_header( 'x_wpship_key' );
+		$ts     = (string) $request->get_header( 'x_wpship_timestamp' );
+		$nonce  = (string) $request->get_header( 'x_wpship_nonce' );
+		$sig    = strtolower( (string) $request->get_header( 'x_wpship_signature' ) );
+
+		if ( '' === $key_id || '' === $ts || '' === $nonce || '' === $sig ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_unauthorized', 'Missing WPShip authentication headers.', 401 );
+		}
+		if ( ! preg_match( '/^\d{1,12}$/', $ts ) ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_bad_timestamp', 'Invalid timestamp.', 401 );
+		}
+		if ( abs( time() - (int) $ts ) > self::SKEW ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_clock_skew', 'Request timestamp is too far from server time. Check the computer clock.', 401, array( 'serverTime' => time() ) );
+		}
+		if ( ! preg_match( '/^[A-Za-z0-9_-]{16,64}$/', $nonce ) ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_bad_nonce', 'Invalid nonce.', 401 );
+		}
+		if ( ! preg_match( '/^[0-9a-f]{64}$/', $sig ) ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_bad_signature', 'Invalid signature.', 401 );
+		}
+		$secret = WPShip_Keys::secret( $key_id );
+		if ( null === $secret ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_bad_key', 'Unknown or revoked access key.', 401 );
+		}
+		$expected = self::sign( $secret, $request->get_method(), $request->get_route(), $ts, $nonce, $request->get_body() );
+		if ( ! hash_equals( $expected, $sig ) ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_bad_signature', 'Signature does not match.', 401 );
+		}
+		if ( ! self::remember_nonce( $key_id, $nonce ) ) {
+			self::fail( $ip_hash );
+			return self::err( 'wpship_replay', 'This request was already used (nonce replay).', 401 );
+		}
+		$until = self::hit( hash( 'sha256', 'key|' . $key_id ), self::KEY_WINDOW, self::KEY_LIMIT, self::KEY_WINDOW );
+		if ( $until > time() ) {
+			return self::rate_error( $until - time() );
+		}
+		self::$key_id = $key_id;
+		WPShip_Keys::touch( $key_id, $ip );
+		return true;
+	}
+
+	private static function rate_error( $retry ) {
+		$retry = max( 1, (int) $retry );
+		add_filter(
+			'rest_post_dispatch',
+			function ( $response ) use ( $retry ) {
+				if ( $response instanceof WP_REST_Response ) {
+					$response->header( 'Retry-After', (string) $retry );
+				}
+				return $response;
+			}
+		);
+		return self::err( 'wpship_rate_limited', 'Too many requests. Try again later.', 429, array( 'retryAfter' => $retry ) );
+	}
+
+	private static function remember_nonce( $key_id, $nonce ) {
+		global $wpdb;
+		$table = WPShip_DB::table( 'nonces' );
+		if ( 1 === wp_rand( 1, 50 ) ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE expires_at < %d", time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		$res = $wpdb->query(
+			$wpdb->prepare( "INSERT IGNORE INTO {$table} (nonce_hash, expires_at) VALUES (%s, %d)", hash( 'sha256', $key_id . '|' . $nonce ), time() + 2 * self::SKEW + 60 ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		);
+		return 1 === (int) $res;
+	}
+
+	private static function blocked_until( $bucket ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT blocked_until FROM ' . WPShip_DB::table( 'hits' ) . ' WHERE bucket = %s', $bucket ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	private static function fail( $bucket ) {
+		self::hit( $bucket, self::FAIL_WINDOW, self::FAIL_LIMIT, self::FAIL_BLOCK );
+	}
+
+	/**
+	 * Count a hit in a fixed window. Returns the blocked-until timestamp (0 when not blocked).
+	 */
+	private static function hit( $bucket, $window, $limit, $block ) {
+		global $wpdb;
+		$table = WPShip_DB::table( 'hits' );
+		$now   = time();
+		$wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$table} (bucket, window_start, hits, blocked_until) VALUES (%s, %d, 1, 0)
+				ON DUPLICATE KEY UPDATE
+				hits = IF(window_start < %d, 1, hits + 1),
+				window_start = IF(window_start < %d, %d, window_start)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$bucket,
+				$now,
+				$now - $window,
+				$now - $window,
+				$now
+			)
+		);
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT hits, blocked_until FROM {$table} WHERE bucket = %s", $bucket ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $row && (int) $row['hits'] > $limit ) {
+			$until = max( (int) $row['blocked_until'], $now + $block );
+			$wpdb->update( $table, array( 'blocked_until' => $until ), array( 'bucket' => $bucket ) );
+			return $until;
+		}
+		return $row ? (int) $row['blocked_until'] : 0;
+	}
+}

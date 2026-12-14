@@ -1,0 +1,114 @@
+# WPShip Receiver (WordPress plugin)
+
+The part of WPShip that runs on your Plesk WordPress site. The WPShip desktop app
+sends it a package (your WordPress Studio site's files and database); the plugin
+checks it, backs up the live site, switches the new version in, and can roll it
+back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
+
+## Install it on your Plesk site
+
+1. Download `dist/wpship-receiver-1.0.0.zip` from this repository.
+2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
+   the ZIP, then **Activate**.
+3. Open **Settings → WPShip**. Under **Server checks** there should be no
+   problems listed. If there are, each one says what to change.
+4. Click **Create access key** and copy the connection string (it starts with
+   `wpship1.`). It is shown only once. Paste it into the desktop app.
+
+To stop the desktop app from deploying, revoke its key on the same page.
+
+### Plesk notes
+
+- **HTTPS is required.** Turn on the free Let's Encrypt certificate in Plesk
+  (SSL/TLS Certificates) before connecting. Plain HTTP requests are refused.
+- **Where backups go.** Plesk gives every domain a `private` folder next to
+  `httpdocs`. The plugin uses `private/wpship` automatically, which the web
+  server cannot serve. To choose another place add
+  `define( 'WPSHIP_DATA_DIR', '/path/outside/the/web/root' );` to `wp-config.php`.
+- **Upload size.** Packages are sent in pieces of half of PHP's `post_max_size`
+  (at most 8 MB), so the PHP upload limits in Plesk do not need changing.
+- **Web application firewall.** If ModSecurity or a security plugin blocks the
+  requests, the desktop app shows an error that does not start with `wpship_`.
+  Allow `/wp-json/wpship/v1/` (or `?rest_route=/wpship/v1/`) for the site.
+  If `PUT` requests are blocked, the app falls back to `POST` by itself.
+- **Behind a proxy that ends HTTPS** (e.g. Cloudflare in flexible mode), add
+  `define( 'WPSHIP_TRUST_FORWARDED_PROTO', true );` only if the proxy always sets
+  `X-Forwarded-Proto`.
+
+### Settings you can add to `wp-config.php` (all optional)
+
+| Constant | Default | What it does |
+|---|---|---|
+| `WPSHIP_DATA_DIR` | `../private/wpship` when it exists | Where packages and backups are stored |
+| `WPSHIP_KEEP_BACKUPS` | `3` | How many backups to keep |
+| `WPSHIP_CHUNK_BYTES` | half of `post_max_size`, at most 8 MB | Size of each upload piece |
+| `WPSHIP_STEP_SECONDS` | `20` | Work done per request, in seconds (min 5) |
+| `WPSHIP_MAX_PACKAGE_BYTES` | 2 GB | Largest package accepted |
+| `WPSHIP_MAX_UNCOMPRESSED_BYTES` | 8 GB | Largest unpacked size accepted |
+| `WPSHIP_MAX_ENTRIES` | 200000 | Most files in a package |
+| `WPSHIP_TRUST_FORWARDED_PROTO` | off | Trust `X-Forwarded-Proto: https` |
+| `WPSHIP_ALLOW_INSECURE` | off | Allow plain HTTP. **Only for local testing.** |
+
+## What a deployment does
+
+1. Checks the package: every path stays inside `wp-content/`, no symlinks, no
+   encrypted or oversized entries, every file matches `checksums.sha256`, and the
+   database file only contains plain table definitions and data.
+2. Unpacks the files to a staging folder and imports the database into
+   temporary tables. The live site is not touched yet.
+3. Replaces the Studio address with the live address everywhere, including
+   inside serialized PHP data and JSON, keeping serialized lengths correct.
+4. Backs up the live database and switches the new tables and folders in (the
+   site is in maintenance mode for a few seconds).
+5. Keeps the live `wp-config.php`, this plugin, its access keys, and turns off the
+   SQLite integration plugin that Studio uses.
+
+Long jobs are split into short steps, so they work within PHP time limits, and
+they continue where they stopped if a request is cut off.
+
+## Tests
+
+```
+composer test        # or: php tests/unit/run.php
+```
+
+Unit tests (156) cover package checks (zip-slip, symlinks, zip bombs, checksum
+mismatches and more), the SQL reader and importer rules, URL replacement in
+serialized and JSON data, and the signing test vector.
+
+```
+WP_CORE_DIR=/path/to/wordpress DB_USER=… DB_PASS=… DB_PROD=… DB_SRC=… \
+  bash tests/e2e/run.sh
+```
+
+The end-to-end test installs two real WordPress sites on a real MySQL or
+MariaDB server, builds real packages with `tools/make-package.php`, and drives
+the API over HTTP with the signed client in `tools/wpship-client.php`. It checks
+84 things, including bad signatures, replayed requests, rate limiting, HTTPS
+enforcement, every kind of bad package, refused SQL, a full deployment with URL
+replacement, rollback to an exact copy, rolling back the rollback, keeping
+production users, history and backup retention. It then kills the web server in
+the middle of a large import and checks that the job resumes and finishes with
+every row intact. `tests/wp/auth-check-twice.php` runs inside WordPress.
+
+Build the ZIP: `bash scripts/build-zip.sh` (output in `dist/`, identical bytes
+each time for the same source).
+
+## Known limits
+
+- Tested on WordPress 6.8.3 and 7.2, PHP 8.3 and MariaDB 10.11 with PHP's built-in web
+  server. **Not yet tested on a real Plesk server** (Apache or nginx, PHP-FPM,
+  ModSecurity) or on MySQL 8.
+- Single sites only; WordPress multisite is not supported.
+- `wp-content` must be in the standard place; custom `WP_CONTENT_DIR`,
+  `UPLOADS` or plugin folders are not supported.
+- Addresses inside binary (BLOB) columns and inside base64 or other encoded data
+  are not replaced.
+- Database foreign keys are removed on import (WordPress does not use them).
+- Users come from the package unless the app asks to keep the live users; then
+  post authors must exist on the live site.
+- Folders in the package (themes, plugins, uploads) replace the live ones
+  completely; anything only on the live site in those folders moves to the backup.
+- A single very large file must unpack within one step (20 seconds by default).
+- Backups need free disk space roughly equal to the database size; replaced
+  folders are moved, not copied.
