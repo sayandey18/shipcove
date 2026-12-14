@@ -4,7 +4,7 @@ import { AppError, registerSecret, toErrorPayload } from './errors';
 import { isValidId, LIMITS } from '../shared/validation';
 import type { AppInfo, DetectResult } from '../shared/ipc';
 import { IPC } from '../shared/ipc';
-import type { DeployOptions, StudioSite, TargetInput } from '../shared/types';
+import type { ConnectionResult, DeployOptions, StudioSite, TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
 import type { SettingsStore } from './settings-store';
@@ -109,7 +109,17 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
 
     [IPC.targetsTest]: async (id) => {
       const targetId = idArg(id);
-      const result = await withCredentials(targetId, (c) => deps.engine.testConnection(c, AbortSignal.timeout(30_000)));
+      let result: ConnectionResult;
+      try {
+        result = await withCredentials(targetId, (c) => deps.engine.testConnection(c, AbortSignal.timeout(30_000)));
+      } catch (error) {
+        // Remember the failure too, so the list never shows an older success.
+        const payload = toErrorPayload(error);
+        await deps.targets
+          .recordConnection(targetId, { ok: false, checkedAt: new Date().toISOString(), message: payload.message })
+          .catch(() => undefined);
+        throw error;
+      }
       await deps.targets.recordConnection(targetId, result);
       return result;
     },

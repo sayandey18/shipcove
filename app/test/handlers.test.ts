@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineAdapter } from '../src/main/engine/adapter';
-import { UnwiredEngine } from '../src/main/engine/unwired';
 import { AppError } from '../src/main/errors';
 import { createHandlers } from '../src/main/handlers';
 import { RunManager } from '../src/main/run-manager';
@@ -66,14 +65,17 @@ describe('IPC handlers', () => {
     expect(Object.keys(handlers).sort()).toEqual(Object.values(IPC).sort());
   });
 
-  it('reports an unwired engine and refuses every engine operation', async () => {
-    const { call } = setup(new UnwiredEngine('not merged'));
-    const info = (await call(IPC.appInfo)) as { engine: { wired: boolean } };
-    expect(info.engine.wired).toBe(false);
-    await expect(call(IPC.sitesDetect)).rejects.toMatchObject({ code: 'ENGINE_NOT_WIRED' });
+  it('reports the engine version and passes engine errors through with their code', async () => {
+    const testConnection = vi.fn(async () => {
+      throw new AppError('AUTH_FAILED', 'The site rejected the signature.', 'Copy the connection string again.');
+    });
+    const { call } = setup(fakeEngine({ testConnection }));
+    const info = (await call(IPC.appInfo)) as { engine: { wired: boolean; version: string } };
+    expect(info.engine).toEqual({ wired: true, version: 'test' });
     const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
-    await expect(call(IPC.targetsTest, t.id)).rejects.toMatchObject({ code: 'ENGINE_NOT_WIRED' });
-    await expect(call(IPC.historyList, t.id)).rejects.toMatchObject({ code: 'ENGINE_NOT_WIRED' });
+    await expect(call(IPC.targetsTest, t.id)).rejects.toMatchObject({ code: 'AUTH_FAILED', hint: 'Copy the connection string again.' });
+    const list = (await call(IPC.targetsList)) as Array<{ lastConnection?: { ok: boolean } }>;
+    expect(list[0]?.lastConnection).toMatchObject({ ok: false, message: 'The site rejected the signature.' });
   });
 
   it('passes decrypted credentials only to the engine and records the test result', async () => {
