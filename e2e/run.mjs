@@ -26,6 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngineAdapter } from './lib/engine-adapter.mjs';
 import { runChecks } from './lib/checks.mjs';
+import { parseConnectionString } from './lib/client.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -154,18 +155,25 @@ async function main() {
   });
   report.plugin = pluginInfo;
 
-  const engine = await step('load engine', () => createEngineAdapter({ root: ROOT, work: WORK, caFile: CA_FILE, compose, execIn }));
-  report.engine = engine.describe();
-
-  const credentials = await step('pair target (generate deploy key on the server)', () => engine.pairTarget({ targetUrl: TARGET_URL, plugin: pluginInfo }));
+  const credentials = await step('create an access key on the target', () => {
+    const res = execIn('target', ['php', '/e2e/php/create-key.php', 'e2e'], { quiet: true, host: 'localhost:8443' });
+    const connectionString = res.stdout.trim().split('\n').pop();
+    const creds = parseConnectionString(connectionString);
+    if (creds.url.replace(/\/$/, '') !== TARGET_URL) throw new Error(`key was issued for ${creds.url}, expected ${TARGET_URL}`);
+    fs.writeFileSync(path.join(WORK, 'connection-string.txt'), connectionString + '\n', { mode: 0o600 });
+    return { ...creds, connectionString, pluginBasename: pluginInfo.basename, pluginFolder: pluginInfo.folder };
+  });
 
   const source = await step('snapshot source', () => snapshot('source', 'source', 'localhost:8881'));
   const before = await step('snapshot target before deploy', () => snapshot('target', 'target-before', 'localhost:8443'));
 
   if (flag('--env-only')) {
-    log('environment ready (--env-only); skipping deploy');
+    log(`environment ready (--env-only); connection string in ${path.join(WORK, 'connection-string.txt')}`);
     return;
   }
+
+  const engine = await step('load engine', () => createEngineAdapter({ root: ROOT, work: WORK, caFile: CA_FILE }));
+  report.engine = engine.describe();
 
   const ctx = {
     engine,
