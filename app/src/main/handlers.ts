@@ -1,0 +1,224 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { AppError, registerSecret, toErrorPayload } from './errors';
+import { isValidId, LIMITS } from '../shared/validation';
+import type { AppInfo, DetectResult } from '../shared/ipc';
+import { IPC } from '../shared/ipc';
+import type { ConnectionResult, DeployOptions, StudioSite, TargetInput } from '../shared/types';
+import type { EngineAdapter, TargetCredentials } from './engine/adapter';
+import type { RunManager } from './run-manager';
+import type { SettingsStore } from './settings-store';
+import type { TargetsStore } from './targets-store';
+
+export interface HandlerDeps {
+  engine: EngineAdapter;
+  targets: TargetsStore;
+  settings: SettingsStore;
+  runs: RunManager;
+  appVersion: string;
+  platform: string;
+  workDir: string;
+  /** Opens a native folder picker; null when cancelled. */
+  pickFolder: () => Promise<string | null>;
+  /** The receiver plugin ZIP the installer ships, if this build has one. */
+  receiverZip: string | null;
+  /** Opens a native save dialog; null when cancelled. */
+  pickSaveFile: (defaultName: string) => Promise<string | null>;
+}
+
+type Handler = (...args: unknown[]) => Promise<unknown>;
+
+/**
+ * Every IPC handler, as plain functions so they can be tested without Electron.
+ * Arguments come from the renderer and are treated as untrusted: each handler
+ * checks types and sizes before using them.
+ */
+export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
+  /** Sites from the last detection, so deploy takes an id and never a path from the renderer. */
+  const knownSites = new Map<string, StudioSite>();
+
+  const detect = async (): Promise<DetectResult> => {
+    const { manualSitePaths } = await deps.settings.get();
+    const result = await deps.engine.detectSites({ extraPaths: manualSitePaths });
+    knownSites.clear();
+    for (const site of result.sites) knownSites.set(site.id, site);
+    return { ...result, manualPaths: manualSitePaths };
+  };
+
+  /** Decrypts a target's secret for the duration of one engine call. */
+  const withCredentials = async <T>(targetId: string, use: (c: TargetCredentials) => Promise<T>): Promise<T> => {
+    const creds = await deps.targets.credentials(targetId);
+    const forget = registerSecret(creds.secret);
+    try {
+      return await use(creds);
+    } catch (error) {
+      // Redact while the secret is still registered; after `forget` it no longer would be.
+      if ((error as { name?: string })?.name === 'AbortError') throw error;
+      const p = toErrorPayload(error);
+      throw new AppError(p.code, p.message, p.hint, p.step);
+    } finally {
+      forget();
+    }
+  };
+
+  return {
+    [IPC.appInfo]: async (): Promise<AppInfo> => ({
+      version: deps.appVersion,
+      platform: deps.platform,
+      engine: deps.engine.status(),
+      storage: await deps.targets.storageStatus(),
+    }),
+
+    [IPC.sitesDetect]: async () => detect(),
+
+    [IPC.sitesAddPath]: async (rawPath) => {
+      const folder = await checkFolder(rawPath);
+      await deps.settings.update((s) => ({
+        ...s,
+        manualSitePaths: s.manualSitePaths.includes(folder) ? s.manualSitePaths : [...s.manualSitePaths, folder],
+      }));
+      return detect();
+    },
+
+    [IPC.sitesRemovePath]: async (rawPath) => {
+      const p = stringArg(rawPath, 'path', LIMITS.pathMax);
+      await deps.settings.update((s) => ({ ...s, manualSitePaths: s.manualSitePaths.filter((x) => x !== p) }));
+      return detect();
+    },
+
+    [IPC.sitesPickFolder]: async () => deps.pickFolder(),
+
+    [IPC.targetsList]: async () => deps.targets.list(),
+
+    [IPC.targetsCreate]: async (input) => deps.targets.create(targetInputArg(input)),
+
+    [IPC.targetsUpdate]: async (id, input) => {
+      const targetId = idArg(id);
+      if (deps.runs.current()?.targetId === targetId)
+        throw new AppError('RUN_IN_PROGRESS', "This target can't be edited while a publish or rollback is running on it.");
+      return deps.targets.update(targetId, targetInputArg(input));
+    },
+
+    [IPC.targetsDelete]: async (id) => {
+      const targetId = idArg(id);
+      if (deps.runs.current()?.targetId === targetId)
+        throw new AppError('RUN_IN_PROGRESS', "This target can't be removed while a publish or rollback is running on it.");
+      await deps.targets.remove(targetId);
+      return true;
+    },
+
+    [IPC.targetsTest]: async (id) => {
+      const targetId = idArg(id);
+      let result: ConnectionResult;
+      try {
+        result = await withCredentials(targetId, (c) => deps.engine.testConnection(c, AbortSignal.timeout(30_000)));
+      } catch (error) {
+        // Remember the failure too, so the list never shows an older success.
+        const payload = toErrorPayload(error);
+        await deps.targets
+          .recordConnection(targetId, { ok: false, checkedAt: new Date().toISOString(), message: payload.message })
+          .catch(() => undefined);
+        throw error;
+      }
+      await deps.targets.recordConnection(targetId, result);
+      return result;
+    },
+
+    [IPC.deployStart]: async (siteId, targetId, options) => {
+      const sid = idArg(siteId);
+      const tid = idArg(targetId);
+      const opts = deployOptionsArg(options);
+      const site = knownSites.get(sid);
+      if (!site) throw new AppError('SITE_NOT_FOUND', 'That site is no longer in the list. Refresh the sites and pick it again.');
+      await deps.targets.get(tid); // fails early if the target is gone
+      return deps.runs.start('deploy', tid, sid, (onEvent, signal) =>
+        withCredentials(tid, (target) => deps.engine.deploy({ site, target, options: opts, workDir: deps.workDir }, onEvent, signal)),
+      );
+    },
+
+    [IPC.runCancel]: async (runId) => {
+      deps.runs.cancel(idArg(runId));
+      return true;
+    },
+
+    [IPC.historyList]: async (targetId) => {
+      const tid = idArg(targetId);
+      return withCredentials(tid, (c) => deps.engine.listHistory(c, AbortSignal.timeout(30_000)));
+    },
+
+    [IPC.pluginSaveZip]: async () => {
+      const source = deps.receiverZip;
+      if (!source || !(await fs.stat(source).then((s) => s.isFile(), () => false)))
+        throw new AppError(
+          'PLUGIN_ZIP_MISSING',
+          "This build doesn't include the receiver plugin ZIP.",
+          'The Windows installer bundles it. In a development build, make it with installer/scripts/build-plugin-zip.sh.',
+        );
+      const dest = await deps.pickSaveFile('wpship-receiver.zip');
+      if (!dest) return null;
+      await fs.copyFile(source, dest);
+      return dest;
+    },
+
+    [IPC.rollbackStart]: async (targetId, deploymentId) => {
+      const tid = idArg(targetId);
+      const did = idArg(deploymentId);
+      await deps.targets.get(tid);
+      return deps.runs.start('rollback', tid, undefined, (onEvent, signal) =>
+        withCredentials(tid, (target) =>
+          deps.engine.rollback({ target, deploymentId: did, workDir: deps.workDir }, onEvent, signal),
+        ),
+      );
+    },
+  };
+}
+
+function stringArg(value: unknown, name: string, max: number): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > max)
+    throw new AppError('INVALID_INPUT', `Invalid ${name}.`);
+  return value;
+}
+
+function idArg(value: unknown): string {
+  if (!isValidId(value)) throw new AppError('INVALID_INPUT', 'Invalid id.');
+  return value;
+}
+
+function deployOptionsArg(value: unknown): DeployOptions {
+  if (!value || typeof value !== 'object') throw new AppError('INVALID_INPUT', 'Invalid publish options.');
+  const v = value as Record<string, unknown>;
+  if (typeof v.preserveUsers !== 'boolean') throw new AppError('INVALID_INPUT', 'Invalid publish options.');
+  return { preserveUsers: v.preserveUsers };
+}
+
+function targetInputArg(value: unknown): TargetInput {
+  if (!value || typeof value !== 'object') throw new AppError('INVALID_INPUT', 'Invalid target.');
+  const v = value as Record<string, unknown>;
+  const str = (k: string, max: number, optional = false) => {
+    const x = v[k];
+    if (x === undefined && optional) return undefined;
+    if (typeof x !== 'string' || x.length > max) throw new AppError('INVALID_INPUT', `Invalid ${k}.`);
+    return x;
+  };
+  const secret = str('secret', LIMITS.secretMax, true);
+  return {
+    name: str('name', LIMITS.nameMax * 2)!,
+    productionUrl: str('productionUrl', 2048)!,
+    keyId: str('keyId', LIMITS.keyIdMax * 2)!,
+    ...(secret !== undefined ? { secret } : {}),
+  };
+}
+
+async function checkFolder(raw: unknown): Promise<string> {
+  const p = stringArg(raw, 'folder', LIMITS.pathMax);
+  if (!path.isAbsolute(p)) throw new AppError('INVALID_INPUT', 'Use the full path of the site folder.');
+  const resolved = path.resolve(p);
+  let stat;
+  try {
+    stat = await fs.stat(resolved);
+  } catch {
+    throw new AppError('PATH_NOT_FOUND', `This folder doesn't exist or can't be read: ${resolved}`);
+  }
+  if (!stat.isDirectory()) throw new AppError('INVALID_INPUT', 'That path is a file, not a folder.');
+  return resolved;
+}

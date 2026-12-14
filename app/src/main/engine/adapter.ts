@@ -1,0 +1,71 @@
+import type {
+  ConnectionResult,
+  DeployOptions,
+  EngineEvent,
+  EngineStatus,
+  HistoryEntry,
+  StudioSite,
+} from '../../shared/types';
+
+/**
+ * Credentials the engine needs to talk to the receiver plugin. Only ever built
+ * in the main process, right before a call, from the encrypted store.
+ */
+export interface TargetCredentials {
+  productionUrl: string;
+  keyId: string;
+  secret: string;
+}
+
+export interface DetectOptions {
+  /** Folders the user added by hand. */
+  extraPaths: string[];
+}
+
+export interface DetectOutcome {
+  sites: StudioSite[];
+  searched: string[];
+  warnings: string[];
+}
+
+export interface DeployRequest {
+  site: StudioSite;
+  target: TargetCredentials;
+  options: DeployOptions;
+  /** Where the engine may write the export package. */
+  workDir: string;
+}
+
+export interface DeployOutcome {
+  deploymentId?: string;
+  backupId?: string;
+}
+
+export interface RollbackRequest {
+  target: TargetCredentials;
+  deploymentId: string;
+  workDir: string;
+}
+
+export type EventSink = (event: EngineEvent) => void;
+
+/**
+ * Everything the app needs from the deployment engine. The app codes only
+ * against this interface; src/main/engine/index.ts picks the implementation.
+ *
+ * Implementations must throw an Error with a `code` property (and optionally
+ * `hint`) on failure, and must honour `signal` where cancelling is still safe.
+ * They must never report success they did not observe from the server.
+ */
+export interface EngineAdapter {
+  status(): EngineStatus;
+  detectSites(options: DetectOptions): Promise<DetectOutcome>;
+  testConnection(target: TargetCredentials, signal?: AbortSignal): Promise<ConnectionResult>;
+  deploy(request: DeployRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome>;
+  /**
+   * Newest first. `backupAvailable` must be true only when the server reports
+   * both backup.available and backup.filesAvailable (PROTOCOL.md 3.6, 3.8).
+   */
+  listHistory(target: TargetCredentials, signal?: AbortSignal): Promise<HistoryEntry[]>;
+  rollback(request: RollbackRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome>;
+}
