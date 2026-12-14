@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import yazl from 'yazl';
@@ -204,4 +204,65 @@ describe('building a package from a Studio site', () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 120_000);
+  it.skipIf(process.platform === 'win32')('leaves out links that point outside the site folder, with a warning', async () => {
+    const copy = await makeStudioSite();
+    const outside = await mkdtemp(path.join(os.tmpdir(), 'wpship-outside-'));
+    try {
+      await writeFile(path.join(outside, 'private.txt'), 'not part of the site');
+      await mkdir(path.join(outside, 'folder'));
+      await writeFile(path.join(outside, 'folder', 'notes.txt'), 'also private');
+      const uploads = path.join(copy, 'wp-content/uploads');
+      await mkdir(uploads, { recursive: true });
+      await symlink(path.join(outside, 'private.txt'), path.join(uploads, 'linked-file.txt'));
+      await symlink(path.join(outside, 'folder'), path.join(uploads, 'linked-folder'));
+      // A link that stays inside the site is still followed.
+      await writeFile(path.join(copy, 'wp-content/themes/inside.txt'), 'inside');
+      await symlink(path.join(copy, 'wp-content/themes/inside.txt'), path.join(uploads, 'inside-link.txt'));
+
+      const result = await collectWpContent({ sitePath: copy });
+      const names = result.files.map((f) => f.archivePath);
+      expect(names).toContain('wp-content/uploads/inside-link.txt');
+      expect(names.some((n) => n.includes('linked-file') || n.includes('linked-folder'))).toBe(false);
+      expect(result.files.some((f) => f.sourcePath.startsWith(outside))).toBe(false);
+      const warned = result.skipped.filter((x) => x.warn).map((x) => x.archivePath);
+      expect(warned).toEqual(expect.arrayContaining(['wp-content/uploads/linked-file.txt', 'wp-content/uploads/linked-folder/']));
+
+      const pkg = await buildPackage({ site: { path: copy, localUrl: 'http://localhost:8881', phpVersion: '8.3' }, dbStrategy: 'converter' });
+      expect(pkg.warnings.some((w) => w.includes('linked-folder') && w.includes('outside the site folder'))).toBe(true);
+      await pkg.cleanup();
+    } finally {
+      await rm(copy, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the PHP version out of the manifest when it is unknown', async () => {
+    const pkg = await buildPackage({
+      site: { path: site, localUrl: 'http://localhost:8881', phpVersion: undefined },
+      dbStrategy: 'converter',
+      studio: { configFile: path.join(out, 'no-such-config.json') },
+    });
+    try {
+      expect(pkg.manifest).not.toHaveProperty('phpVersion');
+      expect(pkg.manifest.wpVersion).toMatch(/^\d/);
+      const data = await readAll(pkg.file, ['manifest.json']);
+      expect(JSON.parse(data.get('manifest.json')!.toString('utf8'))).not.toHaveProperty('phpVersion');
+    } finally {
+      await pkg.cleanup();
+    }
+  });
+  it('reads the PHP version from Studio when the caller did not give one', async () => {
+    const config = path.join(out, 'studio-config.json');
+    await writeFile(config, JSON.stringify({ version: 2, sites: [{ id: 'a', name: 'A', path: site, port: 8881, phpVersion: '8.2' }] }));
+    const pkg = await buildPackage({
+      site: { path: site, localUrl: 'http://localhost:8881', phpVersion: undefined },
+      dbStrategy: 'converter',
+      studio: { configFile: config },
+    });
+    try {
+      expect(pkg.manifest.phpVersion).toBe('8.2');
+    } finally {
+      await pkg.cleanup();
+    }
+  });
 });

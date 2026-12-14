@@ -14,13 +14,19 @@ import { openSqlite, type Row, type SqliteDb } from './sqlite-reader';
  * integration's `wp sqlite export`. This converter is used only when the
  * Studio CLI is not available.
  *
- * It does not guess column types from SQLite's loose types. Since version 2.2
- * the integration's "AST driver" keeps the original MySQL schema in its
- * `_wp_sqlite_mysql_information_schema_*` tables (column types, defaults,
- * AUTO_INCREMENT, indexes with prefix lengths, table engine and collation).
- * We rebuild each CREATE TABLE from those tables. A database without them
- * (made by the old driver and never opened by a recent Studio) is refused
- * with a clear message instead of being converted by guesswork.
+ * It reads the original MySQL schema that the integration keeps, rather
+ * than guessing from SQLite's loose types:
+ *
+ *  - The "AST driver" (2.2+ opt-in, default in 3.x) keeps it in its
+ *    `_wp_sqlite_mysql_information_schema_*` tables (column types, defaults,
+ *    AUTO_INCREMENT, indexes with prefix lengths, engine and collation).
+ *  - The older driver (default in 2.x, used by older Studio sites) records
+ *    each column's MySQL type and each index's kind in `_mysql_data_types_cache`.
+ *    We rebuild CREATE TABLE from that plus SQLite's own table and index
+ *    lists, following the integration's own reconstructor
+ *    (WP_SQLite_Information_Schema_Reconstructor in mysql-on-sqlite, v2.2.23).
+ *    Index prefix lengths were never recorded; we use the whole column where
+ *    MySQL allows it and 191 characters otherwise, as WordPress core does.
  */
 
 export interface ConvertOptions {
@@ -99,7 +105,7 @@ export async function convertSqliteToMysql(options: ConvertOptions): Promise<Con
   try {
     db = await openSqlite(copy);
     const driverVersion = readDriverVersion(db);
-    const tables = loadSchema(db, options.tablePrefix);
+    const tables = loadSchema(db, options.tablePrefix, options.onWarning);
     const out = createWriteStream(options.outFile, { encoding: 'utf8' });
     let bytes = 0;
     const write = async (text: string) => {
@@ -157,7 +163,7 @@ function readDriverVersion(db: SqliteDb): string | undefined {
   }
 }
 
-function loadSchema(db: SqliteDb, prefix: string | undefined): TableInfo[] {
+function loadSchema(db: SqliteDb, prefix: string | undefined, onWarning?: (message: string) => void): TableInfo[] {
   const sqliteTables = new Set(
     db
       .all(`SELECT name FROM sqlite_master WHERE type = 'table'`)
@@ -165,13 +171,7 @@ function loadSchema(db: SqliteDb, prefix: string | undefined): TableInfo[] {
       .filter((name) => !INTERNAL_TABLE.test(name)),
   );
   const hasInfoSchema = db.all(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?`, [`${IS}_tables`]).length > 0;
-  if (!hasInfoSchema) {
-    throw new WPShipError(
-      'DB_UNSUPPORTED',
-      'This SQLite database was made by an older SQLite Database Integration and has no MySQL schema information. ' +
-        "Install WordPress Studio's CLI so WPShip can use Studio's own export, or start the site once in a current version of Studio and try again.",
-    );
-  }
+  if (!hasInfoSchema) return loadLegacySchema(db, [...sqliteTables].sort(), prefix, onWarning);
 
   const tableRows = db.all(
     `SELECT TABLE_SCHEMA, TABLE_NAME, ENGINE, TABLE_COLLATION, TABLE_COMMENT, CREATE_OPTIONS
@@ -264,6 +264,229 @@ function loadIndexes(db: SqliteDb, schema: string, table: string): IndexInfo[] {
   }
   const all = [...byName.values()];
   return [...all.filter((i) => i.name.toUpperCase() === 'PRIMARY'), ...all.filter((i) => i.name.toUpperCase() !== 'PRIMARY')];
+}
+
+// ---------------------------------------------------------------------------
+// Older driver: `_mysql_data_types_cache` + SQLite's own schema.
+
+const LEGACY_CACHE = '_mysql_data_types_cache';
+/** Longest index part, in characters, that fits every InnoDB row format with utf8mb4 (767 bytes). */
+const SAFE_PREFIX = 191;
+/** Longest whole-column index part on current MySQL/MariaDB (3072 bytes / 4). */
+const MAX_FULL_COLUMN = 768;
+
+function loadLegacySchema(
+  db: SqliteDb,
+  sqliteTables: string[],
+  prefix: string | undefined,
+  onWarning: ((message: string) => void) | undefined,
+): TableInfo[] {
+  const hasCache = db.all(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?`, [LEGACY_CACHE]).length > 0;
+  const cache = new Map<string, string>();
+  if (hasCache) {
+    for (const row of db.all(`SELECT "table" AS t, column_or_index AS c, mysql_type AS m FROM ${LEGACY_CACHE}`)) {
+      cache.set(cacheKey(String(row.t), String(row.c)), String(row.m));
+    }
+  }
+  const cached = (table: string, name: string) =>
+    validCachedType(table, cache.get(cacheKey(table, name)) ?? cache.get(cacheKey(table, `\`${name}\``)));
+
+  const tables: TableInfo[] = [];
+  const guessed: string[] = [];
+  for (const name of sqliteTables) {
+    if (prefix && !name.startsWith(prefix)) continue;
+    const info = db.all(`PRAGMA table_info(${quoteSqliteIdentifier(name)})`);
+    if (info.length === 0) continue;
+    const createSql = String(db.all(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, [name])[0]?.sql ?? '');
+    const pkColumns = info
+      .filter((c) => Number(c.pk) > 0)
+      .sort((a, b) => Number(a.pk) - Number(b.pk))
+      .map((c) => String(c.name));
+    const autoIncrement = pkColumns.length === 1 && /\bAUTOINCREMENT\b/i.test(createSql);
+
+    let anyGuessed = false;
+    const columns: ColumnInfo[] = info.map((c) => {
+      const colName = String(c.name);
+      let type = cached(name, colName);
+      if (!type) {
+        type = affinityType(String(c.type ?? ''));
+        anyGuessed = true;
+      }
+      const isAuto = autoIncrement && colName === pkColumns[0];
+      const dflt = isAuto ? null : legacyDefault(type, c.dflt_value === null || c.dflt_value === undefined ? null : String(c.dflt_value));
+      let columnType = type;
+      if (dflt?.expression) columnType = 'datetime'; // MySQL allows CURRENT_TIMESTAMP only on date/time columns.
+      return {
+        name: colName,
+        columnType,
+        dataType: baseType(columnType),
+        nullable: Number(c.notnull) !== 1 && !pkColumns.includes(colName),
+        defaultValue: dflt ? dflt.value : null,
+        extra: (isAuto ? 'auto_increment' : '') + (dflt?.expression ? ' DEFAULT_GENERATED' : ''),
+        comment: '',
+        generation: '',
+      };
+    });
+    if (anyGuessed) guessed.push(name);
+
+    const columnTypes = new Map(columns.map((c) => [c.name, c.columnType]));
+    const indexes: IndexInfo[] = [];
+    if (pkColumns.length > 0) {
+      indexes.push({
+        name: 'PRIMARY',
+        unique: true,
+        type: 'BTREE',
+        comment: '',
+        parts: pkColumns.map((column) => ({ column, subPart: indexPrefix(columnTypes.get(column), true, pkColumns.length), expression: null, descending: false })),
+      });
+    }
+    const usedNames = new Set<string>(['primary']);
+    for (const idx of db.all(`PRAGMA index_list(${quoteSqliteIdentifier(name)})`)) {
+      if (String(idx.origin) === 'pk' || Number(idx.partial) === 1) continue;
+      const sqliteName = String(idx.name);
+      const kind = (cached(name, sqliteName) ?? '').toUpperCase();
+      const unique = kind === 'UNIQUE' || Number(idx.unique) === 1;
+      const type = kind === 'FULLTEXT' ? 'FULLTEXT' : kind === 'SPATIAL' ? 'SPATIAL' : 'BTREE';
+      const columnsOfIndex = db
+        .all(`PRAGMA index_info(${quoteSqliteIdentifier(sqliteName)})`)
+        .sort((a, b) => Number(a.seqno) - Number(b.seqno))
+        .map((r) => (r.name === null || r.name === undefined ? null : String(r.name)));
+      if (columnsOfIndex.length === 0 || columnsOfIndex.some((c) => c === null)) {
+        onWarning?.(`Index ${sqliteName} on ${name} uses an expression and was left out.`);
+        continue;
+      }
+      // The old driver named indexes "{table}__{name}"; SQLite names its own "sqlite_autoindex_{table}_{n}".
+      let indexName = sqliteName.startsWith(`${name}__`) ? sqliteName.slice(name.length + 2) : sqliteName;
+      if (indexName.startsWith('sqlite_autoindex_')) indexName = columnsOfIndex[0] as string;
+      let unusedName = indexName;
+      for (let n = 2; usedNames.has(unusedName.toLowerCase()); n++) unusedName = `${indexName}_${n}`;
+      usedNames.add(unusedName.toLowerCase());
+      indexes.push({
+        name: unusedName,
+        unique,
+        type,
+        comment: '',
+        parts: (columnsOfIndex as string[]).map((column) => ({
+          column,
+          subPart: type === 'BTREE' ? indexPrefix(columnTypes.get(column), unique, columnsOfIndex.length) : null,
+          expression: null,
+          descending: false,
+        })),
+      });
+    }
+
+    tables.push({
+      name,
+      engine: 'InnoDB',
+      collation: 'utf8mb4_unicode_520_ci',
+      comment: '',
+      createOptions: '',
+      columns,
+      indexes,
+    });
+  }
+  if (guessed.length > 0) {
+    onWarning?.(
+      `Some columns of ${guessed.join(', ')} had no recorded MySQL type, so their type was chosen from SQLite's (text, int, double or blob).`,
+    );
+  }
+  return tables;
+}
+
+function cacheKey(table: string, name: string): string {
+  return `${table.toLowerCase()}\u0000${name.toLowerCase()}`;
+}
+
+function quoteSqliteIdentifier(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/**
+ * A recorded type if it looks like a real MySQL type. Old driver versions
+ * sometimes stored broken values ("decimal(26," or an index read as a column);
+ * see get_cached_mysql_data_type() in the integration's reconstructor.
+ */
+export function validCachedType(table: string, value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  let type = value.trim();
+  const open = type.indexOf('(');
+  const close = type.indexOf(')');
+  if (open >= 0) {
+    const base = type.slice(0, open).trim().toLowerCase();
+    const args = type.slice(open + 1, close >= 0 ? close : undefined).split(',').map((a) => a.trim().toLowerCase());
+    const wooTable = table.includes('wc_') || table.includes('woocommerce_');
+    if (wooTable && base === 'decimal' && args.length === 2 && args[1] === '') {
+      const fixed: Record<string, string> = { '26': 'decimal(26,8)', '19': 'decimal(19,4)', '3': 'decimal(3,2)' };
+      if (args[0] && fixed[args[0]]) return fixed[args[0]];
+    }
+    // enum/set keep their quoted values; every other type takes numbers only.
+    if (base !== 'enum' && base !== 'set' && args.some((a) => !/^\d+$/.test(a))) return undefined;
+    if (close < 0) return undefined;
+  }
+  if (/ KEY$/i.test(type)) type = type.slice(0, -4);
+  return type;
+}
+
+/** SQLite affinity rules (sqlite.org/datatype3.html §3.1) to a MySQL type, as the reconstructor does. */
+export function affinityType(sqliteType: string): string {
+  const t = sqliteType.toUpperCase();
+  if (t.includes('INT')) return 'int';
+  if (t.includes('TEXT') || t.includes('CHAR') || t.includes('CLOB')) return 'text';
+  if (t.includes('BLOB') || t === '') return 'blob';
+  if (t.includes('REAL') || t.includes('FLOA')) return 'float';
+  if (t.includes('DOUB')) return 'double';
+  return 'text';
+}
+
+function baseType(columnType: string): string {
+  return (/^[a-z]+/i.exec(columnType.trim())?.[0] ?? columnType).toLowerCase();
+}
+
+const NO_DEFAULT_TYPES = /^(tiny|medium|long)?(text|blob)$|^(json|geometry|point|linestring|polygon|multipoint|multilinestring|multipolygon|geometrycollection|geomcollection)$/;
+const DATE_TYPES = new Set(['datetime', 'date', 'time', 'timestamp', 'year']);
+
+/**
+ * An SQLite column default as a MySQL default: `{ value }` is a literal (quoted
+ * later), `expression` marks CURRENT_TIMESTAMP. Null means no default.
+ */
+export function legacyDefault(mysqlType: string, sqliteDefault: string | null): { value: string; expression?: boolean } | null {
+  if (sqliteDefault === null || sqliteDefault === '') return null;
+  const base = baseType(mysqlType);
+  // MySQL refuses defaults on TEXT/BLOB/JSON/geometry columns; the old driver gave TEXT columns '' by itself.
+  if (NO_DEFAULT_TYPES.test(base)) return null;
+  if (sqliteDefault === "''" && DATE_TYPES.has(base)) return null;
+  const first = sqliteDefault[0];
+  if (first === "'" || first === '"' || first === '`') {
+    return { value: sqliteDefault.slice(1, -1).split(first + first).join(first) };
+  }
+  const upper = sqliteDefault.toUpperCase();
+  if (upper === 'NULL' || upper === 'CURRENT_DATE' || upper === 'CURRENT_TIME') return null;
+  if (upper === 'TRUE') return { value: '1' };
+  if (upper === 'FALSE') return { value: '0' };
+  if (upper === 'CURRENT_TIMESTAMP') return { value: 'CURRENT_TIMESTAMP', expression: true };
+  const plain = sqliteDefault.replace(/_/g, '');
+  if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(plain)) return { value: plain };
+  if (/^0x[0-9a-f]+$/i.test(plain)) return { value: BigInt(plain).toString() };
+  if (/^x'[0-9a-f]*'$/i.test(sqliteDefault)) return { value: Buffer.from(sqliteDefault.slice(2, -1), 'hex').toString('utf8') };
+  return { value: sqliteDefault };
+}
+
+/**
+ * Prefix length for one index part. The old driver never recorded prefixes.
+ * TEXT/BLOB need one; long VARCHARs get 191 (as WordPress core uses) unless the
+ * index is a single-column UNIQUE that fits whole, so uniqueness stays exact.
+ */
+export function indexPrefix(columnType: string | undefined, unique: boolean, partCount: number): number | null {
+  if (!columnType) return null;
+  const base = baseType(columnType);
+  const length = Number(/\((\d+)/.exec(columnType)?.[1] ?? NaN);
+  if (/(text|blob)$/.test(base)) return SAFE_PREFIX;
+  if (/char$|binary$/.test(base)) {
+    if (!Number.isFinite(length) || length <= SAFE_PREFIX) return null;
+    if (unique && partCount === 1 && length <= MAX_FULL_COLUMN) return null;
+    return SAFE_PREFIX;
+  }
+  return null;
 }
 
 function readAutoIncrement(db: SqliteDb, table: string): bigint | undefined {

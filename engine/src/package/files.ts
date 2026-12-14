@@ -19,8 +19,10 @@ import { throwIfAborted } from '../errors';
  *  - the site's own `.deployignore` file (gitignore syntax, the same file
  *    Studio honours), plus patterns the user adds in WPShip.
  *
- * Symlinks are followed and the target's content is packaged, as Studio's
- * exporter does, because the receiver rejects symlinks in a package.
+ * Symlinks that stay inside the site folder are followed and the target's
+ * content is packaged, because the receiver rejects symlinks in a package.
+ * A link that points outside the site folder is skipped with a warning, so
+ * unrelated files on the computer are never uploaded by accident.
  */
 
 export const DEPLOYED_DIRS = ['themes', 'plugins', 'mu-plugins', 'uploads', 'languages', 'fonts'] as const;
@@ -70,7 +72,12 @@ export interface CollectedFile {
 export interface SkippedEntry {
   archivePath: string;
   reason: string;
+  /** Worth telling the person about (shown as a warning, not just a debug line). */
+  warn?: boolean;
 }
+
+export const OUTSIDE_LINK_REASON =
+  'it is a link to a folder or file outside the site folder, so it was left out; copy it into the site if it should be published';
 
 export interface CollectOptions {
   sitePath: string;
@@ -94,6 +101,8 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
   const wpContent = path.join(options.sitePath, 'wp-content');
   const files: CollectedFile[] = [];
   const skipped: SkippedEntry[] = [];
+  const siteRoot = await realpath(options.sitePath).catch(() => path.resolve(options.sitePath));
+  const insideSite = (real: string) => isInside(siteRoot, real);
   const filter = await buildIgnore(options);
   const included = new Set(options.include ?? DEPLOYED_DIRS);
   const seenNames = new Map<string, string>();
@@ -130,7 +139,10 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
     const full = path.join(wpContent, name);
     const archivePath = `wp-content/${name}`;
     if (name === 'index.php') {
-      if (!filter.ignores(archivePath)) await addFile(full, archivePath);
+      if (filter.ignores(archivePath)) continue;
+      const real = await realpath(full).catch(() => undefined);
+      if (real && !insideSite(real)) skipped.push({ archivePath, reason: OUTSIDE_LINK_REASON, warn: true });
+      else await addFile(full, archivePath);
       continue;
     }
     if (!(DEPLOYED_DIRS as readonly string[]).includes(name)) {
@@ -147,7 +159,12 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
       skipped.push({ archivePath, reason: 'expected a folder' });
       continue;
     }
-    await walk(full, archivePath, name, new Set([await realpath(full)]));
+    const topReal = await realpath(full);
+    if (!insideSite(topReal)) {
+      skipped.push({ archivePath: `${archivePath}/`, reason: OUTSIDE_LINK_REASON, warn: true });
+      continue;
+    }
+    await walk(full, archivePath, name, new Set([topReal]));
   }
 
   return { files, skipped, totalBytes };
@@ -171,6 +188,10 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
           info = await stat(resolved);
         } catch {
           skipped.push({ archivePath, reason: 'broken symbolic link' });
+          continue;
+        }
+        if (!insideSite(resolved)) {
+          skipped.push({ archivePath: info.isDirectory() ? `${archivePath}/` : archivePath, reason: OUTSIDE_LINK_REASON, warn: true });
           continue;
         }
       }
@@ -224,6 +245,15 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
       await addFile(resolved, archivePath);
     }
   }
+}
+
+/** Whether `real` is `root` or inside it (letter case ignored on Windows and macOS). */
+export function isInside(root: string, real: string): boolean {
+  const fold = process.platform === 'win32' || process.platform === 'darwin';
+  const a = fold ? root.toLowerCase() : root;
+  const b = fold ? real.toLowerCase() : real;
+  const rel = path.relative(a, b);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 function isRuleSkippedDir(top: string, archiveDir: string, name: string): boolean {

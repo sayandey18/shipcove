@@ -6,8 +6,9 @@ export interface PackageManifest {
   generator: string;
   createdAt: string;
   sourceUrl: string;
-  wpVersion: string;
-  phpVersion: string;
+  /** Left out when unknown (PROTOCOL.md §4.1 treats a missing value as unknown). */
+  wpVersion?: string;
+  phpVersion?: string;
   tablePrefix: string;
   db: {
     format: 'mysql-sql';
@@ -31,6 +32,14 @@ export const CHECKSUMS_FILE = 'checksums.sha256';
 export const DATABASE_FILE = 'database.sql';
 
 const HEX64 = /^[0-9a-f]{64}$/;
+/** The receiver's own pattern for wpVersion and phpVersion. */
+export const VERSION = /^[0-9][0-9A-Za-z.\-+]{0,30}$/;
+
+/** The value if it is a usable version string, otherwise undefined (so the field is left out). */
+export function versionOrUndefined(value: string | undefined | null): string | undefined {
+  const v = value?.trim();
+  return v && VERSION.test(v) ? v : undefined;
+}
 
 /** Same checks the receiver makes, so a bad package fails here, before any upload. */
 export function validateManifest(value: unknown): PackageManifest {
@@ -43,8 +52,9 @@ export function validateManifest(value: unknown): PackageManifest {
   if (typeof m.sourceUrl !== 'string' || !isPlainHttpUrl(m.sourceUrl)) {
     problems.push('sourceUrl must be an absolute http(s) URL without query or fragment');
   }
-  if (typeof m.wpVersion !== 'string') problems.push('wpVersion is missing');
-  if (typeof m.phpVersion !== 'string') problems.push('phpVersion is missing');
+  for (const key of ['wpVersion', 'phpVersion'] as const) {
+    if (m[key] !== undefined && (typeof m[key] !== 'string' || !VERSION.test(m[key]))) problems.push(`${key} is not a version string`);
+  }
   if (typeof m.tablePrefix !== 'string' || !/^[A-Za-z0-9_]{1,20}$/.test(m.tablePrefix)) {
     problems.push('tablePrefix must match ^[A-Za-z0-9_]{1,20}$');
   }
