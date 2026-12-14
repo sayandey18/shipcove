@@ -117,9 +117,11 @@ with `wpship_`.
 The access key lets your PC (and only your PC) publish to this site.
 
 1. In the left menu click **Settings → WPShip**.
-2. Type a name for the key, for example `Arun's laptop`, and create the key.
-3. WPShip shows a **connection string**: a long line starting with `wpship1.`.
-   Click **Copy** (or select it all and press `Ctrl+C`).
+2. Scroll down to **Access keys**. In the **Label** box type a name for the
+   key, for example `Arun's laptop`, and click **Create access key**.
+3. A box **New access key – copy it now** appears at the top. Click inside the
+   **Connection string** box (the long line starting with `wpship1.`): the
+   whole text is selected. Press `Ctrl+C` to copy it.
 4. Paste it somewhere safe for the next few minutes, such as a Notepad window.
    **It is shown only once.** If you lose it, delete the key on this page and
    create a new one.
@@ -170,17 +172,21 @@ it again. You can add more websites the same way and pick one each time you publ
    **Add a site folder**, and choose the site's folder, usually
    `C:\Users\<you>\Studio\<site-name>`.)
 4. Under **Plesk target**, pick your website.
-5. Leave **Keep production's user accounts** **off** if the Studio site's
-   logins should become the live site's logins (most sites). Turn it **on** if
-   the live site has its own users (customers, other editors) you want to keep.
-6. Click **Publish to Plesk**, read the summary, and confirm.
+5. In the confirmation box, **Keep production's user accounts** is **on**
+   (recommended). The live site keeps its own logins and passwords, and only
+   content, design, plugins and media come from Studio. Every post on the
+   Studio site must then be written by a user who also exists on the live site
+   (for most sites that is the one admin account). Turn it **off** only if the
+   Studio site's logins should replace the live site's logins.
+6. Click **Publish to Plesk**, read the summary, and click **Publish now**.
 7. Watch the progress. **Keep WPShip open until it says the publish is
    complete.** The live site is only offline for a few seconds near the end.
 
 When it finishes, open your website and check it.
 
-**After publishing**, log in to the live site's wp-admin with your **Studio**
-username and password (unless you turned on *Keep production's user accounts*).
+**After publishing**, log in to the live site's wp-admin with the **live
+site's** username and password as before. (If you turned *Keep production's
+user accounts* off, use your **Studio** username and password instead.)
 
 What happens during a publish, in plain words:
 

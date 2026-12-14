@@ -9,9 +9,9 @@ and on pull requests:
 |---|---|---|
 | Engine | Ubuntu, Windows | `npm ci`, lint, type-check, unit tests, build in `engine/` |
 | App | Ubuntu, Windows | Same in `app/` (after building the engine) |
-| Plugin | PHP 7.4, 8.1, 8.3 | `php -l` on every file, Composer install and PHP tests, builds `wpship-receiver.zip` (artifact `wpship-receiver-plugin`) |
-| End-to-end | Ubuntu, two SQLite plugin versions | The full suite below |
-| Windows installer | Windows | Builds the NSIS installer with the engine bundled (artifact `wpship-windows-installer`) and smoke-tests the unpacked app |
+| Plugin | PHP 7.4, 8.1, 8.3 | `php -l` on every file, the plugin's unit tests (`php plugin/tests/unit/run.php`), checks the committed ZIP matches a fresh build, builds `wpship-receiver.zip` (artifact `wpship-receiver-plugin`) |
+| End-to-end | Ubuntu: SQLite plugin v3.2.1 and v2.2.23 on MySQL 8.0, v3.2.1 on MariaDB 10.11, and v3.2.1 driven through the desktop app | The full suite below |
+| Windows installer | Windows | Builds the NSIS installer with the engine bundled (artifact `wpship-windows-installer`), installs it silently, launches it and checks the engine is wired and Windows secret storage works, then uninstalls it |
 
 Jobs for a component are skipped while that component's folder doesn't exist.
 
@@ -25,7 +25,11 @@ cd engine && npm ci && npm run build && cd ..
 node e2e/run.mjs                 # full run, writes e2e/work/report.json
 node e2e/run.mjs --env-only --keep   # just build both sites and leave them running
 SQLITE_PLUGIN_VERSION=v2.2.23 node e2e/run.mjs   # older Studio database layout
+E2E_DB_IMAGE=mariadb:10.11 node e2e/run.mjs     # MariaDB as the production database
 WPSHIP_PLUGIN_ZIP=/path/to/wpship-receiver.zip node e2e/run.mjs
+# Press the desktop app's own buttons (build app/ first; Linux needs
+# xvfb, gnome-keyring and dbus):
+e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app
 ```
 
 ### What it sets up
@@ -44,7 +48,9 @@ WPSHIP_PLUGIN_ZIP=/path/to/wpship-receiver.zip node e2e/run.mjs
 - **Target ("Plesk") site**: WordPress on MySQL 8.0 behind nginx with TLS
   (a throwaway CA generated per run; certificate checks stay on), Plesk-like
   PHP limits (`upload_max_filesize 2M`, `post_max_size 8M`), at
-  `https://localhost:8443`, seeded with a production-only post.
+  `https://localhost:8443`, seeded with a production-only post, its own admin
+  password and a production-only editor account. `E2E_DB_IMAGE` switches the
+  database to MariaDB.
 - The receiver plugin is installed **from the ZIP** and an access key is
   created with the plugin's own code.
 
@@ -76,9 +82,43 @@ key, stale timestamp, replayed nonce, body changed after signing, plain HTTP,
 and tampered packages (flipped byte with the original checksum, modified file
 with stale checksums, unlisted extra file, `..` path, file outside `wp-content/`).
 
+The receiver plugin's own WordPress tests (`plugin/tests/wp/*.php`, such as
+the regression test for the sign-in lockout) run inside the target site.
+
 Then history and rollback: the deploy is listed as completed with a backup;
 rolling it back restores posts, options, theme/plugin folders and media, and
 the receiver plugin stays active.
 
-Every check is reported as `pass`, `fail` or `untested`. Anything other than
-`pass` fails the run. Snapshots of each state are kept in `e2e/work/snapshots/`.
+Last, a second deploy with **Keep production's user accounts** on (the app's
+default): content matches Studio, production's accounts, emails, roles and
+password hashes are unchanged, the production passwords still sign in and the
+Studio admin password does not, every post author exists, the site serves over
+HTTPS; then that deploy is rolled back too.
+
+With `--via-app`, both deploys and both rollbacks are done by the desktop app:
+the suite pastes the connection string into **Add target**, saves it (the
+secret goes to the OS keyring), tests the connection, picks the site and target
+on **Publish**, sets the *Keep production's user accounts* box, presses
+**Publish to Plesk** and **Publish now**, and later **Roll back** on
+**History**. Screenshots are saved in `e2e/work/app-screens/`.
+
+Every check is reported as `pass`, `fail`, `untested` or `known-limitation`.
+Anything other than `pass` fails the run, except a `known-limitation` that is
+listed in [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
+
+## Last full run
+
+On 14 December 2026, on the combined final branches (release, plugin 7c3595f,
+engine ed5c0ae, app 35c0bfe), locally on Linux:
+
+| Setup | Result |
+|---|---|
+| SQLite v3.2.1 → MySQL 8.0 | 61 of 61 checks passed |
+| SQLite v2.2.23 → MySQL 8.0 | 61 of 61 checks passed |
+| SQLite v3.2.1 → MariaDB 10.11 | 61 of 61 checks passed |
+| SQLite v3.2.1 → MySQL 8.0, through the desktop app's buttons | 61 of 61 checks passed |
+
+Also: plugin `php -l` on 30 files and 156 unit tests passed, the committed
+plugin ZIP matched a fresh build byte for byte, engine 83 tests and app 45
+tests passed, both type-check and lint cleanly, and the Windows app was
+packaged (WPShip.exe with the engine bundled and the plugin ZIP inside). Snapshots of each state are kept in `e2e/work/snapshots/`.
