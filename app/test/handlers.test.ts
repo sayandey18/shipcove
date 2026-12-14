@@ -1,0 +1,152 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EngineAdapter } from '../src/main/engine/adapter';
+import { UnwiredEngine } from '../src/main/engine/unwired';
+import { AppError } from '../src/main/errors';
+import { createHandlers } from '../src/main/handlers';
+import { RunManager } from '../src/main/run-manager';
+import { SettingsStore } from '../src/main/settings-store';
+import { TargetsStore } from '../src/main/targets-store';
+import { IPC } from '../src/shared/ipc';
+import type { RunMessage, StudioSite } from '../src/shared/types';
+import { fakeCipher, SECRET } from './fakes';
+
+const site: StudioSite = { id: 'site-1', name: 'My Site', path: '/sites/my-site', database: 'sqlite', source: 'studio' };
+const targetInput = { name: 'Prod', productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: SECRET };
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-h-'));
+});
+afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+function setup(engine: EngineAdapter) {
+  const messages: RunMessage[] = [];
+  const runs = new RunManager((m) => messages.push(m));
+  const handlers = createHandlers({
+    engine,
+    targets: new TargetsStore(path.join(dir, 'targets.json'), fakeCipher()),
+    settings: new SettingsStore(path.join(dir, 'settings.json')),
+    runs,
+    appVersion: '0.1.0',
+    platform: 'win32',
+    workDir: path.join(dir, 'work'),
+    pickFolder: async () => null,
+    receiverZip: null,
+    pickSaveFile: async () => null,
+  });
+  const call = (channel: string, ...args: unknown[]) => handlers[channel]!(...args);
+  const finished = () =>
+    vi.waitFor(() => {
+      const m = messages.find((x) => x.kind === 'finished');
+      if (!m) throw new Error('not yet');
+      return m;
+    });
+  return { call, messages, finished, runs, handlers };
+}
+
+function fakeEngine(over: Partial<EngineAdapter> = {}): EngineAdapter {
+  return {
+    status: () => ({ wired: true, version: 'test' }),
+    detectSites: async () => ({ sites: [site], searched: ['/sites'], warnings: [] }),
+    testConnection: async () => ({ ok: true, checkedAt: 'now', message: 'Receiver plugin 1.0.0 reachable' }),
+    deploy: async () => ({ deploymentId: 'dep1', backupId: 'b1' }),
+    listHistory: async () => [],
+    rollback: async () => ({ deploymentId: 'rb1' }),
+    ...over,
+  };
+}
+
+describe('IPC handlers', () => {
+  it('has a handler for every channel', () => {
+    const { handlers } = setup(fakeEngine());
+    for (const channel of Object.values(IPC)) expect(typeof handlers[channel]).toBe('function');
+    expect(Object.keys(handlers).sort()).toEqual(Object.values(IPC).sort());
+  });
+
+  it('reports an unwired engine and refuses every engine operation', async () => {
+    const { call } = setup(new UnwiredEngine('not merged'));
+    const info = (await call(IPC.appInfo)) as { engine: { wired: boolean } };
+    expect(info.engine.wired).toBe(false);
+    await expect(call(IPC.sitesDetect)).rejects.toMatchObject({ code: 'ENGINE_NOT_WIRED' });
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(call(IPC.targetsTest, t.id)).rejects.toMatchObject({ code: 'ENGINE_NOT_WIRED' });
+    await expect(call(IPC.historyList, t.id)).rejects.toMatchObject({ code: 'ENGINE_NOT_WIRED' });
+  });
+
+  it('passes decrypted credentials only to the engine and records the test result', async () => {
+    const testConnection = vi.fn(async () => ({ ok: true, checkedAt: 'now', message: 'ok' }));
+    const { call } = setup(fakeEngine({ testConnection }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    const result = await call(IPC.targetsTest, t.id);
+    expect(result).toMatchObject({ ok: true });
+    expect(testConnection).toHaveBeenCalledWith({ productionUrl: 'https://example.com', keyId: targetInput.keyId, secret: SECRET }, expect.anything());
+    const list = (await call(IPC.targetsList)) as Array<Record<string, unknown>>;
+    expect(list[0]).toMatchObject({ lastConnection: { ok: true } });
+    expect(JSON.stringify(list)).not.toContain(SECRET);
+  });
+
+  it('deploys only sites from the last detection, by id', async () => {
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: 'dep1' }));
+    const { call, finished } = setup(fakeEngine({ deploy }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false })).rejects.toMatchObject({ code: 'SITE_NOT_FOUND' });
+    await call(IPC.sitesDetect);
+    await expect(call(IPC.deployStart, '../x', t.id, { preserveUsers: false })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.deployStart, 'site-1', t.id, { preserveUsers: 'yes' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const run = (await call(IPC.deployStart, 'site-1', t.id, { preserveUsers: true })) as { runId: string; kind: string };
+    expect(run.kind).toBe('deploy');
+    const end = await finished();
+    expect(end).toMatchObject({ runId: run.runId, outcome: { status: 'succeeded', deploymentId: 'dep1' } });
+    expect(deploy.mock.calls[0]![0]).toMatchObject({ site, options: { preserveUsers: true } });
+  });
+
+  it('reports engine failures with code and step, and scrubs the secret', async () => {
+    const deploy = vi.fn(async (_req, onEvent: (e: never) => void) => {
+      onEvent({ type: 'log', level: 'info', message: `signing with ${SECRET}`, at: 'now' } as never);
+      throw new AppError('wpship_bad_signature', `Signature rejected for ${SECRET}`, 'Check the key', 'upload');
+    });
+    const { call, finished, messages } = setup(fakeEngine({ deploy }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.sitesDetect);
+    await call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false });
+    const end = await finished();
+    expect(end).toMatchObject({ outcome: { status: 'failed', error: { code: 'wpship_bad_signature', step: 'upload', hint: 'Check the key' } } });
+    expect(JSON.stringify(messages)).not.toContain(SECRET);
+  });
+
+  it('allows one run at a time and cancels through the abort signal', async () => {
+    const deploy = vi.fn(
+      (_req: unknown, _on: unknown, signal: AbortSignal) =>
+        new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))),
+    );
+    const { call, finished } = setup(fakeEngine({ deploy }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.sitesDetect);
+    const run = (await call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false })) as { runId: string };
+    await vi.waitFor(() => expect(deploy).toHaveBeenCalled());
+    await expect(call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false })).rejects.toMatchObject({ code: 'RUN_IN_PROGRESS' });
+    await expect(call(IPC.targetsDelete, t.id)).rejects.toMatchObject({ code: 'RUN_IN_PROGRESS' });
+    await call(IPC.runCancel, run.runId);
+    expect(await finished()).toMatchObject({ outcome: { status: 'cancelled' } });
+  });
+
+  it('starts a rollback for a job id', async () => {
+    const rollback = vi.fn<EngineAdapter['rollback']>(async () => ({ deploymentId: 'rb1' }));
+    const { call, finished } = setup(fakeEngine({ rollback }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.rollbackStart, t.id, '01jf0000000000000000000000');
+    expect(await finished()).toMatchObject({ outcome: { status: 'succeeded', deploymentId: 'rb1' } });
+    expect(rollback.mock.calls[0]![0]).toMatchObject({ deploymentId: '01jf0000000000000000000000' });
+  });
+
+  it('validates manual site paths', async () => {
+    const { call } = setup(fakeEngine());
+    await expect(call(IPC.sitesAddPath, 'relative/path')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.sitesAddPath, path.join(dir, 'missing'))).rejects.toMatchObject({ code: 'PATH_NOT_FOUND' });
+    const result = (await call(IPC.sitesAddPath, dir)) as { manualPaths: string[] };
+    expect(result.manualPaths).toEqual([dir]);
+  });
+});
