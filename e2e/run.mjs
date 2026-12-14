@@ -137,7 +137,7 @@ async function main() {
   });
 
   await step('build Studio-style source site (SQLite)', () => {
-    execIn('source', ['bash', '/e2e/php/setup-source.sh']);
+    execIn('source', ['env', `E2E_HOST_UID=${process.getuid?.() ?? 33}`, `E2E_HOST_GID=${process.getgid?.() ?? 33}`, 'bash', '/e2e/php/setup-source.sh']);
   });
 
   await step('install production target (MySQL over HTTPS)', () => {

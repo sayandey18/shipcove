@@ -56,5 +56,9 @@ fi
 
 php /e2e/php/install-site.php "$SITE_URL" "E2E Studio Source" 
 php /e2e/php/seed-source.php "$SITE_URL"
-chown -R www-data:www-data "$ROOT"
+# In Studio the site folder belongs to the person using the computer, and the
+# app reads it as them. Hand it to the user who runs the suite (CI runs as a
+# normal user, not root), and keep it writable for Apache in this container.
+chown -R "${E2E_HOST_UID:-33}:${E2E_HOST_GID:-33}" "$ROOT"
+chmod -R a+rwX "$ROOT"
 echo "source site ready at $SITE_URL"

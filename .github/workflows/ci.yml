@@ -205,7 +205,11 @@ jobs:
           npm run build
       - name: Desktop session tools (display, keyring)
         if: matrix.via == 'app'
-        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
+          # Ubuntu 24.04 blocks the unprivileged namespaces Chromium's sandbox
+          # uses; allow them on this throwaway runner so the app runs sandboxed.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run end-to-end suite
         env:
           SQLITE_PLUGIN_VERSION: ${{ matrix.sqlite }}
