@@ -1,6 +1,8 @@
 <?php
 /**
- * Runs inside a WordPress site with the receiver active. tests/e2e/run.sh runs
+ * Runs inside a WordPress site with the receiver active. The repository e2e
+ * suite (node e2e/run.mjs) runs every plugin/tests/wp/*.php this way, and
+ * plugin/tests/e2e/run.sh runs
  * it automatically; to run it by hand:
  *   php plugin/tests/e2e/lib/wpeval.php /path/to/wordpress plugin/tests/wp/auth-check-twice.php
  * Regression test: WordPress calls the permission callback again for each
