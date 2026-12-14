@@ -13,7 +13,7 @@ and on pull requests:
 | End-to-end | Ubuntu: SQLite plugin v3.2.1 and v2.2.23 on MySQL 8.0, v3.2.1 on MariaDB 10.11, and v3.2.1 driven through the desktop app | The full suite below |
 | Windows installer | Windows | Builds the NSIS installer with the engine bundled (artifact `wpship-windows-installer`), installs it silently, launches it and checks the engine is wired and Windows secret storage works, then uninstalls it |
 
-Jobs for a component are skipped while that component's folder doesn't exist.
+Jobs for a component are skipped while that component's folder doesn't exist; the end-to-end run driven through the desktop app is its own job and is skipped until `app/` exists.
 
 ## End-to-end suite
 
