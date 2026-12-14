@@ -1,0 +1,122 @@
+/** Response shapes from docs/PROTOCOL.md v1, section 3. */
+
+export interface ServerLimits {
+  chunkSize: number;
+  maxPackageBytes: number;
+  maxUncompressedBytes: number;
+  maxEntries: number;
+  maxSqlStatementBytes: number;
+  stepSeconds: number;
+  php?: Record<string, unknown>;
+}
+
+export interface ActiveJob {
+  id: string;
+  kind: JobKind;
+  status: JobStatus;
+}
+
+export interface ServerStatus {
+  plugin: string;
+  pluginVersion: string;
+  protocol: number;
+  siteUrl: string;
+  wpVersion: string;
+  phpVersion: string;
+  db?: { server?: string; version?: string; charset?: string };
+  https: boolean;
+  limits: ServerLimits;
+  diskFreeBytes: number | null;
+  activeJob: ActiveJob | null;
+  maintenance?: boolean;
+  capabilities: string[];
+}
+
+export type JobKind = 'deploy' | 'rollback';
+export type JobStatus = 'uploading' | 'uploaded' | 'ready' | 'applying' | 'completed' | 'failed' | 'cancelled';
+
+export interface CreateDeploymentResponse {
+  id: string;
+  status: JobStatus;
+  chunkSize: number;
+  totalChunks: number;
+  expiresAt?: string;
+}
+
+export interface ChunkResponse {
+  chunk: number;
+  receivedChunks: number;
+  totalChunks: number;
+}
+
+export interface FinalizeResponse {
+  id: string;
+  status: JobStatus;
+  warnings?: string[];
+}
+
+export interface ApplyResponse {
+  id: string;
+  kind: JobKind;
+  status: JobStatus;
+  step: string | null;
+  progress: number;
+  done: boolean;
+  message?: string;
+  lastLogId?: number;
+  error?: string | null;
+  reverted?: boolean;
+  untouched?: boolean;
+  busy?: boolean;
+}
+
+export interface JobLog {
+  id: number;
+  time: string;
+  level: 'debug' | 'info' | 'warning' | 'error';
+  message: string;
+}
+
+export interface JobBackup {
+  available: boolean;
+  filesAvailable?: boolean;
+  dbBytes?: number;
+  dirs?: string[];
+}
+
+export interface Job {
+  id: string;
+  kind: JobKind;
+  status: JobStatus;
+  step: string | null;
+  progress: number;
+  message?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  finishedAt?: string | null;
+  totalSize?: number;
+  receivedChunks?: number;
+  totalChunks?: number;
+  missingChunks?: number[];
+  sourceUrl?: string;
+  targetUrl?: string;
+  options?: { preserveUsers?: boolean };
+  error?: string | null;
+  reverted?: boolean;
+  untouched?: boolean;
+  backup?: JobBackup | null;
+  rollbackOf?: string | null;
+  rolledBackBy?: string | null;
+  warnings?: string[];
+  logs?: JobLog[];
+}
+
+export interface JobList {
+  items: Job[];
+  total: number;
+  page: number;
+  perPage: number;
+}
+
+export const JOB_ID_PATTERN = /^[0-9a-z]{26}$/;
+export const PROTOCOL_VERSION = 1;
