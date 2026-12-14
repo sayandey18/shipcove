@@ -147,6 +147,9 @@ jobs:
           if composer run-script --list | grep -qE '^\s*test\b'; then composer test;
           elif [ -x vendor/bin/phpunit ]; then vendor/bin/phpunit;
           else echo "::warning::plugin has no test script"; fi
+      - name: Plugin unit tests (plain PHP)
+        if: hashFiles('plugin/tests/unit/run.php') != ''
+        run: php plugin/tests/unit/run.php
       - name: Build plugin ZIP
         if: matrix.php == '8.3'
         run: bash installer/scripts/build-plugin-zip.sh dist
