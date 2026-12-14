@@ -131,6 +131,9 @@ function build_pkg( $dir, $name, $files, $opts = array() ) {
 	if ( isset( $opts['manifest'] ) ) {
 		$manifest = array_replace_recursive( $manifest, $opts['manifest'] );
 	}
+	foreach ( isset( $opts['unset'] ) ? $opts['unset'] : array() as $k ) {
+		unset( $manifest[ $k ] );
+	}
 	$path = "$dir/$name.zip";
 	$zip  = new ZipArchive();
 	$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
@@ -209,6 +212,10 @@ ok( ! $r['ok'] && has_problem( $v, 'does not match files.checksumsSha256' ), 'ch
 list( $r, $v ) = validate_pkg( build_pkg( $dir, 'dbhash', $good, array( 'manifest' => array( 'db' => array( 'sha256' => str_repeat( 'b', 64 ) ) ) ) ) );
 ok( ! $r['ok'] && has_problem( $v, 'database.sql checksum differs' ), 'database.sql hash mismatch is rejected' );
 
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'noversions', $good, array( 'unset' => array( 'phpVersion', 'wpVersion' ) ) ) );
+ok( $r['ok'], 'a manifest without phpVersion and wpVersion is accepted (unknown versions)' . ( $r['ok'] ? '' : ': ' . implode( '; ', $v->problems ) ) );
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'emptyphp', $good, array( 'manifest' => array( 'phpVersion' => '' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'phpVersion' ), 'an empty phpVersion string is rejected (leave the key out instead)' );
 list( $r, $v ) = validate_pkg( build_pkg( $dir, 'prefix', $good, array( 'manifest' => array( 'tablePrefix' => 'wp_; DROP' ) ) ) );
 ok( ! $r['ok'] && has_problem( $v, 'manifest.json' ), 'bad table prefix in the manifest is rejected' );
 

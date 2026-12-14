@@ -1,6 +1,8 @@
 <?php
 /**
- * Runs inside a WordPress site with the receiver active (see tests/wp/run.sh).
+ * Runs inside a WordPress site with the receiver active. tests/e2e/run.sh runs
+ * it automatically; to run it by hand:
+ *   php plugin/tests/e2e/lib/wpeval.php /path/to/wordpress plugin/tests/wp/auth-check-twice.php
  * Regression test: WordPress calls the permission callback again for each
  * handler when it builds the Allow header. A second call on the same request
  * must give the same answer and must not count a failure or burn the nonce.

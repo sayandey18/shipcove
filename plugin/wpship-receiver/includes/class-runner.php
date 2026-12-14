@@ -1171,13 +1171,15 @@ class WPShip_Runner {
 	public static function prune( $keep_id = '' ) {
 		$keep = defined( 'WPSHIP_KEEP_BACKUPS' ) ? max( 1, (int) WPSHIP_KEEP_BACKUPS ) : 3;
 		$jobs = WPShip_Jobs::all_with_status( array( 'completed' ) );
-		$n    = 0;
+		// The job that is finishing now is not marked completed yet, but its
+		// backup is the newest one, so it takes the first place.
+		$n = '' !== $keep_id ? 1 : 0;
 		foreach ( $jobs as $job ) { // Newest first.
-			if ( empty( $job['state']['backup']['available'] ) ) {
+			if ( empty( $job['state']['backup']['available'] ) || $job['id'] === $keep_id ) {
 				continue;
 			}
 			$n++;
-			if ( $n <= $keep || $job['id'] === $keep_id ) {
+			if ( $n <= $keep ) {
 				continue;
 			}
 			WPShip_Storage::rrmdir( WPShip_Storage::backup_dir( $job['id'], false ) );

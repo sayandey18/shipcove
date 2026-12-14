@@ -87,6 +87,23 @@ Server rules:
 JSON request bodies are sent with `Content-Type: application/json` and are at most
 2 MiB. All responses are JSON.
 
+Test vector (use it to check a client implementation):
+
+```
+secret    cPTR-0rHUg1_yAjM2wEbbcjXWWIOJB2fXKTrTbKNBfg
+method    POST
+path      /wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0
+timestamp 1797257733
+nonce     abcdefghijklmnopqrstuvwx
+body      hello            (5 bytes, no newline)
+signature 2433e65e342b31258aa6867293bd08e263beedb3723ed6f55c903526675abd6f
+```
+
+The server checks the signature once per HTTP request. (WordPress runs a
+route's permission check again while it builds the `Allow` response header;
+the plugin answers that repeat from the first result, so it never counts as a
+replay or a failure.)
+
 ### Error format
 
 Standard WordPress REST errors:
@@ -137,9 +154,15 @@ All paths below are relative to the namespace root `/wpship/v1`.
   "diskFreeBytes": 123456789,
   "activeJob": null,
   "maintenance": false,
-  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks"]
+  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks"],
+  "problems": []
 }
 ```
+
+`problems` lists setup issues that would stop a deployment (for example the
+data directory is not writable, or the database user lacks a privilege), as
+plain-language strings. Show them to the user before uploading; an empty list
+means the site is ready.
 
 `diskFreeBytes` is `null` if the host disables `disk_free_space`.
 `activeJob` is `{ "id", "kind", "status" }` or `null`.
@@ -218,6 +241,9 @@ Response `200`:
   "lastLogId": 57 }
 ```
 
+`warnings` (array of strings) is included when the job has warnings; show them
+to the user when the job ends.
+
 When finished: `status` is `completed` or `failed`, `done` is `true`. On failure
 `error` holds a message and `reverted` tells whether production was restored
 (`true`) or never touched (`untouched: true`). If another request is already
@@ -230,19 +256,22 @@ Steps of a deploy, in order (names are stable, use them for UI):
 |---|---|---|
 | `preflight` | Re-hash the package, check disk space and DB privileges | No |
 | `extract` | Extract `wp-content/` into a staging dir, verifying every SHA-256 | No |
-| `db_import` | Import `database.sql` into temporary tables (`wps…_` prefix) | No |
+| `db_import` | Import `database.sql` into temporary tables (`wpt<6 chars>_` prefix) | No |
 | `db_prepare` | Rename prefixed keys, carry over WPShip settings, fix plugins list | No |
 | `db_replace` | Serialization-safe search/replace source URL → production URL | No |
 | `backup_db` | Dump the current production tables to a SQL file | No |
 | `swap` | Maintenance on; move current dirs to the backup, move staged dirs in; atomic `RENAME TABLE` swap; maintenance off | **Yes**, a few seconds |
-| `cleanup` | Drop old tables, delete staging files, prune old backups | No |
+| `cleanup` | Drop the old tables (`wpo<6 chars>_`), delete staging files, clear rewrite rules, prune old backups | No |
 
 A rollback job has the steps `preflight`, `db_import` (from the backup dump),
 `db_prepare`, `backup_db`, `swap`, `cleanup`.
 
 If anything fails before `swap`, the temporary tables and staging files are
 deleted and production is untouched. If `swap` fails part-way, every rename is
-reversed in reverse order. A job whose slice crashed (fatal error, timeout) is
+reversed in reverse order. Once `swap` has finished the new site is live: a
+problem during `cleanup` no longer undoes the deployment. The job still ends
+`completed`, and the problem is reported in `warnings` (for example leftover
+`wpo…_` tables that can be dropped by hand). A job whose slice crashed (fatal error, timeout) is
 resumed by the next `apply` call; a step that fails 3 times fails the job.
 
 ### 3.6 `GET /deployments/{id}`
@@ -283,6 +312,10 @@ discards anything deployed after X. The rollback itself takes a fresh backup, so
 it can be rolled back too. The file backup of X is moved back into place (not
 copied), so after a rollback X's `backup.filesAvailable` becomes `false` and X
 cannot be rolled back a second time (roll back the rollback instead).
+
+A rollback restores the database exactly: production tables that were created
+after the backup was taken (for example by the deployment being undone) are
+removed, along with the restored tables being put back.
 
 Errors: `409 wpship_busy`, `410 wpship_backup_gone`, `409 wpship_bad_state`.
 
@@ -357,6 +390,10 @@ Rules (validated by the server):
 - `sourceUrl` must be an absolute `http`/`https` URL with no query or fragment; a
   trailing slash is ignored. It is what the server searches for in the database.
 - `tablePrefix` must match `^[A-Za-z0-9_]{1,20}$`.
+- `wpVersion` and `phpVersion` are optional. When the version is not known,
+  **leave the key out** (do not send `""` or `null`). When present, each must be a
+  version string matching `^[0-9][0-9A-Za-z.+-]{0,30}$`. They are only used for
+  warnings (package made with a newer WordPress or PHP than production).
 - `charset` is `utf8mb4` or `utf8`; `collation` must belong to it.
 - Manifest file at most 1 MiB.
 
@@ -410,14 +447,24 @@ accepts this subset (anything else fails the job before production is touched):
 - `SET …` session statements and mysqldump conditional comments (`/*!40101 … */;`)
   are **validated then ignored**; the server sets its own session
   (`NAMES <charset>`, `sql_mode='NO_AUTO_VALUE_ON_ZERO'`, `FOREIGN_KEY_CHECKS=0`, `UNIQUE_CHECKS=0`).
+  The connection charset is `utf8mb4` (or `utf8` when `manifest.db.charset` is
+  `utf8`), so the file must be written in that encoding; the engine does not
+  need to emit `SET NAMES`.
   `SET GLOBAL`, `SET PASSWORD` and the like are rejected.
 - `LOCK TABLES`, `UNLOCK TABLES`, `ALTER TABLE … DISABLE/ENABLE KEYS`,
   `START TRANSACTION`, `BEGIN`, `COMMIT` are ignored.
 - `DROP TABLE [IF EXISTS] \`prefix…\`[, …]`
 - `CREATE TABLE [IF NOT EXISTS] \`prefix…\` ( … ) [table options]`
-  - `ENGINE` must be InnoDB, MyISAM or Aria (or absent).
+  - `ENGINE` must be InnoDB, MyISAM or Aria (or absent). Every table is created as
+    InnoDB in production, so the import can be resumed safely.
   - `DATA DIRECTORY`, `INDEX DIRECTORY`, `CONNECTION`, `CREATE TABLE … SELECT/LIKE` are rejected.
   - `FOREIGN KEY` constraints are removed (with a warning).
+  - Generated (computed) columns, `CHECK` constraints, expression defaults
+    (`DEFAULT (…)`) and function calls in column definitions are rejected, except
+    `CURRENT_TIMESTAMP`/`NOW()` style defaults and `ON UPDATE CURRENT_TIMESTAMP`.
+  - Version comments (`/*!… */`, `/*M!… */`) inside `CREATE TABLE` are rejected,
+    except the harmless ones mysqldump writes: `DEFAULT ENCRYPTION='N'`,
+    `INVISIBLE` and `STATS_PERSISTENT=0|1`.
   - A collation the server lacks (e.g. `utf8mb4_0900_ai_ci` on MariaDB) is mapped to
     `utf8mb4_unicode_ci` (or `utf8_unicode_ci`).
 - `INSERT [IGNORE] INTO \`prefix…\` [(\`col\`, …)] VALUES (…), (…)` where values are
@@ -425,7 +472,9 @@ accepts this subset (anything else fails the job before production is touched):
   `_binary`/`_utf8mb4` introducer), numbers, `NULL`, `TRUE`/`FALSE`, `0x…`, `X'…'`, `b'…'`.
   `REPLACE INTO` is accepted with the same rules. No `SELECT`, `ON DUPLICATE KEY`, functions or expressions.
 - Every table name must be back-quoted and start with `manifest.tablePrefix`.
-  Tables named `<prefix>wpship_…` are skipped.
+  The plugin's own tables (`<prefix>wpship_jobs`, `_log`, `_nonces`, `_hits`) are
+  skipped if present; any other table, even one named `<prefix>wpship_something`,
+  is imported like the rest.
 
 Use the `utf8mb4` charset. Keep each `INSERT` below ~1 MiB (the hard cap is
 16 MiB and the server's `max_allowed_packet`). Write zero dates as
@@ -457,8 +506,10 @@ imported table, including `guid`. Forms handled, each with any scheme:
 | URL-encoded | `http%3A%2F%2Flocalhost%3A8881` (any case) |
 | protocol-relative | `//localhost:8881`, `\/\/localhost:8881` |
 
-A match must not be followed by a letter, digit, `.` or `-` (so `localhost:88810`
-or `localhost:8881.example` are not touched). PHP-serialized values are parsed
+A match must not be followed by a letter, digit or `-`, or by a `.` that is
+followed by a letter or digit. So `localhost:88810` and `localhost:8881.example`
+are not touched, while a URL at the end of a sentence (`…localhost:8881.` or
+`…localhost:8881.</p>`) is replaced. PHP-serialized values are parsed
 (without `unserialize()`, so no objects are ever instantiated) and string lengths
 are recomputed; nested serialized strings are handled. Serialized data that
 cannot be parsed is left unchanged and counted in a warning. Base64-encoded or
@@ -469,9 +520,12 @@ Afterwards `siteurl` and `home` are set to the production values.
 ### 6.3 Settings kept from production
 
 - The production `wp-config.php` is never touched.
-- All `wpship_*` options (access keys) are copied into the new options table.
+- The plugin's own options are copied into the new options table: `wpship_keys`
+  (access keys), `wpship_data_dir` and `wpship_db_version`. Every other option,
+  including any other option whose name starts with `wpship_`, comes from the package.
 - `active_plugins` gets the receiver added and `sqlite-database-integration/load.php` removed.
-- `rewrite_rules` is deleted so WordPress regenerates it; OPcache is reset after the file swap.
+- `rewrite_rules` is deleted so WordPress rebuilds it on the next page load with
+  the new permalink settings; OPcache is reset after the file swap.
 
 ### 6.4 Users
 
@@ -482,9 +536,10 @@ exist in production.
 
 ### 6.5 Tables not in the package
 
-Production tables with the production prefix that the package does not contain
-are left in place (logged). The plugin's own tables (`<prefix>wpship_*`) are never
-touched.
+On a deployment, production tables with the production prefix that the package
+does not contain are left in place (logged). On a rollback they are removed (see
+§3.8), because the backup is an exact copy. The plugin's own four tables
+(`<prefix>wpship_jobs`, `_log`, `_nonces`, `_hits`) are never touched.
 
 ---
 
@@ -494,7 +549,8 @@ Before `swap`, the server dumps every production table with the production prefi
 (except its own) to a SQL file. During `swap` the replaced `wp-content`
 directories are moved (not copied) into the backup. A backup is therefore
 "the database dump + the old directories". The 3 most recent backups are kept
-(`WPSHIP_KEEP_BACKUPS`); older ones are deleted after each successful job, as are
+(`WPSHIP_KEEP_BACKUPS`), counting the backup of the job that just finished;
+older ones are deleted after each successful job, as are
 failed/cancelled job files and uploads idle for 24 hours.
 
 Storage location: `WPSHIP_DATA_DIR` if defined; otherwise `../private/wpship`
@@ -515,3 +571,17 @@ serve them.
   (call repeatedly) instead of server-side async; rollback creates a new job that
   is driven with `apply`; added `DELETE /deployments/{id}` and `options.preserveUsers`;
   defined the accepted SQL subset (§5) and content rules (§4.3).
+- **v1, revision 2** (2026-12-14), no wire changes for a correct client:
+  - Signature checked once per HTTP request (fixes false replays and the
+    15-minute lockout caused by WordPress's `Allow` header); test vector added (§2).
+  - `GET /status` gains `problems`; `apply` returns `warnings` (§3.1, §3.5).
+  - `wpVersion`/`phpVersion` optional: omit when unknown (§4.1).
+  - Import connection is `utf8mb4` from `manifest.db.charset` (§5).
+  - Stricter `CREATE TABLE` checks: no generated columns, `CHECK`, expression
+    defaults or version comments (§5). Only the plugin's four own tables are skipped.
+  - URL followed by a sentence-ending full stop is now replaced (§6.2).
+  - Only `wpship_keys`, `wpship_data_dir` and `wpship_db_version` are kept from
+    production; other `wpship_*` options come from the package (§6.3).
+  - Rollback removes tables created after the backup (§3.8, §6.5).
+  - Problems during `cleanup` after go-live are warnings, not a revert (§3.5).
+  - Backup retention counts the job that just finished (§7).

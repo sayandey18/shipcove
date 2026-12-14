@@ -138,7 +138,7 @@ class WPShip_Jobs {
 	public static function all_with_status( array $statuses ) {
 		global $wpdb;
 		$in   = implode( ',', array_fill( 0, count( $statuses ), '%s' ) );
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . " WHERE status IN ($in) ORDER BY created_at DESC", $statuses ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . " WHERE status IN ($in) ORDER BY created_at DESC, id DESC", $statuses ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
 		return array_map( array( __CLASS__, 'decode' ), (array) $rows );
 	}
 

@@ -1,0 +1,47 @@
+=== WPShip Receiver ===
+Contributors: wpship
+Tags: deployment, migration, wordpress studio, backup, rollback
+Requires at least: 6.0
+Tested up to: 6.8
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Receives deployments from the WPShip desktop app: publish a WordPress Studio site to this server over HTTPS, with a backup and one-click rollback.
+
+== Description ==
+
+WPShip Receiver lets the WPShip desktop app replace this site's content, themes, plugins, media and database with a site built in WordPress Studio. No SSH or FTP is needed: everything goes over this site's HTTPS address, signed with a secret access key.
+
+Every deployment:
+
+* is checked before anything changes (file list, checksums, safe paths, allowed database statements),
+* is imported into temporary tables first, then switched in within a few seconds,
+* replaces the Studio address with this site's address, including inside serialized and JSON data,
+* keeps this site's wp-config.php, the plugin itself and its access keys,
+* takes a backup of the database and the replaced folders, so it can be rolled back.
+
+== Installation ==
+
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.0.zip. Activate it.
+2. Go to Settings, WPShip. Check that "Server checks" shows no problems.
+3. Click "Create access key". Copy the connection string that starts with wpship1. It is shown only once.
+4. Paste the connection string into the WPShip desktop app when you add this site.
+
+The site must use HTTPS. Backups are stored outside the web root when the hosting has a private folder (Plesk does), otherwise in a protected folder inside wp-content.
+
+== Frequently Asked Questions ==
+
+= Does it work with SQLite? =
+
+WordPress Studio uses SQLite. The desktop app converts the database to MySQL statements before upload. This plugin only ever writes to this site's MySQL or MariaDB database.
+
+= What is not deployed? =
+
+wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
+
+== Changelog ==
+
+= 1.0.0 =
+* First release.
