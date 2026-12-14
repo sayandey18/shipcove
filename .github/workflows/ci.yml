@@ -103,6 +103,16 @@ jobs:
       - name: Build
         working-directory: app
         run: npm run build --if-present
+      - name: Launch the app and visit every screen
+        if: runner.os == 'Windows'
+        working-directory: app
+        run: if npm run | grep -q '^  smoke'; then npm run smoke; else echo "no smoke script"; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: app-screenshots
+          path: app/screenshots/
+          if-no-files-found: ignore
 
   plugin:
     name: Plugin (PHP ${{ matrix.php }})
@@ -214,9 +224,27 @@ jobs:
         env:
           WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
         run: node installer/build-win.mjs
-      - name: Smoke-test the unpacked app
+      - name: Install silently, launch, uninstall
         shell: pwsh
-        run: ./installer/scripts/smoke-test.ps1 -AppDir dist-installer/win-unpacked
+        run: |
+          $setup = Get-ChildItem dist-installer -Filter 'WPShip-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'installer not built' }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\WPShip\WPShip.exe'
+          if (-not (Test-Path $exe)) { throw "installed app not found at $exe" }
+          node installer/scripts/smoke-packaged.mjs $exe
+          if ($LASTEXITCODE -ne 0) { throw 'packaged smoke test failed' }
+          $un = Join-Path $env:LOCALAPPDATA 'Programs\WPShip\Uninstall WPShip.exe'
+          $u = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path $exe) { throw 'uninstall left WPShip.exe behind' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wpship-windows-smoke-screenshot
+          path: dist-installer/smoke-packaged.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: wpship-windows-installer
