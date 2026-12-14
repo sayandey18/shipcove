@@ -1,0 +1,293 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "wpship/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  # No code-signing certificate is configured; stop electron-builder from
+  # searching the runner for one.
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+jobs:
+  detect:
+    name: Detect components
+    runs-on: ubuntu-latest
+    outputs:
+      engine: ${{ steps.d.outputs.engine }}
+      app: ${{ steps.d.outputs.app }}
+      plugin: ${{ steps.d.outputs.plugin }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: |
+          echo "engine=$([ -f engine/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "app=$([ -f app/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "plugin=$([ -d plugin ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  engine:
+    name: Engine (${{ matrix.os }})
+    needs: detect
+    if: needs.detect.outputs.engine == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: engine
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install
+        run: if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+      - name: Lint
+        run: npm run lint --if-present
+      - name: Type-check
+        run: npm run typecheck --if-present
+      - name: Unit tests
+        run: npm test --if-present
+      - name: Build
+        run: npm run build --if-present
+
+  app:
+    name: App (${{ matrix.os }})
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build engine (the app depends on it)
+        if: needs.detect.outputs.engine == 'true'
+        working-directory: engine
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build --if-present
+      - name: Install
+        working-directory: app
+        run: if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+      - name: Lint
+        working-directory: app
+        run: npm run lint --if-present
+      - name: Type-check
+        working-directory: app
+        run: npm run typecheck --if-present
+      - name: Unit tests
+        working-directory: app
+        run: npm test --if-present
+      - name: Build
+        working-directory: app
+        run: npm run build --if-present
+      - name: Launch the app and visit every screen
+        if: runner.os == 'Windows'
+        working-directory: app
+        run: if npm run | grep -q '^  smoke'; then npm run smoke; else echo "no smoke script"; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: app-screenshots
+          path: app/screenshots/
+          if-no-files-found: ignore
+
+  plugin:
+    name: Plugin (PHP ${{ matrix.php }})
+    needs: detect
+    if: needs.detect.outputs.plugin == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Plesk offers PHP 7.4 through 8.4; cover the oldest and newest we support.
+        php: ["7.4", "8.1", "8.3"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: zip, pdo_sqlite, mysqli, sodium
+          tools: composer
+          coverage: none
+      - name: PHP syntax check
+        run: |
+          find plugin -name '*.php' -not -path '*/vendor/*' -print0 | xargs -0 -n1 php -l > /tmp/lint.txt || { cat /tmp/lint.txt; exit 1; }
+          echo "$(wc -l < /tmp/lint.txt) files linted"
+      - name: Composer install
+        if: hashFiles('plugin/composer.json') != ''
+        working-directory: plugin
+        run: composer install --no-interaction --no-progress
+      - name: PHP tests
+        if: hashFiles('plugin/composer.json') != ''
+        working-directory: plugin
+        run: |
+          if composer run-script --list | grep -qE '^\s*test\b'; then composer test;
+          elif [ -x vendor/bin/phpunit ]; then vendor/bin/phpunit;
+          else echo "::warning::plugin has no test script"; fi
+      - name: Plugin unit tests (plain PHP)
+        if: hashFiles('plugin/tests/unit/run.php') != ''
+        run: php plugin/tests/unit/run.php
+      - name: Committed plugin ZIP matches the source
+        if: matrix.php == '8.3' && hashFiles('plugin/scripts/build-zip.sh') != ''
+        run: |
+          bash plugin/scripts/build-zip.sh
+          git status --porcelain plugin/dist
+          git diff --exit-code plugin/dist
+          test -z "$(git status --porcelain plugin/dist)"
+      - name: Build plugin ZIP
+        if: matrix.php == '8.3'
+        run: bash installer/scripts/build-plugin-zip.sh dist
+      - uses: actions/upload-artifact@v4
+        if: matrix.php == '8.3'
+        with:
+          name: wpship-receiver-plugin
+          path: dist/wpship-receiver.zip
+          if-no-files-found: error
+
+  e2e:
+    name: End-to-end (${{ matrix.slug }})
+    needs: [detect, plugin, engine]
+    if: needs.detect.outputs.engine == 'true' && needs.detect.outputs.plugin == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # v2.2.x keeps the database at wp-content/database/.ht.sqlite (the layout
+        # of most existing Studio sites); v3.x moves it into a random subfolder.
+        # "via: app" presses the desktop app's own Publish and Roll back buttons.
+        include:
+          - { slug: sqlite-v3-mysql8, sqlite: "v3.2.1", db: "mysql:8.0", via: engine }
+          - { slug: sqlite-v2-mysql8, sqlite: "v2.2.23", db: "mysql:8.0", via: engine }
+          - { slug: sqlite-v3-mariadb, sqlite: "v3.2.1", db: "mariadb:10.11", via: engine }
+          - { slug: sqlite-v3-mysql8-app, sqlite: "v3.2.1", db: "mysql:8.0", via: app }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpship-receiver-plugin
+          path: dist
+      - name: Build engine
+        working-directory: engine
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build --if-present
+      - name: Build desktop app
+        if: matrix.via == 'app'
+        working-directory: app
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build
+      - name: Desktop session tools (display, keyring)
+        if: matrix.via == 'app'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
+          # Ubuntu 24.04 blocks the unprivileged namespaces Chromium's sandbox
+          # uses; allow them on this throwaway runner so the app runs sandboxed.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run end-to-end suite
+        env:
+          SQLITE_PLUGIN_VERSION: ${{ matrix.sqlite }}
+          E2E_DB_IMAGE: ${{ matrix.db }}
+          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+        run: |
+          if [ "${{ matrix.via }}" = app ]; then
+            e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app --report e2e/work/report-${{ matrix.slug }}.json
+          else
+            node e2e/run.mjs --report e2e/work/report-${{ matrix.slug }}.json
+          fi
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p e2e/work/logs
+          docker compose -f e2e/docker-compose.yml logs --no-color > e2e/work/logs/compose.log 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report-${{ matrix.slug }}
+          path: |
+            e2e/work/report-*.json
+            e2e/work/engine-events.jsonl
+            e2e/work/deploy-result.json
+            e2e/work/app-screens/
+            e2e/work/app-stderr.log
+            e2e/work/logs/
+            e2e/work/snapshots/
+          if-no-files-found: ignore
+      - name: Tear down
+        if: always()
+        run: docker compose -f e2e/docker-compose.yml down -v || true
+
+  windows-installer:
+    name: Windows installer
+    needs: [detect, plugin]
+    if: needs.detect.outputs.app == 'true' && needs.detect.outputs.engine == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpship-receiver-plugin
+          path: dist
+      - name: Build installer
+        shell: bash
+        env:
+          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+        run: node installer/build-win.mjs
+      - name: Install silently, launch, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist-installer -Filter 'WPShip-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'installer not built' }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\WPShip\WPShip.exe'
+          if (-not (Test-Path $exe)) { throw "installed app not found at $exe" }
+          node installer/scripts/smoke-packaged.mjs $exe
+          if ($LASTEXITCODE -ne 0) { throw 'packaged smoke test failed' }
+          $un = Join-Path $env:LOCALAPPDATA 'Programs\WPShip\Uninstall WPShip.exe'
+          $u = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path $exe) { throw 'uninstall left WPShip.exe behind' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wpship-windows-smoke-screenshot
+          path: dist-installer/smoke-packaged.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wpship-windows-installer
+          path: |
+            dist-installer/*.exe
+            dist-installer/*.exe.blockmap
+            dist-installer/latest.yml
+          if-no-files-found: error
