@@ -1,0 +1,280 @@
+// The end-to-end checks. Each check records pass, fail or untested with a
+// detail line. Checks read real state from the target; the engine's own
+// "success" answer is recorded but never trusted on its own.
+
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { WpshipClient, sign } from './client.mjs';
+import { tamperPackage } from './tamper.mjs';
+
+const OLD_HOST = 'localhost:8881';
+
+function sha256(buf) {
+  return createHash('sha256').update(buf).digest('hex');
+}
+
+function httpsGet(url, caFile) {
+  // curl keeps TLS verification on and trusts only the e2e CA.
+  const out = spawnSync('curl', ['-sS', '--cacert', caFile, '-o', '-', '-w', '\n%{http_code}', url], { maxBuffer: 64 * 1024 * 1024 });
+  if (out.status !== 0) return { status: 0, body: Buffer.alloc(0), error: out.stderr.toString() };
+  const buf = out.stdout;
+  const nl = buf.lastIndexOf(0x0a);
+  return { status: Number(buf.subarray(nl + 1).toString()), body: buf.subarray(0, nl) };
+}
+
+const postKey = (p) => `${p.type}|${p.status}|${p.title}`;
+const postSet = (snap) => snap.posts.map(postKey).sort();
+
+function sameJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Rewrites source URLs to target URLs the way a correct migration should,
+// so expected values can be derived from the source snapshot.
+function migrate(value, sourceUrl, targetUrl) {
+  if (typeof value === 'string') {
+    return value.split(sourceUrl).join(targetUrl).split(sourceUrl.replace(/\//g, '\\/')).join(targetUrl.replace(/\//g, '\\/'));
+  }
+  if (Array.isArray(value)) return value.map((v) => migrate(v, sourceUrl, targetUrl));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, migrate(v, sourceUrl, targetUrl)]));
+  }
+  return value;
+}
+
+export async function runChecks(ctx, checks) {
+  const { engine, credentials, source, before, sourceUrl, targetUrl, caFile, log } = ctx;
+
+  const check = (name, ok, detail = '') => {
+    checks.push({ name, status: ok ? 'pass' : 'fail', detail });
+    log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+    return ok;
+  };
+  const untested = (name, detail) => {
+    checks.push({ name, status: 'untested', detail });
+    log(`UNTESTED ${name} — ${detail}`);
+  };
+
+  const receiverBasename = credentials.pluginBasename;
+
+  // ---------------------------------------------------------------- deploy
+  let deployResult;
+  try {
+    deployResult = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, preserveUsers: false });
+    check('deploy: engine reports success', deployResult.ok === true, deployResult.summary || '');
+  } catch (err) {
+    const message = String(err.message || err);
+    // Sites made by the SQLite plugin's legacy driver (v2.x) carry no MySQL
+    // schema, and the engine's own converter refuses them; it needs Studio's
+    // CLI for those. Without Studio here, the honest outcome is a clear
+    // refusal that leaves production untouched.
+    if (/^v2\./.test(ctx.sqlitePlugin || '') && message.startsWith('DB_UNSUPPORTED')) {
+      const snap = ctx.snapshot('target-after-refused-deploy');
+      const untouched = sameJson(postSet(snap), postSet(before)) && snap.options.blogdescription === before.options.blogdescription;
+      check('legacy SQLite database: refused clearly without Studio CLI, production untouched', untouched, message);
+      checks.push({ name: 'deploy of a legacy-driver SQLite site', status: 'known-limitation', detail: 'needs WordPress Studio\'s CLI, which cannot run in this Linux test (see docs/KNOWN-LIMITATIONS.md)' });
+      log('KNOWN LIMITATION deploy of a legacy-driver SQLite site — needs Studio CLI');
+      return;
+    }
+    check('deploy: engine reports success', false, message);
+    untested('deploy: verification', 'deploy did not complete, so nothing to verify');
+    untested('rollback', 'no deployment to roll back');
+    return;
+  }
+
+  const after = ctx.snapshot('target-after-deploy');
+
+  check('target still runs on MySQL', after.db_engine === 'mysql' && after.db_class === 'wpdb', `${after.db_engine}/${after.db_class}`);
+  check('SQLite drop-in was not copied to production', after.files.sqlite_dropin_present === false);
+  check('siteurl and home are the production URL', after.options.siteurl === targetUrl && after.options.home === targetUrl, `${after.options.siteurl} | ${after.options.home}`);
+  check('site title and tagline come from Studio', after.options.blogname === source.options.blogname && after.options.blogdescription === source.options.blogdescription, `${after.options.blogname} | ${after.options.blogdescription}`);
+  check('active theme matches Studio', after.options.template === source.options.template && after.options.stylesheet === source.options.stylesheet, `${after.options.template}/${after.options.stylesheet}`);
+  check('child theme files arrived intact', after.files.child_theme_functions_sha256 === source.files.child_theme_functions_sha256);
+  check('permalink structure matches Studio', after.options.permalink_structure === source.options.permalink_structure);
+  check('custom plugin files present and active', after.files.fixture_plugin_present && after.options.active_plugins.includes('wpship-e2e-fixture/wpship-e2e-fixture.php'), after.options.active_plugins.join(', '));
+  check('receiver plugin still active after deploy', after.options.active_plugins.includes(receiverBasename), receiverBasename);
+  check('posts and pages match Studio exactly', sameJson(postSet(after), postSet(source)), `target: ${postSet(after).length}, source: ${postSet(source).length}`);
+  check('production-only post was replaced', !after.posts.some((p) => p.title === 'Production-only post'));
+
+  const srcHello = source.posts.find((p) => p.title === 'Hello from Studio');
+  const dstHello = after.posts.find((p) => p.title === 'Hello from Studio');
+  check('post content URLs rewritten (plain and JSON-escaped)', !!dstHello && dstHello.content === migrate(srcHello.content, sourceUrl, targetUrl), dstHello ? '' : 'post missing');
+  check('post meta URLs rewritten', !!dstHello && dstHello.meta_url === migrate(srcHello.meta_url, sourceUrl, targetUrl));
+  check('serialized post meta rewritten and still valid', !!dstHello && sameJson(dstHello.meta_arr, migrate(srcHello.meta_arr, sourceUrl, targetUrl)));
+  check('featured image kept', !!dstHello && dstHello.has_thumbnail === true);
+  check('serialized option still unserializes', after.serialized.unserializes === true);
+  check('serialized option URLs rewritten', sameJson(after.serialized.value, migrate(source.serialized.value, sourceUrl, targetUrl)), JSON.stringify(after.serialized.value));
+
+  const unicodeSrc = source.posts.find((p) => p.title.startsWith('Ünïcödé'));
+  const unicodeDst = after.posts.find((p) => p.title === unicodeSrc.title);
+  check('Unicode, emoji, quotes and backslashes survive SQLite→MySQL', !!unicodeDst && unicodeDst.content_sha1 === unicodeSrc.content_sha1);
+
+  // PROTOCOL.md §6.2: every text column, GUIDs included.
+  const leftover = after.needles[OLD_HOST];
+  check('no Studio URL left anywhere in the database', leftover.rows === 0, JSON.stringify(leftover.where));
+
+  check('every post author exists on production', after.orphan_authors === 0, `${after.orphan_authors} posts without an author`);
+  check('users from Studio exist on production', source.users.every((u) => after.users.some((v) => v.login === u.login)), after.users.map((u) => u.login).join(', '));
+
+  const mediaOk = source.media.every((m) => {
+    const d = after.media.find((x) => x.file === m.file);
+    return d && d.exists && d.sha256 === m.sha256 && d.subsizes_found === m.subsizes_total;
+  });
+  check('media files and generated sizes match byte for byte', mediaOk, after.media.map((m) => `${m.file}:${m.exists}`).join(', '));
+  const big = source.media.find((m) => m.size > 2 * 1024 * 1024);
+  check('a media file larger than PHP upload_max_filesize (2M) arrived', !!big && after.media.some((m) => m.file === big.file && m.sha256 === big.sha256), big ? `${big.size} bytes` : 'fixture missing');
+
+  // Over HTTPS, as a visitor would.
+  const page = httpsGet(`${targetUrl}/about-studio-source/`, caFile);
+  check('page served over HTTPS with plugin shortcode working', page.status === 200 && page.body.toString().includes('marker-from-studio'), `HTTP ${page.status}`);
+  const post = httpsGet(`${targetUrl}/hello-from-studio/`, caFile);
+  check('pretty permalink resolves on production', post.status === 200 && !post.body.toString().includes(OLD_HOST), `HTTP ${post.status}`);
+  if (big) {
+    const file = httpsGet(`${targetUrl}/wp-content/uploads/${big.file}`, caFile);
+    check('large media file served over HTTPS byte for byte', file.status === 200 && sha256(file.body) === big.sha256, `HTTP ${file.status}`);
+  }
+
+  // ------------------------------------------------------------- negatives
+  // Run with an independent protocol client so a bug shared by the engine's
+  // signer and the plugin's verifier can't make these pass.
+  const client = new WpshipClient({ ...credentials, caFile });
+  const unchangedSince = (name, ref) => {
+    const snap = ctx.snapshot(name);
+    return sameJson(postSet(snap), postSet(ref)) && snap.options.blogdescription === ref.options.blogdescription && sameJson(snap.files.plugins, ref.files.plugins);
+  };
+  const expectRefused = (name, res, status, code) =>
+    check(name, res.status === status && res.data?.code === code, `HTTP ${res.status} ${res.data?.code || JSON.stringify(res.data).slice(0, 120)}`);
+
+  try {
+    const ok = await client.request('GET', '/status');
+    check('signed status request is accepted', ok.status === 200 && ok.data.protocol === 1, `HTTP ${ok.status}`);
+    expectRefused('wrong HMAC secret is refused', await client.request('GET', '/status', { overrides: { secret: 'x'.repeat(43) } }), 401, 'wpship_bad_signature');
+    expectRefused('unknown key ID is refused', await client.request('GET', '/status', { overrides: { keyId: 'wpk_0000000000000000' } }), 401, 'wpship_bad_key');
+    expectRefused('stale timestamp is refused', await client.request('GET', '/status', { overrides: { timestamp: Math.floor(Date.now() / 1000) - 3600 } }), 401, 'wpship_clock_skew');
+    const nonce = `e2e-replay-${Date.now()}`;
+    const first = await client.request('GET', '/status', { overrides: { nonce } });
+    const second = await client.request('GET', '/status', { overrides: { nonce } });
+    check('replayed request is refused', first.status === 200 && second.status === 401 && second.data?.code === 'wpship_replay', `first HTTP ${first.status}, replay HTTP ${second.status} ${second.data?.code || ''}`);
+    // A signed request whose body was changed after signing.
+    const forged = await client.request('POST', '/deployments', {
+      json: { manifest: {}, totalSize: 1, sha256: '0'.repeat(64) },
+      overrides: { signature: sign({ secret: credentials.secret, method: 'POST', path: '/wpship/v1/deployments', timestamp: Math.floor(Date.now() / 1000), nonce: 'e2e-forged-body-nonce', body: Buffer.from('{}') }), nonce: 'e2e-forged-body-nonce' },
+    });
+    expectRefused('request body changed after signing is refused', forged, 401, 'wpship_bad_signature');
+    const insecure = ctx.httpInsideTarget('/wp-json/wpship/v1/status');
+    check('plain HTTP is refused', insecure.status === 403 && insecure.code === 'wpship_https_required', `HTTP ${insecure.status} ${insecure.code || ''}`);
+  } catch (err) {
+    check('authentication negative cases ran', false, String(err.message || err));
+  }
+
+  if (!engine.buildPackage) {
+    untested('tampered packages are refused', 'the engine adapter cannot write a package to disk');
+  } else {
+    try {
+      const pkg = await engine.buildPackage({ sitePath: ctx.sitePath, sourceUrl, out: path.join(ctx.work, 'tamper') });
+      for (const kind of ['flip-byte', 'modified-file', 'extra-file', 'path-traversal', 'outside-wp-content']) {
+        const file = tamperPackage(pkg.file, kind, path.join(ctx.work, 'tamper'));
+        const res = await client.upload(file, pkg.manifest, kind === 'flip-byte' ? { sha256Override: pkg.sha256 } : {});
+        // Only a refusal for the right reason counts: a rate limit or a busy
+        // server means the case did not really run.
+        const VALIDATION = ['wpship_checksum_mismatch', 'wpship_invalid_package', 'wpship_bad_manifest', 'wpship_missing_chunks', 'wpship_bad_chunk'];
+        let refused = false;
+        let detail = '';
+        if (res.init.status !== 201) {
+          refused = VALIDATION.includes(res.init.data?.code);
+          detail = `init HTTP ${res.init.status} ${res.init.data?.code || ''}`;
+        } else if (res.chunk) {
+          refused = VALIDATION.includes(res.chunk.data?.code);
+          detail = `chunk HTTP ${res.chunk.status} ${res.chunk.data?.code || ''}`;
+        } else if (res.finalize.status !== 200) {
+          refused = VALIDATION.includes(res.finalize.data?.code);
+          detail = `finalize HTTP ${res.finalize.status} ${res.finalize.data?.code || ''} ${JSON.stringify(res.finalize.data?.data?.problems || '').slice(0, 160)}`;
+        } else {
+          // Accepted at finalize: it must still fail during apply without touching production.
+          const applied = await client.applyUntilDone(res.id);
+          refused = applied.data?.status === 'failed' && applied.data?.untouched === true;
+          detail = `finalize accepted; apply ended ${applied.data?.status} untouched=${applied.data?.untouched}`;
+        }
+        if (res.id && !refused) await client.request('DELETE', `/deployments/${res.id}`);
+        const unchanged = unchangedSince(`target-after-tamper-${kind}`, after);
+        check(`tampered package (${kind}) is refused`, refused && unchanged, `${detail}${unchanged ? '' : ' — TARGET CHANGED'}`);
+      }
+    } catch (err) {
+      check('tampered packages are refused', false, String(err.message || err));
+    }
+  }
+
+  // ---------------------------------------------------------------- history
+  try {
+    const history = await client.request('GET', '/deployments');
+    if (history.status !== 200) throw new Error(`history: HTTP ${history.status} ${history.data?.code || ''}`);
+    const items = history.data?.items || [];
+    const found = items.find((j) => j.id === deployResult.id);
+    check('deployment history lists the deploy as completed', !!found && found.status === 'completed' && found.backup?.available === true, found ? `${found.status}, backup ${found.backup?.available}` : `${items.length} items, deploy ${deployResult.id} not found`);
+  } catch (err) {
+    check('deployment history lists the deploy', false, String(err.message || err));
+  }
+
+  // --------------------------------------------------------------- rollback
+  try {
+    const res = await engine.rollback({ targetUrl, credentials, deployment: deployResult });
+    check('rollback: engine reports success', res.ok === true, res.summary || '');
+  } catch (err) {
+    check('rollback: engine reports success', false, String(err.message || err));
+    return;
+  }
+  const rolled = ctx.snapshot('target-after-rollback');
+  check('rollback restores posts and pages', sameJson(postSet(rolled), postSet(before)), `now: ${postSet(rolled).length}, before: ${postSet(before).length}`);
+  check('rollback restores production-only post', rolled.posts.some((p) => p.title === 'Production-only post'));
+  check('rollback restores options', rolled.options.blogname === before.options.blogname && rolled.options.blogdescription === before.options.blogdescription && rolled.options.siteurl === targetUrl && rolled.options.stylesheet === before.options.stylesheet, `${rolled.options.blogname} | ${rolled.options.stylesheet}`);
+  check('rollback restores theme and plugin files', sameJson(rolled.files.themes, before.files.themes) && sameJson(rolled.files.plugins.filter((p) => p !== credentials.pluginFolder), before.files.plugins.filter((p) => p !== credentials.pluginFolder)), `${rolled.files.themes.join(',')} | ${rolled.files.plugins.join(',')}`);
+  check('rollback removes deployed media', rolled.media.length === before.media.length, `${rolled.media.length} attachments`);
+  check('receiver plugin still active after rollback', rolled.options.active_plugins.includes(receiverBasename));
+  const home = httpsGet(`${targetUrl}/`, caFile);
+  check('production site serves after rollback', home.status === 200, `HTTP ${home.status}`);
+
+  fs.writeFileSync(path.join(ctx.work, 'deploy-result.json'), JSON.stringify(deployResult, null, 2));
+
+  // ------------------------------------- deploy keeping production's users
+  // The app's default: production's users and passwords stay as they are.
+  await keepUsersScenario(ctx, check);
+}
+
+const userKey = (u) => `${u.id}|${u.login}|${u.email}|${[...u.roles].sort().join(',')}|${u.pass_sha}`;
+
+async function keepUsersScenario(ctx, check) {
+  const { engine, credentials, source, sourceUrl, targetUrl, caFile } = ctx;
+  const start = ctx.snapshot('target-before-keep-users');
+  let res;
+  try {
+    res = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, preserveUsers: true });
+    check('keep users: deploy reports success', res.ok === true, res.summary || '');
+  } catch (err) {
+    check('keep users: deploy reports success', false, String(err.message || err));
+    return;
+  }
+  const after = ctx.snapshot('target-after-keep-users');
+  check('keep users: posts and pages match Studio', sameJson(postSet(after), postSet(source)), `target: ${after.posts.length}, source: ${source.posts.length}`);
+  check('keep users: production accounts, emails, roles and passwords unchanged', sameJson(after.users.map(userKey).sort(), start.users.map(userKey).sort()), after.users.map((u) => u.login).join(', '));
+  check('keep users: Studio-only account not added', !after.users.some((u) => u.login === 'studio-editor'));
+  check('keep users: production admin password still works', ctx.checkLogin('admin', 'production-admin-password'));
+  check('keep users: Studio admin password does not work on production', !ctx.checkLogin('admin', 'e2e-admin-password'));
+  check('keep users: production editor can still sign in', ctx.checkLogin('prod-editor', 'prod-editor-password'));
+  check('keep users: every post author exists on production', after.orphan_authors === 0, `${after.orphan_authors} posts without an author`);
+  check('keep users: site URL is production', after.options.home === targetUrl && after.options.siteurl === targetUrl, after.options.home);
+  const home = httpsGet(`${targetUrl}/`, caFile);
+  const page = httpsGet(`${targetUrl}/about-studio-source/`, caFile);
+  check('keep users: site serves over HTTPS', home.status === 200 && page.status === 200 && page.body.includes('marker-from-studio'), `home HTTP ${home.status}, page HTTP ${page.status}`);
+
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: res });
+    check('keep users: rollback reports success', rb.ok === true, rb.summary || '');
+  } catch (err) {
+    check('keep users: rollback reports success', false, String(err.message || err));
+    return;
+  }
+  const rolled = ctx.snapshot('target-after-keep-users-rollback');
+  check('keep users: rollback restores production content and accounts', sameJson(postSet(rolled), postSet(start)) && sameJson(rolled.users.map(userKey).sort(), start.users.map(userKey).sort()));
+}

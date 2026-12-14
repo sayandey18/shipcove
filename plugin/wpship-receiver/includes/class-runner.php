@@ -1,0 +1,1212 @@
+<?php
+/**
+ * Runs deploy and rollback jobs in resumable time slices.
+ *
+ * Each call to POST /deployments/{id}/apply runs one slice. All progress is
+ * stored in the job record, so a slice that dies (timeout, fatal error) is
+ * resumed by the next call. Production is only touched in the `swap` step,
+ * which keeps a journal so it can be reversed.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class WPShip_Runner {
+
+	const STEPS_DEPLOY   = array( 'preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup' );
+	const STEPS_ROLLBACK = array( 'preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup' );
+	const WEIGHTS        = array(
+		'preflight'  => 2,
+		'extract'    => 25,
+		'db_import'  => 25,
+		'db_prepare' => 2,
+		'db_replace' => 15,
+		'backup_db'  => 20,
+		'swap'       => 5,
+		'cleanup'    => 6,
+	);
+	const MAX_CRASHES    = 3;
+	const SQLITE_PLUGIN  = 'sqlite-database-integration/load.php';
+
+	/** @var array */
+	private $job;
+	/** @var array */
+	private $st;
+	private $deadline;
+	private $last_save = 0;
+
+	public static function step_seconds() {
+		if ( defined( 'WPSHIP_STEP_SECONDS' ) ) {
+			return max( 3, (int) WPSHIP_STEP_SECONDS );
+		}
+		$max = (int) ini_get( 'max_execution_time' );
+		if ( $max <= 0 ) {
+			return 20;
+		}
+		return max( 5, min( 20, $max - 10 ) );
+	}
+
+	public static function receiver_basename() {
+		return plugin_basename( WPSHIP_RECEIVER_FILE );
+	}
+
+	public static function receiver_dirname() {
+		return basename( WPSHIP_RECEIVER_DIR );
+	}
+
+	public static function lock_name() {
+		return 'wpship_run_' . substr( md5( DB_NAME . '|' . WPShip_DB::prefix() ), 0, 16 );
+	}
+
+	/**
+	 * Run one slice of a job.
+	 *
+	 * @return array [http status, response body]
+	 */
+	public static function drive( $id ) {
+		$job = WPShip_Jobs::get( $id );
+		if ( ! $job ) {
+			return array( 404, new WP_Error( 'wpship_not_found', 'No such deployment.', array( 'status' => 404 ) ) );
+		}
+		if ( ! in_array( $job['status'], array( 'uploaded', 'ready', 'applying' ), true ) ) {
+			if ( in_array( $job['status'], array( 'completed', 'failed', 'cancelled' ), true ) ) {
+				return array( 200, self::response( $job, true ) );
+			}
+			return array( 409, new WP_Error( 'wpship_bad_state', 'The job is "' . $job['status'] . '"; finalize the upload first.', array( 'status' => 409 ) ) );
+		}
+		$active = WPShip_Jobs::active();
+		if ( $active && $active['id'] !== $id && 'applying' === $active['status'] ) {
+			return array( 409, new WP_Error( 'wpship_busy', 'Another job is being applied.', array( 'status' => 409 ) ) );
+		}
+
+		$lock = (int) WPShip_DB::value( "SELECT GET_LOCK('" . self::lock_name() . "', 0)" );
+		if ( 1 !== $lock ) {
+			$body         = self::response( $job, false );
+			$body['busy'] = true;
+			return array( 202, $body );
+		}
+		try {
+			$runner = new self( WPShip_Jobs::get( $id ) );
+			$runner->run();
+			return array( 200, self::response( WPShip_Jobs::get( $id ), null ) );
+		} finally {
+			WPShip_DB::q( "SELECT RELEASE_LOCK('" . self::lock_name() . "')" );
+		}
+	}
+
+	public static function response( array $job, $done ) {
+		$api = WPShip_Jobs::to_api( $job );
+		$out = array(
+			'id'        => $job['id'],
+			'kind'      => $job['kind'],
+			'status'    => $job['status'],
+			'step'      => $job['step'],
+			'progress'  => $api['progress'],
+			'done'      => null === $done ? in_array( $job['status'], array( 'completed', 'failed', 'cancelled' ), true ) : $done,
+			'message'   => $job['message'],
+			'lastLogId' => WPShip_Jobs::last_log_id( $job['id'] ),
+		);
+		if ( 'failed' === $job['status'] ) {
+			$out['error']     = $job['error'];
+			$out['reverted']  = $api['reverted'];
+			$out['untouched'] = $api['untouched'];
+		}
+		if ( $api['warnings'] ) {
+			$out['warnings'] = $api['warnings'];
+		}
+		return $out;
+	}
+
+	private function __construct( array $job ) {
+		$this->job = $job;
+		$this->st  = $job['state'];
+	}
+
+	private function steps() {
+		return 'rollback' === $this->job['kind'] ? self::STEPS_ROLLBACK : self::STEPS_DEPLOY;
+	}
+
+	public function has_time() {
+		return microtime( true ) < $this->deadline;
+	}
+
+	private function log( $level, $msg ) {
+		WPShip_Jobs::log( $this->job['id'], $level, $msg );
+	}
+
+	private function warn( $msg ) {
+		$this->st['warnings']   = isset( $this->st['warnings'] ) ? $this->st['warnings'] : array();
+		$this->st['warnings'][] = $msg;
+		$this->log( 'warning', $msg );
+	}
+
+	private function progress( $step_fraction, $message = null ) {
+		$steps = $this->steps();
+		$total = 0;
+		$done  = 0;
+		$idx   = isset( $this->st['si'] ) ? $this->st['si'] : 0;
+		foreach ( $steps as $k => $s ) {
+			$total += self::WEIGHTS[ $s ];
+			if ( $k < $idx ) {
+				$done += self::WEIGHTS[ $s ];
+			}
+		}
+		if ( $idx < count( $steps ) ) {
+			$done += self::WEIGHTS[ $steps[ $idx ] ] * max( 0, min( 1, $step_fraction ) );
+		}
+		$this->job['progress'] = $total ? $done / $total : 0;
+		if ( null !== $message ) {
+			$this->job['message'] = $message;
+		}
+	}
+
+	/** Persist state (throttled unless $force). */
+	private function save( $force = false ) {
+		if ( ! $force && microtime( true ) - $this->last_save < 1.0 ) {
+			return;
+		}
+		$this->last_save = microtime( true );
+		WPShip_Jobs::update(
+			$this->job['id'],
+			array(
+				'status'   => $this->job['status'],
+				'step'     => $this->job['step'],
+				'progress' => $this->job['progress'],
+				'message'  => $this->job['message'],
+				'state'    => $this->st,
+			)
+		);
+	}
+
+	private function run() {
+		@ignore_user_abort( true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$seconds = self::step_seconds();
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( $seconds + 60 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		$this->deadline = microtime( true ) + $seconds;
+		$steps          = $this->steps();
+
+		if ( 'applying' !== $this->job['status'] ) {
+			$this->job['status'] = 'applying';
+			$this->st['si']      = 0;
+			$this->st['crashes'] = 0;
+			$this->job['step']   = $steps[0];
+			$this->log( 'info', 'rollback' === $this->job['kind'] ? 'Rollback started.' : 'Deployment started.' );
+			WPShip_Maintenance::mark_job_active( true );
+			$this->save( true );
+		}
+
+		// A slice that was still marked in flight died without saving: count it.
+		if ( ! empty( $this->st['inflight'] ) ) {
+			$this->st['crashes'] = ( isset( $this->st['crashes'] ) ? $this->st['crashes'] : 0 ) + 1;
+			$this->log( 'warning', 'The previous run of step "' . $this->st['inflight'] . '" stopped unexpectedly (timeout or PHP error). Resuming.' );
+			if ( ! empty( $this->st['swap']['finished'] ) && 'swap' === $this->st['inflight'] ) {
+				// The new version went live just before the crash; only cleanup is left.
+				$this->st['si']       = array_search( 'cleanup', $steps, true );
+				$this->st['inflight'] = '';
+				$this->st['sub']      = array();
+			} elseif ( 'swap' === $this->st['inflight'] || $this->st['crashes'] >= self::MAX_CRASHES ) {
+				$this->fail( new RuntimeException( 'Step "' . $this->st['inflight'] . '" stopped unexpectedly ' . $this->st['crashes'] . ' time(s). Check the PHP error log and the PHP time and memory limits.' ) );
+				return;
+			}
+		}
+
+		while ( $this->st['si'] < count( $steps ) ) {
+			$step              = $steps[ $this->st['si'] ];
+			$this->job['step'] = $step;
+			$this->st['inflight'] = $step;
+			$this->save( true );
+			try {
+				$done = $this->{'step_' . $step}();
+			} catch ( Throwable $e ) {
+				$this->st['inflight'] = '';
+				$this->fail( $e );
+				return;
+			}
+			$this->st['inflight'] = '';
+			if ( $done ) {
+				$this->log( 'info', 'Step "' . $step . '" finished.' );
+				$this->st['si']++;
+				$this->st['sub'] = array();
+				$this->progress( 0 );
+				if ( $this->st['si'] >= count( $steps ) ) {
+					$this->complete();
+					return;
+				}
+			}
+			$this->save( true );
+			if ( ! $this->has_time() ) {
+				return;
+			}
+		}
+	}
+
+	private function complete() {
+		$this->job['status']   = 'completed';
+		$this->job['progress'] = 1;
+		$this->job['message']  = 'rollback' === $this->job['kind'] ? 'Rollback completed.' : 'Deployment completed.';
+		WPShip_Jobs::update(
+			$this->job['id'],
+			array(
+				'status'      => 'completed',
+				'progress'    => 1,
+				'message'     => $this->job['message'],
+				'state'       => $this->st,
+				'finished_at' => time(),
+			)
+		);
+		$this->log( 'info', $this->job['message'] );
+		WPShip_Maintenance::mark_job_active( false );
+	}
+
+	private function fail( Throwable $e ) {
+		$msg = $e->getMessage();
+		if ( ! empty( $this->st['swap']['finished'] ) && empty( $this->st['swap']['reverted'] ) ) {
+			// The new version is already live. Never switch back because of a
+			// cleanup problem: report it and finish the job.
+			$this->warn( 'Cleanup did not finish (' . $msg . '). The new version is live; leftover temporary tables or files are removed by the daily cleanup.' );
+			$this->st['inflight'] = '';
+			WPShip_Maintenance::disable();
+			$this->complete();
+			return;
+		}
+		$this->log( 'error', $msg );
+		$touched = ! empty( $this->st['swap'] );
+		try {
+			if ( $touched ) {
+				$this->revert_swap();
+				$this->st['reverted'] = true;
+				$this->log( 'info', 'Production was restored to its state before this job.' );
+			} else {
+				$this->st['untouched'] = true;
+			}
+		} catch ( Throwable $e2 ) {
+			$this->st['reverted'] = false;
+			$msg                 .= ' | Restoring production also failed: ' . $e2->getMessage();
+			$this->log( 'error', 'Restoring production failed: ' . $e2->getMessage() . ' Restore the backup manually (see docs).' );
+		}
+		try {
+			$this->discard_staging();
+		} catch ( Throwable $e3 ) {
+			$this->log( 'warning', 'Cleanup after failure: ' . $e3->getMessage() );
+		}
+		WPShip_Maintenance::disable();
+		WPShip_Maintenance::mark_job_active( false );
+		$this->job['status']  = 'failed';
+		$this->job['message'] = $touched ? 'Failed; production was restored.' : 'Failed before production was changed.';
+		WPShip_Jobs::update(
+			$this->job['id'],
+			array(
+				'status'      => 'failed',
+				'message'     => $this->job['message'],
+				'error'       => substr( $msg, 0, 4000 ),
+				'state'       => $this->st,
+				'finished_at' => time(),
+			)
+		);
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Paths and helpers                                                   */
+	/* ------------------------------------------------------------------ */
+
+	private function job_dir() {
+		return WPShip_Storage::job_dir( $this->job['id'] );
+	}
+
+	private function staged_dir() {
+		if ( 'rollback' === $this->job['kind'] ) {
+			return WPShip_Storage::backup_dir( $this->job['rollback_of'], false ) . '/files';
+		}
+		return $this->job_dir() . '/staged';
+	}
+
+	private function sql_file() {
+		if ( 'rollback' === $this->job['kind'] ) {
+			return WPShip_Storage::backup_dir( $this->job['rollback_of'], false ) . '/database.sql.php';
+		}
+		return $this->job_dir() . '/database.sql';
+	}
+
+	private static function content_path( $dir ) {
+		return untrailingslashit( WP_CONTENT_DIR ) . '/' . $dir;
+	}
+
+	private static function prod_option( $name ) {
+		$t = WPShip_DB::prefix() . 'options';
+		return WPShip_DB::value( 'SELECT option_value FROM ' . WPShip_DB::ident( $t ) . ' WHERE option_name = ' . WPShip_DB::quote( $name ) . ' LIMIT 1' );
+	}
+
+	/** Production tables that belong to this site (production prefix, not WPShip's own, not staging). */
+	private function prod_tables() {
+		$p   = WPShip_DB::prefix();
+		$out = array();
+		foreach ( WPShip_DB::tables_with_prefix( $p ) as $t ) {
+			$suffix = substr( $t, strlen( $p ) );
+			if ( in_array( $suffix, WPShip_DB::OWN_TABLES, true ) ) {
+				continue;
+			}
+			if ( preg_match( '/^wp[to][0-9a-z]{6}_/', $t ) && ! preg_match( '/^wp[to][0-9a-z]{6}_/', $p ) ) {
+				continue; // WPShip staging/old tables of an interrupted job.
+			}
+			$out[] = $t;
+		}
+		return $out;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Steps                                                               */
+	/* ------------------------------------------------------------------ */
+
+	private function step_preflight() {
+		global $wpdb;
+		$this->progress( 0, 'Checking the server.' );
+		if ( is_multisite() ) {
+			throw new RuntimeException( 'WordPress Multisite is not supported.' );
+		}
+		$p = WPShip_DB::prefix();
+
+		$target = WPShip_Util::normalize_url( (string) self::prod_option( 'home' ) );
+		if ( ! $target ) {
+			throw new RuntimeException( 'Cannot read the production home URL.' );
+		}
+		$this->st['targetUrl']  = $target;
+		$this->st['siteurl']    = (string) self::prod_option( 'siteurl' );
+		$this->st['home']       = (string) self::prod_option( 'home' );
+		$this->st['prodPrefix'] = $p;
+		if ( empty( $this->st['tmpPrefix'] ) ) {
+			$tag                   = substr( WPShip_Util::new_id(), -6 );
+			$this->st['tmpPrefix'] = 'wpt' . $tag . '_';
+			$this->st['oldPrefix'] = 'wpo' . $tag . '_';
+		}
+		WPShip_Jobs::update( $this->job['id'], array( 'target_url' => $target ) );
+
+		// The deployable directories must be where WordPress expects them.
+		if ( untrailingslashit( WP_PLUGIN_DIR ) !== self::content_path( 'plugins' ) ) {
+			throw new RuntimeException( 'Custom WP_PLUGIN_DIR is not supported.' );
+		}
+		if ( untrailingslashit( WPMU_PLUGIN_DIR ) !== self::content_path( 'mu-plugins' ) ) {
+			throw new RuntimeException( 'Custom WPMU_PLUGIN_DIR is not supported.' );
+		}
+		$dirs = $this->managed_dirs();
+		if ( in_array( 'uploads', $dirs, true ) ) {
+			$up = wp_get_upload_dir();
+			if ( untrailingslashit( $up['basedir'] ) !== self::content_path( 'uploads' ) ) {
+				throw new RuntimeException( 'The uploads folder is not wp-content/uploads (UPLOADS constant); deploying media is not supported here.' );
+			}
+		}
+		foreach ( $dirs as $d ) {
+			$path = self::content_path( $d );
+			if ( is_link( $path ) ) {
+				throw new RuntimeException( 'wp-content/' . $d . ' is a symlink; WPShip cannot swap it.' );
+			}
+			if ( file_exists( $path ) && ! is_writable( $path ) ) {
+				throw new RuntimeException( 'wp-content/' . $d . ' is not writable by PHP.' );
+			}
+		}
+		if ( ! is_writable( WP_CONTENT_DIR ) ) {
+			throw new RuntimeException( 'wp-content is not writable by PHP.' );
+		}
+		if ( ! WPShip_Storage::same_device( WPShip_Storage::data_dir(), WP_CONTENT_DIR ) ) {
+			$this->warn( 'The WPShip data folder is on a different disk than wp-content; folders will be copied instead of moved, which is slower.' );
+		}
+
+		// DB privileges.
+		$probe = $this->st['tmpPrefix'] . 'probe';
+		WPShip_DB::q( 'CREATE TABLE ' . WPShip_DB::ident( $probe ) . ' (id int NOT NULL, PRIMARY KEY (id)) ENGINE=InnoDB' );
+		WPShip_DB::q( 'RENAME TABLE ' . WPShip_DB::ident( $probe ) . ' TO ' . WPShip_DB::ident( $probe . '2' ) );
+		WPShip_DB::q( 'DROP TABLE ' . WPShip_DB::ident( $probe . '2' ) );
+
+		$prod_db = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(data_length + index_length),0) FROM information_schema.TABLES WHERE table_schema = %s AND table_name LIKE %s',
+				DB_NAME,
+				WPShip_DB::like_prefix( $p )
+			)
+		);
+
+		if ( 'deploy' === $this->job['kind'] ) {
+			$pkg = $this->job_dir() . '/package.zip';
+			if ( ! is_file( $pkg ) || filesize( $pkg ) !== $this->job['total_size'] ) {
+				throw new RuntimeException( 'The uploaded package is missing or incomplete.' );
+			}
+			if ( ! hash_equals( $this->job['sha256'], hash_file( 'sha256', $pkg ) ) ) {
+				throw new RuntimeException( 'The package changed on disk since it was verified.' );
+			}
+			$need = (int) ( ( ( isset( $this->st['package']['bytes'] ) ? $this->st['package']['bytes'] : 0 ) + $this->job['manifest']['db']['bytes'] * 3 + $prod_db * 1.3 ) * 1.1 );
+		} else {
+			$src = WPShip_Jobs::get( $this->job['rollback_of'] );
+			$b   = $src && isset( $src['state']['backup'] ) ? $src['state']['backup'] : null;
+			if ( ! $b || empty( $b['available'] ) || empty( $b['filesAvailable'] ) || ! is_file( $this->sql_file() ) ) {
+				throw new RuntimeException( 'The backup of that deployment is no longer available.' );
+			}
+			$this->st['restoreDirs']   = isset( $b['dirs'] ) ? $b['dirs'] : array();
+			$this->st['removeDirs']    = isset( $b['createdDirs'] ) ? $b['createdDirs'] : array();
+			$this->st['restoreIndex']  = ! empty( $b['index'] );
+			$need                      = (int) ( ( filesize( $this->sql_file() ) * 2 + $prod_db * 1.3 ) * 1.1 );
+		}
+		$free = WPShip_Storage::disk_free();
+		if ( null === $free ) {
+			$this->warn( 'Cannot check free disk space on this host (disk_free_space is disabled).' );
+		} elseif ( $free < $need ) {
+			throw new RuntimeException( 'Not enough disk space: about ' . WPShip_Util::human_bytes( $need ) . ' needed, ' . WPShip_Util::human_bytes( $free ) . ' free.' );
+		}
+
+		if ( ! WPShip_Maintenance::install_guard() ) {
+			$this->warn( 'Could not install the must-use guard plugin; maintenance mode falls back to the receiver plugin.' );
+		}
+		WPShip_Maintenance::mark_job_active( true );
+		$this->log( 'info', 'Target ' . $target . ', table prefix ' . $p . ', ' . WPShip_Util::human_bytes( $prod_db ) . ' of production data.' );
+		return true;
+	}
+
+	private function managed_dirs() {
+		if ( 'rollback' === $this->job['kind'] ) {
+			return isset( $this->st['restoreDirs'] ) ? $this->st['restoreDirs'] : array();
+		}
+		return isset( $this->st['package']['dirs'] ) ? $this->st['package']['dirs'] : array();
+	}
+
+	private function step_extract() {
+		$sub      = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
+		$pkg      = $this->job_dir() . '/package.zip';
+		$staged   = $this->staged_dir();
+		if ( empty( $sub ) && is_dir( $staged ) ) {
+			WPShip_Storage::rrmdir( $staged );
+		}
+		if ( ! is_dir( $staged ) ) {
+			wp_mkdir_p( $staged );
+		}
+		$checksums = WPShip_File_Ops::read_checksums( $pkg );
+		$self      = $this;
+		$done      = WPShip_File_Ops::extract(
+			$pkg,
+			$staged,
+			$this->job_dir(),
+			$checksums,
+			$sub,
+			function () use ( $self ) {
+				return $self->has_time();
+			},
+			self::receiver_dirname()
+		);
+		$this->st['sub'] = $sub;
+		$total           = max( 1, isset( $this->st['package']['entries'] ) ? $this->st['package']['entries'] : 1 );
+		$this->progress( $sub['ei'] / $total, 'Extracting files (' . ( isset( $sub['files'] ) ? $sub['files'] : 0 ) . ' so far).' );
+		if ( $done ) {
+			$this->log( 'info', 'Extracted ' . ( isset( $sub['files'] ) ? $sub['files'] : 0 ) . ' files (' . WPShip_Util::human_bytes( isset( $sub['bytes'] ) ? $sub['bytes'] : 0 ) . '), all checksums verified.' );
+		}
+		return $done;
+	}
+
+	private function server_collations() {
+		$names = array();
+		foreach ( WPShip_DB::rows( 'SHOW COLLATION' ) as $r ) {
+			$names[] = $r['Collation'];
+		}
+		return $names;
+	}
+
+	private function step_db_import() {
+		$sub  = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
+		$file = $this->sql_file();
+		$tmp  = $this->st['tmpPrefix'];
+		$is_rb = 'rollback' === $this->job['kind'];
+		if ( ! isset( $sub['offset'] ) ) {
+			$sub = array(
+				'offset'     => 0,
+				'statements' => 0,
+			);
+			if ( ! $is_rb && ! hash_equals( $this->job['manifest']['db']['sha256'], hash_file( 'sha256', $file ) ) ) {
+				throw new RuntimeException( 'database.sql does not match its checksum.' );
+			}
+			// Remove anything left from an earlier attempt with the same prefix.
+			foreach ( WPShip_DB::tables_with_prefix( $tmp ) as $t ) {
+				WPShip_DB::q( 'DROP TABLE IF EXISTS ' . WPShip_DB::ident( $t ) );
+			}
+		}
+		$charset = $is_rb ? ( defined( 'DB_CHARSET' ) && DB_CHARSET ? DB_CHARSET : 'utf8mb4' ) : $this->job['manifest']['db']['charset'];
+		WPShip_DB::session_for_import( 'utf8' === $charset ? 'utf8' : 'utf8mb4' );
+		$max_stmt = min( self::max_statement(), WPShip_DB::max_allowed_packet() - 1024 );
+
+		$reader     = new WPShip_SQL_Reader( $file, $sub['offset'], self::max_statement(), $is_rb );
+		$self       = $this;
+		$stmt_start = $sub['offset'];
+		$importer   = new WPShip_SQL_Importer(
+			array(
+				'src_prefix'    => $is_rb ? $this->st['prodPrefix'] : $this->job['manifest']['tablePrefix'],
+				'dst_prefix'    => $tmp,
+				'skip_suffixes' => WPShip_DB::OWN_TABLES,
+				'collations'    => $this->server_collations(),
+				'trusted'       => $is_rb,
+				'execute'       => function ( $sql ) use ( $max_stmt, $tmp, &$sub, &$stmt_start, $reader ) {
+					if ( strlen( $sql ) > $max_stmt ) {
+						throw new RuntimeException( 'An SQL statement (' . strlen( $sql ) . ' bytes) is larger than this server\'s max_allowed_packet. Export with smaller INSERT statements.' );
+					}
+					$ddl = (bool) preg_match( '/^(CREATE|DROP) TABLE/', $sql );
+					if ( $ddl ) {
+						// DDL commits implicitly. Commit the rows imported so far together
+						// with a resume point just before this statement, so a crash
+						// resumes here (DROP/CREATE are idempotent) and no row is
+						// inserted twice.
+						$sub['offset']   = $stmt_start;
+						$this->st['sub'] = $sub;
+						$this->save( true );
+						WPShip_DB::q( 'COMMIT' );
+					}
+					if ( preg_match( '/^CREATE TABLE `([^`]+)`/', $sql, $m ) && 0 === strpos( $m[1], $tmp ) ) {
+						// Idempotent when a slice is retried; also store staging tables as InnoDB so imports are transactional.
+						WPShip_DB::q( 'DROP TABLE IF EXISTS `' . $m[1] . '`' );
+						$sql = preg_replace( '/\bENGINE\s*=?\s*`?(MyISAM|Aria|MEMORY|HEAP)`?/i', 'ENGINE=InnoDB', $sql );
+					}
+					WPShip_DB::q( $sql );
+					if ( $ddl ) {
+						WPShip_DB::q( 'START TRANSACTION' );
+					}
+				},
+				'warn'          => function ( $msg ) use ( $self ) {
+					$self->public_warn( $msg );
+				},
+			)
+		);
+
+		WPShip_DB::q( 'START TRANSACTION' );
+		$committed = microtime( true );
+		try {
+			while ( true ) {
+				if ( ! $this->has_time() ) {
+					break;
+				}
+				$stmt_start = $reader->offset();
+				$stmt       = $reader->next();
+				if ( null === $stmt ) {
+					$sub['offset'] = $reader->offset();
+					$sub['done']   = true;
+					break;
+				}
+				try {
+					$importer->handle( $stmt );
+				} catch ( WPShip_SQL_Exception $e ) {
+					throw new RuntimeException( 'database.sql: ' . $e->getMessage() );
+				}
+				$sub['statements']++;
+				if ( microtime( true ) - $committed > 1.0 ) {
+					$sub['offset']   = $reader->offset();
+					$this->st['sub'] = $sub;
+					$this->progress( $reader->size() ? $sub['offset'] / $reader->size() : 1, 'Importing database (' . WPShip_Util::human_bytes( $sub['offset'] ) . ' of ' . WPShip_Util::human_bytes( $reader->size() ) . ').' );
+					$this->save( true ); // Same connection: committed together with the imported rows.
+					WPShip_DB::q( 'COMMIT' );
+					WPShip_DB::q( 'START TRANSACTION' );
+					$committed = microtime( true );
+				}
+			}
+			$sub['offset']   = isset( $sub['done'] ) ? $sub['offset'] : $reader->offset();
+			$this->st['sub'] = $sub;
+			$this->progress( $reader->size() ? $sub['offset'] / $reader->size() : 1, 'Importing database (' . WPShip_Util::human_bytes( $sub['offset'] ) . ' of ' . WPShip_Util::human_bytes( $reader->size() ) . ').' );
+			$this->save( true );
+			WPShip_DB::q( 'COMMIT' );
+		} catch ( Throwable $e ) {
+			WPShip_DB::q( 'ROLLBACK' );
+			throw $e;
+		}
+		if ( ! empty( $sub['done'] ) ) {
+			$tables = WPShip_DB::tables_with_prefix( $tmp );
+			$this->log( 'info', 'Imported ' . $sub['statements'] . ' statements into ' . count( $tables ) . ' temporary tables.' );
+			if ( ! in_array( $tmp . 'options', $tables, true ) ) {
+				throw new RuntimeException( 'The imported database has no ' . ( $is_rb ? $this->st['prodPrefix'] : $this->job['manifest']['tablePrefix'] ) . 'options table.' );
+			}
+			return true;
+		}
+		return false;
+	}
+
+	public function public_warn( $msg ) {
+		$this->warn( $msg );
+	}
+
+	public static function max_statement() {
+		return defined( 'WPSHIP_MAX_SQL_STATEMENT_BYTES' ) ? (int) WPSHIP_MAX_SQL_STATEMENT_BYTES : 16777216;
+	}
+
+	private function step_db_prepare() {
+		$tmp   = $this->st['tmpPrefix'];
+		$p     = $this->st['prodPrefix'];
+		$opt   = WPShip_DB::ident( $tmp . 'options' );
+		$is_rb = 'rollback' === $this->job['kind'];
+		$this->progress( 0, 'Preparing the new database.' );
+
+		if ( ! $is_rb ) {
+			$src = $this->job['manifest']['tablePrefix'];
+			if ( $src !== $p && empty( $this->st['prefixRenamed'] ) ) {
+				// One transaction with the job state, so a retried slice never renames twice
+				// (wp_capabilities -> wp_abc_capabilities -> wp_abc_abc_capabilities).
+				WPShip_DB::q( 'START TRANSACTION' );
+				WPShip_DB::q( 'UPDATE ' . $opt . ' SET option_name = ' . WPShip_DB::quote( $p . 'user_roles' ) . ' WHERE option_name = ' . WPShip_DB::quote( $src . 'user_roles' ) );
+				if ( WPShip_DB::table_exists( $tmp . 'usermeta' ) ) {
+					WPShip_DB::q(
+						'UPDATE ' . WPShip_DB::ident( $tmp . 'usermeta' ) . ' SET meta_key = CONCAT(' . WPShip_DB::quote( $p ) . ', SUBSTRING(meta_key, ' . ( strlen( $src ) + 1 ) . "))
+						WHERE meta_key LIKE '" . WPShip_DB::esc( WPShip_DB::like_prefix( $src ) ) . "'"
+					);
+				}
+				$this->st['prefixRenamed'] = true;
+				$this->save( true );
+				WPShip_DB::q( 'COMMIT' );
+				$this->log( 'info', 'Renamed prefixed option and user meta keys from ' . $src . ' to ' . $p . '.' );
+			}
+			// Production URLs (the raw option values, so WP_HOME/WP_SITEURL constants stay in charge).
+			foreach ( array( 'siteurl', 'home' ) as $name ) {
+				WPShip_DB::q( 'UPDATE ' . $opt . ' SET option_value = ' . WPShip_DB::quote( $this->st[ $name ] ) . ' WHERE option_name = ' . WPShip_DB::quote( $name ) );
+			}
+			if ( ! empty( $this->st['options']['preserveUsers'] ) ) {
+				foreach ( array( 'users', 'usermeta' ) as $t ) {
+					WPShip_DB::q( 'DROP TABLE IF EXISTS ' . WPShip_DB::ident( $tmp . $t ) );
+				}
+				$this->log( 'info', 'Keeping the production users (preserveUsers).' );
+			}
+		}
+
+		// Keep WPShip's own settings and access keys from production.
+		$own = implode( ', ', array_map( array( 'WPShip_DB', 'quote' ), WPShip_DB::OWN_OPTIONS ) );
+		WPShip_DB::q( 'DELETE FROM ' . $opt . ' WHERE option_name IN (' . $own . ')' );
+		WPShip_DB::q(
+			'INSERT INTO ' . $opt . ' (option_name, option_value, autoload) SELECT option_name, option_value, autoload FROM '
+			. WPShip_DB::ident( $p . 'options' ) . ' WHERE option_name IN (' . $own . ')'
+		);
+
+		// Active plugins: keep the receiver, drop the SQLite integration.
+		$raw     = WPShip_DB::value( 'SELECT option_value FROM ' . $opt . " WHERE option_name = 'active_plugins' LIMIT 1" );
+		$plugins = is_string( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore
+		$plugins = is_array( $plugins ) ? array_values( array_filter( $plugins, 'is_string' ) ) : array();
+		if ( in_array( self::SQLITE_PLUGIN, $plugins, true ) ) {
+			$plugins = array_values( array_diff( $plugins, array( self::SQLITE_PLUGIN ) ) );
+			$this->log( 'info', 'Deactivated the SQLite Database Integration plugin for MySQL.' );
+		}
+		if ( ! in_array( self::receiver_basename(), $plugins, true ) ) {
+			$plugins[] = self::receiver_basename();
+		}
+		if ( null === $raw ) {
+			WPShip_DB::q( 'INSERT INTO ' . $opt . " (option_name, option_value, autoload) VALUES ('active_plugins', " . WPShip_DB::quote( serialize( $plugins ) ) . ", 'yes')" );
+		} else {
+			WPShip_DB::q( 'UPDATE ' . $opt . ' SET option_value = ' . WPShip_DB::quote( serialize( $plugins ) ) . " WHERE option_name = 'active_plugins'" );
+		}
+		WPShip_DB::q( 'DELETE FROM ' . $opt . " WHERE option_name = 'rewrite_rules'" );
+		return true;
+	}
+
+	/** Text columns of a table that can hold URLs. */
+	private static function text_columns( $table ) {
+		$cols = array();
+		foreach ( WPShip_DB::rows( 'SHOW COLUMNS FROM ' . WPShip_DB::ident( $table ) ) as $c ) {
+			if ( preg_match( '/^(var)?char|text|json/i', $c['Type'] ) ) {
+				$cols[] = $c['Field'];
+			}
+		}
+		return $cols;
+	}
+
+	private function step_db_replace() {
+		$from = $this->job['source_url'];
+		$to   = $this->st['targetUrl'];
+		if ( WPShip_Util::normalize_url( $from ) === WPShip_Util::normalize_url( $to ) ) {
+			$this->log( 'info', 'Source and production URL are the same; nothing to replace.' );
+			return true;
+		}
+		$sub = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
+		if ( ! isset( $sub['tables'] ) ) {
+			$sub = array(
+				'tables'  => WPShip_DB::tables_with_prefix( $this->st['tmpPrefix'] ),
+				'ti'      => 0,
+				'last'    => null,
+				'offset'  => 0,
+				'changed' => 0,
+				'bad'     => 0,
+			);
+			$this->log( 'info', 'Replacing ' . $from . ' with ' . $to . '.' );
+		}
+		$sr = new WPShip_Search_Replace( $from, $to );
+		WPShip_DB::session_for_import( 'utf8mb4' );
+
+		while ( $sub['ti'] < count( $sub['tables'] ) ) {
+			if ( ! $this->has_time() ) {
+				break;
+			}
+			$table = $sub['tables'][ $sub['ti'] ];
+			$cols  = self::text_columns( $table );
+			$done  = true;
+			if ( $cols ) {
+				WPShip_DB::q( 'START TRANSACTION' );
+				try {
+					$done = $this->replace_table( $table, $cols, $sr, $sub );
+					$sub['changed'] += $sr->changed;
+					$sub['bad']     += $sr->bad_serialized;
+					$sr->changed     = 0;
+					$sr->bad_serialized = 0;
+					$this->st['sub'] = $sub;
+					$this->save( true );
+					WPShip_DB::q( 'COMMIT' );
+				} catch ( Throwable $e ) {
+					WPShip_DB::q( 'ROLLBACK' );
+					throw $e;
+				}
+			}
+			if ( $done ) {
+				if ( self::has_column( $table, self::ROW_ID ) ) {
+					WPShip_DB::q( 'ALTER TABLE ' . WPShip_DB::ident( $table ) . ' DROP COLUMN ' . WPShip_DB::ident( self::ROW_ID ) );
+				}
+				$sub['ti']++;
+				$sub['last']   = null;
+				$sub['offset'] = 0;
+				$this->st['sub'] = $sub;
+				$this->save( true );
+			}
+			$this->st['sub'] = $sub;
+			$this->progress( $sub['ti'] / max( 1, count( $sub['tables'] ) ), 'Replacing URLs (' . $sub['changed'] . ' values so far).' );
+		}
+		$this->st['sub'] = $sub;
+		if ( $sub['ti'] >= count( $sub['tables'] ) ) {
+			$this->log( 'info', 'Replaced URLs in ' . $sub['changed'] . ' values.' );
+			if ( $sub['bad'] > 0 ) {
+				$this->warn( $sub['bad'] . ' value(s) looked like serialized PHP but could not be parsed; they were left unchanged.' );
+			}
+			return true;
+		}
+		return false;
+	}
+
+	/** Process rows of one table until done or out of time. Returns true when the table is done. */
+	const ROW_ID = 'wpship_tmp_row_id';
+
+	private static function add_row_id( $table ) {
+		$qt = WPShip_DB::ident( $table );
+		if ( WPShip_DB::rows( 'SHOW KEYS FROM ' . $qt . " WHERE Key_name = 'PRIMARY'" ) ) {
+			// Composite primary key: add a unique row id instead.
+			WPShip_DB::q( 'ALTER TABLE ' . $qt . ' ADD COLUMN ' . WPShip_DB::ident( self::ROW_ID ) . ' BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE' );
+		} else {
+			WPShip_DB::q( 'ALTER TABLE ' . $qt . ' ADD COLUMN ' . WPShip_DB::ident( self::ROW_ID ) . ' BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY' );
+		}
+	}
+
+	private static function has_column( $table, $column ) {
+		return (bool) WPShip_DB::rows( 'SHOW COLUMNS FROM ' . WPShip_DB::ident( $table ) . ' LIKE ' . WPShip_DB::quote( $column ) );
+	}
+
+	private function replace_table( $table, array $cols, WPShip_Search_Replace $sr, array &$sub ) {
+		$qt    = WPShip_DB::ident( $table );
+		$pk    = WPShip_SQL_Dumper::single_pk( $table );
+		if ( ! $pk ) {
+			// Tables without a single-column primary key (staging copies only) get a
+			// temporary row id, so every row is visited exactly once even when the
+			// new value still contains the search text. Removed again afterwards.
+			if ( ! self::has_column( $table, self::ROW_ID ) ) {
+				try {
+					self::add_row_id( $table );
+				} catch ( Throwable $e ) {
+					$this->warn( 'URLs in table ' . $table . ' were not replaced: it has no primary key and a temporary row id could not be added (' . $e->getMessage() . ').' );
+					WPShip_DB::q( 'START TRANSACTION' );
+					return true;
+				}
+				WPShip_DB::q( 'START TRANSACTION' );
+			}
+			$pk = self::ROW_ID;
+		}
+		$likes = array();
+		foreach ( $cols as $c ) {
+			foreach ( $sr->needles() as $n ) {
+				$likes[] = WPShip_DB::ident( $c ) . " LIKE '%" . WPShip_DB::esc( addcslashes( $n, '_%\\' ) ) . "%'";
+			}
+		}
+		$filter = '(' . implode( ' OR ', $likes ) . ')';
+		$batch  = 200;
+		while ( $this->has_time() ) {
+			$sel   = array_unique( array_merge( array( $pk ), $cols ) );
+			$where = $filter . ( null === $sub['last'] ? '' : ' AND ' . WPShip_DB::ident( $pk ) . ' > ' . WPShip_DB::quote( $sub['last'] ) );
+			$sql   = 'SELECT ' . implode( ',', array_map( array( 'WPShip_DB', 'ident' ), $sel ) ) . ' FROM ' . $qt . ' WHERE ' . $where . ' ORDER BY ' . WPShip_DB::ident( $pk ) . ' LIMIT ' . $batch;
+			$rows = WPShip_DB::rows( $sql );
+			foreach ( $rows as $row ) {
+				$set = array();
+				foreach ( $cols as $c ) {
+					if ( null === $row[ $c ] ) {
+						continue;
+					}
+					$new = $sr->replace( $row[ $c ] );
+					if ( $new !== $row[ $c ] ) {
+						$set[] = WPShip_DB::ident( $c ) . ' = ' . WPShip_DB::quote( $new );
+					}
+				}
+				$sub['last'] = $row[ $pk ];
+				if ( $set ) {
+					WPShip_DB::q( 'UPDATE ' . $qt . ' SET ' . implode( ', ', $set ) . ' WHERE ' . WPShip_DB::ident( $pk ) . ' = ' . WPShip_DB::quote( $row[ $pk ] ) );
+				}
+			}
+			if ( count( $rows ) < $batch ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function step_backup_db() {
+		$file = WPShip_Storage::backup_dir( $this->job['id'] ) . '/database.sql.php';
+		$sub  = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
+		if ( ! isset( $sub['tables'] ) ) {
+			$tables = $this->prod_tables();
+			$sub    = WPShip_SQL_Dumper::start( $file, $tables, defined( 'DB_CHARSET' ) && DB_CHARSET ? DB_CHARSET : 'utf8mb4' );
+			$this->log( 'info', 'Backing up ' . count( $tables ) . ' production tables.' );
+			$this->st['backup'] = array(
+				'available'      => false,
+				'filesAvailable' => false,
+				'dirs'           => array(),
+				'createdDirs'    => array(),
+				'tables'         => $tables,
+				'dbBytes'        => 0,
+			);
+		}
+		$self = $this;
+		WPShip_DB::q( 'SET NAMES ' . ( defined( 'DB_CHARSET' ) && DB_CHARSET ? DB_CHARSET : 'utf8mb4' ) );
+		$done            = WPShip_SQL_Dumper::step(
+			$file,
+			$sub,
+			function () use ( $self ) {
+				return $self->has_time();
+			}
+		);
+		$this->st['sub'] = $sub;
+		$this->progress( $sub['ti'] / max( 1, count( $sub['tables'] ) ), 'Backing up the production database (' . WPShip_Util::human_bytes( $sub['bytes'] ) . ').' );
+		if ( $done ) {
+			$this->st['backup']['dbBytes'] = $sub['bytes'];
+			$this->log( 'info', 'Database backup written: ' . $sub['rows'] . ' rows, ' . WPShip_Util::human_bytes( $sub['bytes'] ) . '.' );
+		}
+		return $done;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Swap and its reversal                                               */
+	/* ------------------------------------------------------------------ */
+
+	private function journal( $entry ) {
+		$this->st['swap']['journal'][] = $entry;
+		$this->save( true );
+	}
+
+	private function step_swap() {
+		$this->progress( 0, 'Switching the site to the new version.' );
+		$is_rb     = 'rollback' === $this->job['kind'];
+		$staged    = $this->staged_dir();
+		$bfiles    = WPShip_Storage::backup_dir( $this->job['id'] ) . '/files';
+		$tmp       = $this->st['tmpPrefix'];
+		$old       = $this->st['oldPrefix'];
+		$p         = $this->st['prodPrefix'];
+		$dirs      = $this->managed_dirs();
+		$receiver  = self::receiver_dirname();
+
+		if ( ! is_dir( $bfiles ) && ! wp_mkdir_p( $bfiles ) ) {
+			throw new RuntimeException( 'Cannot create the file backup folder.' );
+		}
+
+		// Put the running receiver and the guard into the incoming folders.
+		if ( in_array( 'plugins', $dirs, true ) ) {
+			if ( ! is_dir( $staged . '/plugins' ) ) {
+				wp_mkdir_p( $staged . '/plugins' );
+			}
+			WPShip_Storage::rrmdir( $staged . '/plugins/' . $receiver );
+			if ( ! WPShip_Storage::rcopy( WPSHIP_RECEIVER_DIR, $staged . '/plugins/' . $receiver ) ) {
+				throw new RuntimeException( 'Could not copy the receiver plugin into the new plugins folder.' );
+			}
+		}
+		if ( in_array( 'mu-plugins', $dirs, true ) ) {
+			WPShip_Maintenance::install_guard( $staged . '/mu-plugins' );
+		}
+
+		$this->st['swap'] = array(
+			'journal' => array(),
+			'started' => time(),
+		);
+		WPShip_Maintenance::enable();
+		$this->journal( array( 'maintenance' ) );
+
+		$moved_dirs   = array();
+		$created_dirs = array();
+		foreach ( $dirs as $d ) {
+			$live = self::content_path( $d );
+			if ( ! is_dir( $staged . '/' . $d ) ) {
+				throw new RuntimeException( 'The incoming folder ' . $d . ' is missing.' );
+			}
+			if ( file_exists( $live ) ) {
+				if ( ! WPShip_Storage::move( $live, $bfiles . '/' . $d ) ) {
+					throw new RuntimeException( 'Could not move wp-content/' . $d . ' into the backup.' );
+				}
+				$this->journal( array( 'move', $live, $bfiles . '/' . $d ) );
+				$moved_dirs[] = $d;
+			} else {
+				$created_dirs[] = $d;
+			}
+			if ( ! WPShip_Storage::move( $staged . '/' . $d, $live ) ) {
+				throw new RuntimeException( 'Could not move the new ' . $d . ' folder into wp-content.' );
+			}
+			$this->journal( array( 'move', $staged . '/' . $d, $live ) );
+		}
+		// Rollback: folders that the rolled-back deployment created are moved out.
+		if ( $is_rb && ! empty( $this->st['removeDirs'] ) ) {
+			foreach ( $this->st['removeDirs'] as $d ) {
+				$live = self::content_path( $d );
+				if ( file_exists( $live ) && in_array( $d, WPShip_Package_Validator::MANAGED_DIRS, true ) ) {
+					if ( ! WPShip_Storage::move( $live, $bfiles . '/' . $d ) ) {
+						throw new RuntimeException( 'Could not move wp-content/' . $d . ' into the backup.' );
+					}
+					$this->journal( array( 'move', $live, $bfiles . '/' . $d ) );
+					$moved_dirs[] = $d;
+				}
+			}
+		}
+		$index_swapped = false;
+		if ( is_file( $staged . '/index.php' ) && ( ! $is_rb || ! empty( $this->st['restoreIndex'] ) ) ) {
+			$live = self::content_path( 'index.php' );
+			if ( is_file( $live ) ) {
+				if ( ! WPShip_Storage::move( $live, $bfiles . '/index.php' ) ) {
+					throw new RuntimeException( 'Could not back up wp-content/index.php.' );
+				}
+				$this->journal( array( 'move', $live, $bfiles . '/index.php' ) );
+				$index_swapped = true;
+			}
+			if ( ! WPShip_Storage::move( $staged . '/index.php', $live ) ) {
+				throw new RuntimeException( 'Could not move the new wp-content/index.php into place.' );
+			}
+			$this->journal( array( 'move', $staged . '/index.php', $live ) );
+		}
+
+		// Database: one atomic RENAME TABLE for everything.
+		$renames = array();
+		$pairs   = array();
+		foreach ( WPShip_DB::tables_with_prefix( $tmp ) as $t ) {
+			$suffix = substr( $t, strlen( $tmp ) );
+			$live   = $p . $suffix;
+			if ( strlen( $live ) > 64 || strlen( $old . $suffix ) > 64 ) {
+				throw new RuntimeException( 'Table name too long: ' . $live );
+			}
+			$has_live = WPShip_DB::table_exists( $live );
+			if ( $has_live ) {
+				$renames[] = WPShip_DB::ident( $live ) . ' TO ' . WPShip_DB::ident( $old . $suffix );
+			}
+			$renames[] = WPShip_DB::ident( $t ) . ' TO ' . WPShip_DB::ident( $live );
+			$pairs[]   = array( $suffix, $has_live );
+		}
+		if ( ! $renames ) {
+			throw new RuntimeException( 'No imported tables to switch to.' );
+		}
+		if ( 'rollback' === $this->job['kind'] ) {
+			// Restore the site exactly as it was: tables that did not exist when the
+			// backup was taken were added later (by the rolled-back deployment or
+			// since), so they are moved aside too. They are in this rollback's own
+			// backup, so rolling back the rollback brings them back.
+			$restored = array_map( function ( $x ) use ( $p ) { return $p . $x[0]; }, $pairs );
+			$added    = array();
+			foreach ( array_diff( $this->prod_tables(), $restored ) as $live ) {
+				$suffix = substr( $live, strlen( $p ) );
+				if ( strlen( $old . $suffix ) > 64 ) {
+					throw new RuntimeException( 'Table name too long: ' . $old . $suffix );
+				}
+				$renames[] = WPShip_DB::ident( $live ) . ' TO ' . WPShip_DB::ident( $old . $suffix );
+				$pairs[]   = array( $suffix, true, true );
+				$added[]   = $live;
+			}
+			if ( $added ) {
+				$this->log( 'info', 'Removing tables that were added after the backup: ' . implode( ', ', array_slice( $added, 0, 30 ) ) . ( count( $added ) > 30 ? ' …' : '' ) );
+			}
+		}
+		$this->st['swap']['tables'] = $pairs;
+		$this->journal( array( 'db' ) );
+		WPShip_DB::q( 'RENAME TABLE ' . implode( ', ', $renames ) );
+		$this->journal( array( 'db_done' ) );
+
+		$skipped = array_diff( $this->prod_tables(), array_map( function ( $x ) use ( $p ) { return $p . $x[0]; }, $pairs ) );
+		if ( 'rollback' === $this->job['kind'] ) {
+			$skipped = array();
+		}
+		if ( $skipped ) {
+			$this->log( 'info', 'Production tables not in the package were left in place: ' . implode( ', ', array_slice( $skipped, 0, 30 ) ) . ( count( $skipped ) > 30 ? ' …' : '' ) );
+		}
+
+		// Sanity check against the new tables.
+		$siteurl = WPShip_DB::value( 'SELECT option_value FROM ' . WPShip_DB::ident( $p . 'options' ) . " WHERE option_name = 'siteurl' LIMIT 1" );
+		if ( ! $siteurl ) {
+			throw new RuntimeException( 'The new options table has no siteurl; switching back.' );
+		}
+		if ( ! is_file( WP_PLUGIN_DIR . '/' . self::receiver_basename() ) ) {
+			throw new RuntimeException( 'The receiver plugin is missing after the switch; switching back.' );
+		}
+
+		// Caches.
+		if ( function_exists( 'opcache_reset' ) ) {
+			@opcache_reset(); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		wp_cache_flush();
+		WPShip_Maintenance::disable();
+
+		$this->st['backup']['available']      = true;
+		$this->st['backup']['filesAvailable'] = true;
+		$this->st['backup']['dirs']           = $moved_dirs;
+		$this->st['backup']['createdDirs']    = $created_dirs;
+		$this->st['backup']['index']          = $index_swapped;
+		$this->st['swap']['finished']         = time();
+
+		if ( $is_rb ) {
+			$src = WPShip_Jobs::get( $this->job['rollback_of'] );
+			if ( $src ) {
+				$sst                             = $src['state'];
+				$sst['backup']['filesAvailable'] = false;
+				WPShip_Jobs::update(
+					$src['id'],
+					array(
+						'state'          => $sst,
+						'rolled_back_by' => $this->job['id'],
+					)
+				);
+				WPShip_Jobs::log( $src['id'], 'info', 'Rolled back by job ' . $this->job['id'] . '.' );
+			}
+		}
+		$this->log( 'info', 'Switched ' . count( $dirs ) . ' folder(s) and ' . count( $pairs ) . ' table(s). The site is live on the new version.' );
+		return true;
+	}
+
+	/** Undo whatever the swap journal says was done, newest first. */
+	private function revert_swap() {
+		$journal = isset( $this->st['swap']['journal'] ) ? $this->st['swap']['journal'] : array();
+		$tmp     = $this->st['tmpPrefix'];
+		$old     = $this->st['oldPrefix'];
+		$p       = $this->st['prodPrefix'];
+		$problems = array();
+		WPShip_Maintenance::enable();
+		foreach ( array_reverse( $journal ) as $entry ) {
+			if ( 'db' === $entry[0] ) {
+				// The rename is atomic: it happened if any old table exists.
+				$pairs = isset( $this->st['swap']['tables'] ) ? $this->st['swap']['tables'] : array();
+				$old_exists = false;
+				foreach ( $pairs as $pr ) {
+					if ( $pr[1] && WPShip_DB::table_exists( $old . $pr[0] ) ) {
+						$old_exists = true;
+						break;
+					}
+				}
+				$new_only = ! $old_exists && $pairs && ! WPShip_DB::table_exists( $tmp . $pairs[0][0] );
+				if ( $old_exists || $new_only ) {
+					$renames = array();
+					foreach ( $pairs as $pr ) {
+						if ( ! empty( $pr[2] ) ) {
+							// A production table that was only moved aside (rollback).
+							$renames[] = WPShip_DB::ident( $old . $pr[0] ) . ' TO ' . WPShip_DB::ident( $p . $pr[0] );
+							continue;
+						}
+						$renames[] = WPShip_DB::ident( $p . $pr[0] ) . ' TO ' . WPShip_DB::ident( $tmp . $pr[0] );
+						if ( $pr[1] ) {
+							$renames[] = WPShip_DB::ident( $old . $pr[0] ) . ' TO ' . WPShip_DB::ident( $p . $pr[0] );
+						}
+					}
+					WPShip_DB::q( 'RENAME TABLE ' . implode( ', ', $renames ) );
+					$this->log( 'info', 'Switched the database back.' );
+				}
+			} elseif ( 'move' === $entry[0] ) {
+				list( , $from, $to ) = $entry;
+				if ( file_exists( $to ) && ! file_exists( $from ) ) {
+					if ( ! WPShip_Storage::move( $to, $from ) ) {
+						$problems[] = 'could not move ' . $to . ' back to ' . $from;
+					}
+				}
+			}
+		}
+		if ( function_exists( 'opcache_reset' ) ) {
+			@opcache_reset(); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		wp_cache_flush();
+		WPShip_Maintenance::disable();
+		$this->st['swap']['reverted'] = time();
+		if ( $problems ) {
+			throw new RuntimeException( implode( '; ', $problems ) );
+		}
+	}
+
+	/** Remove temporary tables and staging files of this job (not the backup). */
+	private function discard_staging() {
+		if ( ! empty( $this->st['tmpPrefix'] ) ) {
+			foreach ( WPShip_DB::tables_with_prefix( $this->st['tmpPrefix'] ) as $t ) {
+				WPShip_DB::q( 'DROP TABLE IF EXISTS ' . WPShip_DB::ident( $t ) );
+			}
+		}
+		if ( 'deploy' === $this->job['kind'] ) {
+			WPShip_Storage::rrmdir( $this->job_dir() );
+			// A failed deploy never produced a usable backup.
+			if ( empty( $this->st['backup']['available'] ) ) {
+				WPShip_Storage::rrmdir( WPShip_Storage::backup_dir( $this->job['id'], false ) );
+			}
+		} elseif ( empty( $this->st['backup']['available'] ) ) {
+			WPShip_Storage::rrmdir( WPShip_Storage::backup_dir( $this->job['id'], false ) );
+			WPShip_Storage::rrmdir( $this->job_dir() );
+		}
+	}
+
+	private function step_cleanup() {
+		$this->progress( 0, 'Cleaning up.' );
+		if ( ! empty( $this->st['oldPrefix'] ) ) {
+			foreach ( WPShip_DB::tables_with_prefix( $this->st['oldPrefix'] ) as $t ) {
+				WPShip_DB::q( 'DROP TABLE IF EXISTS ' . WPShip_DB::ident( $t ) );
+			}
+		}
+		foreach ( WPShip_DB::tables_with_prefix( $this->st['tmpPrefix'] ) as $t ) {
+			WPShip_DB::q( 'DROP TABLE IF EXISTS ' . WPShip_DB::ident( $t ) );
+		}
+		WPShip_Storage::rrmdir( $this->job_dir() );
+		self::prune( $this->job['id'] );
+		// Rewrite rules: this request still runs with the old site's settings, so
+		// do not build them here. Delete them; the next page load rebuilds them
+		// from the new permalink settings.
+		WPShip_DB::q( 'DELETE FROM ' . WPShip_DB::ident( $this->st['prodPrefix'] . 'options' ) . " WHERE option_name = 'rewrite_rules'" );
+		wp_cache_delete( 'rewrite_rules', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		return true;
+	}
+
+	/** Delete old backups beyond the retention count and leftovers of finished jobs. */
+	public static function prune( $keep_id = '' ) {
+		$keep = defined( 'WPSHIP_KEEP_BACKUPS' ) ? max( 1, (int) WPSHIP_KEEP_BACKUPS ) : 3;
+		$jobs = WPShip_Jobs::all_with_status( array( 'completed' ) );
+		// The job that is finishing now is not marked completed yet, but its
+		// backup is the newest one, so it takes the first place.
+		$n = '' !== $keep_id ? 1 : 0;
+		foreach ( $jobs as $job ) { // Newest first.
+			if ( empty( $job['state']['backup']['available'] ) || $job['id'] === $keep_id ) {
+				continue;
+			}
+			$n++;
+			if ( $n <= $keep ) {
+				continue;
+			}
+			WPShip_Storage::rrmdir( WPShip_Storage::backup_dir( $job['id'], false ) );
+			$st                             = $job['state'];
+			$st['backup']['available']      = false;
+			$st['backup']['filesAvailable'] = false;
+			WPShip_Jobs::update( $job['id'], array( 'state' => $st ) );
+			WPShip_Jobs::log( $job['id'], 'info', 'Backup deleted (retention: ' . $keep . ').' );
+		}
+		// Orphaned job folders (cancelled/failed/idle uploads).
+		try {
+			$root = WPShip_Storage::data_dir() . '/jobs';
+			foreach ( (array) @scandir( $root ) as $item ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+				if ( ! WPShip_Util::is_id( $item ) || $item === $keep_id ) {
+					continue;
+				}
+				$job = WPShip_Jobs::get( $item );
+				if ( ! $job || in_array( $job['status'], array( 'completed', 'failed', 'cancelled' ), true )
+					|| ( 'uploading' === $job['status'] && time() - $job['updated_at'] > DAY_IN_SECONDS ) ) {
+					if ( $job && 'uploading' === $job['status'] ) {
+						WPShip_Jobs::cancel( $job, 'Upload abandoned for 24 hours; files deleted.' );
+					}
+					WPShip_Storage::rrmdir( $root . '/' . $item );
+				}
+			}
+		} catch ( Throwable $e ) {
+			unset( $e );
+		}
+	}
+}
