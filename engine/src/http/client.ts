@@ -225,6 +225,14 @@ export class WPShipClient {
         return { status: response.status, data: parsed as T };
       }
 
+      if (response.status >= 300 && response.status < 400 && this.routeMode === 'pretty' && !fallbackTried) {
+        // Plain-permalink sites can answer /wp-json/... with a redirect. A
+        // signed request is never followed; use the ?rest_route= form instead.
+        fallbackTried = true;
+        this.routeMode = 'query';
+        this.logFn('debug', `/wp-json/ answered with a redirect (${response.status}); using the ?rest_route= form.`);
+        continue;
+      }
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location') ?? 'another address';
         throw new WPShipError(

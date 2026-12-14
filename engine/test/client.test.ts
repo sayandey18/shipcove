@@ -181,6 +181,20 @@ describe('WPShipClient transport', () => {
       res.end();
     });
     await expect(client().status()).rejects.toMatchObject({ code: 'CONFIG_INVALID', status: 301 });
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('switches to ?rest_route= when /wp-json/ redirects (plain permalinks)', async () => {
+    server.setHandler((req, res) => {
+      if (req.url.startsWith('/wp-json/')) {
+        res.writeHead(301, { Location: `${req.url}/` });
+        return res.end();
+      }
+      if (!req.signatureOk) return wpError(res, 401, 'wpship_bad_signature');
+      json(res, 200, { ok: true });
+    });
+    await expect(client().status()).resolves.toEqual({ ok: true });
+    expect(server.requests.map((r) => r.url)).toEqual(['/wp-json/wpship/v1/status', '/?rest_route=%2Fwpship%2Fv1%2Fstatus']);
   });
 
   it('treats a non-JSON success as a protocol problem', async () => {

@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { WPShipError } from '../errors';
-import { parseWpConfig } from './wp-config';
+import { evaluatePathExpression, parseWpConfig, pathDefineExpressions, stripPhpComments, type PathConstant } from './wp-config';
 
 /**
  * Finding WordPress Studio's local sites.
@@ -211,20 +211,76 @@ export async function inspectSite(sitePath: string): Promise<SiteInspection> {
   }
 
   const dropIn = path.join(wpContent, 'db.php');
-  const hasDropIn = existsSync(dropIn) && (await readFile(dropIn, 'utf8')).toLowerCase().includes('sqlite');
-  if (hasDropIn) {
+  const dropInSource = existsSync(dropIn) ? await readFile(dropIn, 'utf8') : '';
+  if (dropInSource.toLowerCase().includes('sqlite')) {
     result.database = 'sqlite';
-    // The SQLite integration reads DB_DIR / DB_FILE when defined; defaults otherwise.
-    const dir = defines.DB_DIR ? resolveFrom(sitePath, defines.DB_DIR) : path.join(wpContent, 'database');
-    const file = defines.DB_FILE ?? '.ht.sqlite';
-    result.sqliteFile = path.join(dir, file);
-    if (!existsSync(result.sqliteFile)) {
+    const configSource = existsSync(wpConfigPath) ? await readFile(wpConfigPath, 'utf8') : '';
+    result.sqliteFile = await resolveSqlitePath(sitePath, configSource, dropInSource);
+    if (!result.sqliteFile) {
+      problems.push('Could not find the SQLite database file of this site.');
+    } else if (!existsSync(result.sqliteFile)) {
       problems.push(`The SQLite database file ${result.sqliteFile} was not found.`);
     }
   } else if (defines.DB_NAME && defines.DB_USER && defines.DB_USER !== 'username_here') {
     result.database = 'mysql';
   }
   return result;
+}
+
+/**
+ * Finds the SQLite file the way SQLite Database Integration does (2.x and
+ * 3.x): DB_PATH, then FQDB, then FQDBDIR/DB_DIR + DB_FILE, then the secret
+ * path recorded in database/db-path.php (3.x), then the legacy
+ * database/.ht.sqlite. wp-config.php is read before the db.php drop-in, and
+ * the first definition of a constant wins, as in PHP.
+ */
+export async function resolveSqlitePath(sitePath: string, wpConfigSource: string, dropInSource: string): Promise<string | undefined> {
+  const absPath = sitePath.endsWith(path.sep) ? sitePath : sitePath + path.sep;
+  const fromConfig = pathDefineExpressions(wpConfigSource);
+  const fromDropIn = pathDefineExpressions(dropInSource);
+  let contentDir = path.join(sitePath, 'wp-content');
+  if (fromConfig.WP_CONTENT_DIR) {
+    contentDir = evaluatePathExpression(fromConfig.WP_CONTENT_DIR, { dir: sitePath, ABSPATH: absPath }) ?? contentDir;
+  }
+  const value = (name: PathConstant): string | undefined => {
+    if (fromConfig[name] !== undefined) {
+      return evaluatePathExpression(fromConfig[name] as string, { dir: sitePath, ABSPATH: absPath, WP_CONTENT_DIR: contentDir });
+    }
+    // The drop-in only defines DB_PATH when none of the path constants is set already.
+    const configHasAny = (['DB_PATH', 'FQDB', 'FQDBDIR', 'DB_DIR', 'DB_FILE'] as const).some((n) => fromConfig[n] !== undefined);
+    if (fromDropIn[name] !== undefined && !configHasAny) {
+      return evaluatePathExpression(fromDropIn[name] as string, { dir: contentDir, ABSPATH: absPath, WP_CONTENT_DIR: contentDir });
+    }
+    return undefined;
+  };
+  const resolve = (p: string) => (path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p) ? p : path.resolve(sitePath, p));
+
+  const dbPath = value('DB_PATH') ?? value('FQDB');
+  if (dbPath) return resolve(dbPath);
+  const dir = value('FQDBDIR') ?? value('DB_DIR') ?? path.join(contentDir, 'database');
+  const file = value('DB_FILE');
+  if (file) return path.join(resolve(dir), file);
+
+  const root = resolve(dir);
+  // 3.x: the secret path is recorded as `return __DIR__ . '/.ht.<random>/.ht.sqlite';`
+  const recorded = path.join(root, 'db-path.php');
+  if (existsSync(recorded)) {
+    const source = stripPhpComments(await readFile(recorded, 'utf8'));
+    const expr = /return\s+([^;]+);/.exec(source)?.[1];
+    const found = expr ? evaluatePathExpression(expr, { dir: root }) : undefined;
+    if (found) return resolve(found);
+  }
+  for (const legacy of ['.ht.sqlite', '.ht.sqlite.php']) {
+    if (existsSync(path.join(root, legacy))) return path.join(root, legacy);
+  }
+  // A randomized folder without its db-path.php: accept it only if there is exactly one.
+  try {
+    const candidates = (await readdir(root)).filter((n) => n.startsWith('.ht.') && existsSync(path.join(root, n, '.ht.sqlite')));
+    if (candidates.length === 1) return path.join(root, candidates[0] as string, '.ht.sqlite');
+  } catch {
+    // no database folder
+  }
+  return path.join(root, '.ht.sqlite');
 }
 
 async function readWpVersion(sitePath: string): Promise<string | undefined> {

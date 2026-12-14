@@ -3,7 +3,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { WPShipError, throwIfAborted } from '../errors';
-import { EventBus } from '../events';
+import { EventBus, type EngineEvent } from '../events';
 import { checkAndCleanDump } from '../db/dump';
 import { inspectSite, type StudioSite } from '../studio/detect';
 import { exportDatabase, type DbExportStrategy } from '../studio/export-db';
@@ -41,6 +41,8 @@ export interface BuildPackageOptions {
   /** Re-hash every file inside the finished zip. Default true. */
   deepVerify?: boolean;
   bus?: EventBus;
+  /** Shortcut for bus.on(): receives every progress, log and error event. */
+  onEvent?: (event: EngineEvent) => void;
   signal?: AbortSignal;
 }
 
@@ -58,6 +60,15 @@ export interface BuiltPackage {
 
 export async function buildPackage(options: BuildPackageOptions): Promise<BuiltPackage> {
   const bus = options.bus ?? new EventBus();
+  const unsubscribe = options.onEvent ? bus.on(options.onEvent) : undefined;
+  try {
+    return await build(options, bus);
+  } finally {
+    unsubscribe?.();
+  }
+}
+
+async function build(options: BuildPackageOptions, bus: EventBus): Promise<BuiltPackage> {
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
   const warnings: string[] = [];
   const work = await mkdtemp(path.join(os.tmpdir(), 'wpship-build-'));
