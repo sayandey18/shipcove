@@ -2,15 +2,23 @@
 //
 // The suite needs four things from the engine: build a package from a Studio
 // site folder, deploy it to a target, roll a deployment back, and describe
-// itself. This file maps those onto the engine's public API. It contains no
-// deployment logic of its own: if the engine is missing or its API changes,
-// the suite fails instead of pretending.
+// itself. This file maps those onto the engine's public API
+// (buildPackage, deploy, rollback). It contains no deployment logic of its
+// own: if the engine is missing or its API changes, the suite fails instead
+// of pretending.
+//
+// Each call runs in a child Node process (engine-worker.mjs) started with
+// NODE_EXTRA_CA_CERTS pointing at the e2e test CA, because Node only reads
+// that variable at startup. TLS verification stays on.
 
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
-export async function createEngineAdapter({ root, work, caFile }) {
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   const pkgJson = path.join(root, 'engine', 'package.json');
   if (!fs.existsSync(pkgJson)) {
     throw new Error('engine/package.json not found: the engine has not landed on this branch yet');
@@ -20,19 +28,64 @@ export async function createEngineAdapter({ root, work, caFile }) {
   if (!fs.existsSync(entry)) {
     throw new Error(`engine entry ${entry} not found; run "npm run build" in engine/ first`);
   }
-  // Trust the e2e CA for any HTTPS the engine does, with verification left on.
-  process.env.NODE_EXTRA_CA_CERTS = caFile;
-  const engine = await import(pathToFileURL(entry).href);
+  if (!fs.existsSync(caFile)) throw new Error(`test CA ${caFile} not found`);
+  const eventsFile = path.join(work, 'engine-events.jsonl');
+
+  function call(op, args) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [path.join(HERE, 'engine-worker.mjs')], {
+        env: { ...process.env, NODE_EXTRA_CA_CERTS: caFile },
+        stdio: ['pipe', 'pipe', 'inherit'],
+      });
+      let stdout = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.on('error', reject);
+      child.on('close', (code) => {
+        const last = stdout.trimEnd().split('\n').pop();
+        try {
+          resolve(JSON.parse(last));
+        } catch {
+          reject(new Error(`engine worker (${op}) exited ${code} without a result`));
+        }
+      });
+      fs.appendFileSync(eventsFile, JSON.stringify({ e2e: `--- ${op} ---`, at: new Date().toISOString() }) + '\n');
+      child.stdin.end(JSON.stringify({ entry, op, args: { phpVersion, ...args, eventsFile } }));
+    });
+  }
+  const failed = (res) => {
+    const e = res.error || {};
+    return new Error(`${e.code ? e.code + ': ' : ''}${e.message || 'engine call failed'}`);
+  };
+  const connectionOf = (c) => ({ url: c.url, keyId: c.keyId, secret: c.secret });
+
+  // Make sure the module loads and exposes what the suite uses.
+  const probe = await import(new URL(`file://${entry}`).href);
+  const exports = Object.keys(probe).sort();
+  for (const name of ['buildPackage', 'deploy', 'rollback']) {
+    if (typeof probe[name] !== 'function') throw new Error(`engine does not export ${name}()`);
+  }
 
   return {
-    describe: () => ({ name: meta.name, version: meta.version, entry: path.relative(root, entry), exports: Object.keys(engine).sort() }),
+    describe: () => ({ name: meta.name, version: meta.version, entry: path.relative(root, entry), exports }),
 
-    async deploy() {
-      throw new Error('engine adapter: deploy is not mapped to the engine API yet');
+    async deploy({ sitePath, sourceUrl, credentials, preserveUsers = false }) {
+      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers });
+      if (!res.ok) throw failed(res);
+      const p = res.package || {};
+      return { ...res, summary: `deployment ${res.id} ${res.status} in ${(res.durationMs / 1000).toFixed(1)}s, package ${p.bytes} bytes${res.warnings?.length ? `, warnings: ${res.warnings.join(' | ')}` : ''}` };
     },
-    async rollback() {
-      throw new Error('engine adapter: rollback is not mapped to the engine API yet');
+
+    async rollback({ credentials, deployment }) {
+      const res = await call('rollback', { connection: connectionOf(credentials), deploymentId: deployment.id });
+      if (!res.ok && res.error) throw failed(res);
+      return { ...res, summary: `rollback ${res.id} ${res.status}` };
     },
-    buildPackage: null,
+
+    async buildPackage({ sitePath, sourceUrl, out }) {
+      fs.mkdirSync(out, { recursive: true });
+      const res = await call('buildPackage', { sitePath, sourceUrl, outFile: path.join(out, 'package.zip') });
+      if (!res.ok) throw failed(res);
+      return res;
+    },
   };
 }

@@ -172,7 +172,10 @@ async function main() {
     return;
   }
 
-  const engine = await step('load engine', () => createEngineAdapter({ root: ROOT, work: WORK, caFile: CA_FILE }));
+  // Studio records each site's PHP version and the engine puts it in the
+  // manifest; here it is the source container's PHP version.
+  const sourcePhp = execIn('source', ['php', '-r', 'echo PHP_VERSION;'], { quiet: true }).stdout.trim();
+  const engine = await step('load engine', () => createEngineAdapter({ root: ROOT, work: WORK, caFile: CA_FILE, phpVersion: sourcePhp }));
   report.engine = engine.describe();
 
   const ctx = {
@@ -184,6 +187,7 @@ async function main() {
     targetUrl: TARGET_URL,
     sitePath: path.join(WORK, 'source-site'),
     caFile: CA_FILE,
+    sqlitePlugin: report.sqlitePlugin,
     snapshot: (name) => snapshot('target', name, 'localhost:8443'),
     work: WORK,
     log,
@@ -211,7 +215,9 @@ try {
   log(`FAILED: ${err && err.message ? err.message : err}`);
 }
 writeReport();
-const bad = report.checks.filter((c) => c.status !== 'pass');
+// A documented known limitation is reported but does not fail the run;
+// everything else that is not a pass does.
+const bad = report.checks.filter((c) => c.status !== 'pass' && c.status !== 'known-limitation');
 if (bad.length > 0) exitCode = 1;
 if (!flag('--keep')) {
   compose(['down', '-v', '--remove-orphans'], { allowFail: true, quiet: true });

@@ -198,6 +198,8 @@ jobs:
           name: e2e-report-${{ matrix.sqlite }}
           path: |
             e2e/work/report-*.json
+            e2e/work/engine-events.jsonl
+            e2e/work/deploy-result.json
             e2e/work/logs/
             e2e/work/snapshots/
           if-no-files-found: ignore
