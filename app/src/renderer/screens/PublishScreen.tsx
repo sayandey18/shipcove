@@ -10,7 +10,8 @@ import type { AppErrorPayload } from '../../shared/types';
 export function PublishScreen() {
   const { info, sites, targets, run, dispatchRun, selectedSiteId, setSelectedSiteId, selectedTargetId, setSelectedTargetId, setScreen } = useStore();
   const [confirming, setConfirming] = useState(false);
-  const [preserveUsers, setPreserveUsers] = useState(false);
+  // On by default: replacing production's users would put local (often simple) admin passwords live.
+  const [preserveUsers, setPreserveUsers] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<AppErrorPayload | null>(null);
 
@@ -147,10 +148,16 @@ export function PublishScreen() {
             <span>
               Keep production's user accounts
               <span className="block text-xs text-slate-500">
-                Off: the Studio site's users and passwords replace production's. On: production users stay, so post authors must exist there.
+                Recommended. Production's users and passwords stay as they are, so post authors must already exist there.
               </span>
             </span>
           </label>
+          {!preserveUsers && (
+            <p role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-900">
+              <span className="font-semibold">The live site's users will be replaced.</span> Every user account and password on {target.productionUrl} will be
+              replaced by the ones from your local Studio site. If your local admin password is simple, it will become the live admin password.
+            </p>
+          )}
           <p className="mt-4 rounded-md bg-amber-50 p-3 text-amber-900">
             This replaces the database and the wp-content folders in the package (themes, plugins, uploads and so on) on {target.productionUrl}. The server backs up production first and
             only switches over at the end; you can roll back from History.
