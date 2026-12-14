@@ -146,7 +146,8 @@ export function parseSites(value: unknown, source: StudioConfigSource): StudioSi
     sites.push({
       id,
       name: asString(entry.name) ?? path.basename(sitePath),
-      path: sitePath,
+      // Studio writes native paths, but normalize in case a hand-edited config uses '/' on Windows.
+      path: path.normalize(sitePath),
       port,
       phpVersion: asString(entry.phpVersion),
       customDomain,
@@ -228,6 +229,17 @@ export async function inspectSite(sitePath: string): Promise<SiteInspection> {
 }
 
 /**
+ * A path taken from a PHP or config string, made absolute against the site
+ * folder and normalized. PHP code writes '/' even on Windows, so without this
+ * a Windows path comes out as C:\\site\\wp-content/database/.ht.sqlite, which
+ * does not compare equal to the same path written with '\\'.
+ */
+export function resolveConfigPath(sitePath: string, p: string, api: path.PlatformPath = path): string {
+  if (api.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p)) return api.normalize(p);
+  return api.resolve(sitePath, p);
+}
+
+/**
  * Finds the SQLite file the way SQLite Database Integration does (2.x and
  * 3.x): DB_PATH, then FQDB, then FQDBDIR/DB_DIR + DB_FILE, then the secret
  * path recorded in database/db-path.php (3.x), then the legacy
@@ -253,7 +265,7 @@ export async function resolveSqlitePath(sitePath: string, wpConfigSource: string
     }
     return undefined;
   };
-  const resolve = (p: string) => (path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p) ? p : path.resolve(sitePath, p));
+  const resolve = (p: string) => resolveConfigPath(sitePath, p);
 
   const dbPath = value('DB_PATH') ?? value('FQDB');
   if (dbPath) return resolve(dbPath);
