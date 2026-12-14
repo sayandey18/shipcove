@@ -288,8 +288,7 @@ function loadLegacySchema(
       cache.set(cacheKey(String(row.t), String(row.c)), String(row.m));
     }
   }
-  const cached = (table: string, name: string) =>
-    validCachedType(table, cache.get(cacheKey(table, name)) ?? cache.get(cacheKey(table, `\`${name}\``)));
+  const recorded = (table: string, name: string) => cache.get(cacheKey(table, name)) ?? cache.get(cacheKey(table, `\`${name}\``));
 
   const tables: TableInfo[] = [];
   const guessed: string[] = [];
@@ -307,7 +306,11 @@ function loadLegacySchema(
     let anyGuessed = false;
     const columns: ColumnInfo[] = info.map((c) => {
       const colName = String(c.name);
-      let type = cached(name, colName);
+      const raw = recorded(name, colName);
+      let type = validCachedType(name, raw);
+      if (raw && !type) {
+        onWarning?.(`${name}.${colName} has a recorded type the converter does not accept (${JSON.stringify(raw.slice(0, 60))}), so its type was chosen from SQLite's.`);
+      }
       if (!type) {
         type = affinityType(String(c.type ?? ''));
         anyGuessed = true;
@@ -344,7 +347,7 @@ function loadLegacySchema(
     for (const idx of db.all(`PRAGMA index_list(${quoteSqliteIdentifier(name)})`)) {
       if (String(idx.origin) === 'pk' || Number(idx.partial) === 1) continue;
       const sqliteName = String(idx.name);
-      const kind = (cached(name, sqliteName) ?? '').toUpperCase();
+      const kind = cachedIndexKind(recorded(name, sqliteName));
       const unique = kind === 'UNIQUE' || Number(idx.unique) === 1;
       const type = kind === 'FULLTEXT' ? 'FULLTEXT' : kind === 'SPATIAL' ? 'SPATIAL' : 'BTREE';
       const columnsOfIndex = db
@@ -401,30 +404,65 @@ function quoteSqliteIdentifier(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
+/** Column types the converter accepts from the older driver's cache: the types its translator records, plus set, json and the spatial types. */
+const CACHED_BASE_TYPES = new Set([
+  'bit', 'bool', 'boolean', 'tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint',
+  'float', 'double', 'real', 'decimal', 'dec', 'numeric', 'fixed',
+  'date', 'datetime', 'timestamp', 'time', 'year',
+  'char', 'varchar', 'binary', 'varbinary',
+  'tinyblob', 'blob', 'mediumblob', 'longblob', 'tinytext', 'text', 'mediumtext', 'longtext',
+  'enum', 'set', 'json',
+  'geometry', 'point', 'linestring', 'polygon', 'multipoint', 'multilinestring', 'multipolygon',
+  'geometrycollection', 'geomcollection',
+]);
+const NUMERIC_BASE_TYPES = new Set([
+  'bit', 'tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint',
+  'float', 'double', 'real', 'decimal', 'dec', 'numeric', 'fixed',
+]);
+const CACHED_TYPE_SHAPE = /^([a-z]+)\s*(?:\((.*)\))?((?:\s+(?:unsigned|zerofill))*)$/is;
+const NUMBER_ARGS = /^\s*\d+\s*(?:,\s*\d+\s*)?$/;
+const QUOTED_VALUE = "'(?:[^'\\\\]|''|\\\\.)*'";
+const QUOTED_ARGS = new RegExp(`^\\s*${QUOTED_VALUE}(?:\\s*,\\s*${QUOTED_VALUE})*\\s*$`, 's');
+
 /**
- * A recorded type if it looks like a real MySQL type. Old driver versions
- * sometimes stored broken values ("decimal(26," or an index read as a column);
- * see get_cached_mysql_data_type() in the integration's reconstructor.
+ * A recorded column type, if it is one the converter accepts. It must be an
+ * allow-listed MySQL type name, then at most one or two numbers in brackets
+ * (quoted values for enum and set), then only "unsigned" or "zerofill" on a
+ * numeric type. Anything else returns undefined, and the caller uses SQLite's
+ * own type and says so. Old driver versions sometimes stored broken values
+ * ("decimal(26," or an index read as a column); see
+ * get_cached_mysql_data_type() in the integration's reconstructor.
  */
 export function validCachedType(table: string, value: string | undefined): string | undefined {
   if (!value) return undefined;
-  let type = value.trim();
-  const open = type.indexOf('(');
-  const close = type.indexOf(')');
-  if (open >= 0) {
-    const base = type.slice(0, open).trim().toLowerCase();
-    const args = type.slice(open + 1, close >= 0 ? close : undefined).split(',').map((a) => a.trim().toLowerCase());
-    const wooTable = table.includes('wc_') || table.includes('woocommerce_');
-    if (wooTable && base === 'decimal' && args.length === 2 && args[1] === '') {
-      const fixed: Record<string, string> = { '26': 'decimal(26,8)', '19': 'decimal(19,4)', '3': 'decimal(3,2)' };
-      if (args[0] && fixed[args[0]]) return fixed[args[0]];
-    }
-    // enum/set keep their quoted values; every other type takes numbers only.
-    if (base !== 'enum' && base !== 'set' && args.some((a) => !/^\d+$/.test(a))) return undefined;
-    if (close < 0) return undefined;
+  const type = value.trim();
+  const wooTable = table.includes('wc_') || table.includes('woocommerce_');
+  const woo = /^decimal\s*\(\s*(\d+)\s*,\s*$/i.exec(type);
+  if (wooTable && woo) {
+    const fixed: Record<string, string> = { '26': 'decimal(26,8)', '19': 'decimal(19,4)', '3': 'decimal(3,2)' };
+    if (fixed[woo[1]!]) return fixed[woo[1]!];
   }
-  if (/ KEY$/i.test(type)) type = type.slice(0, -4);
-  return type;
+  const m = CACHED_TYPE_SHAPE.exec(type);
+  if (!m) return undefined;
+  const base = m[1]!.toLowerCase();
+  const args = m[2];
+  const modifiers = (m[3] ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!CACHED_BASE_TYPES.has(base)) return undefined;
+  if (modifiers.length > 0 && !NUMERIC_BASE_TYPES.has(base)) return undefined;
+  if (new Set(modifiers).size !== modifiers.length) return undefined;
+  if (base === 'enum' || base === 'set') {
+    if (args === undefined || !QUOTED_ARGS.test(args)) return undefined;
+  } else if (args !== undefined && !NUMBER_ARGS.test(args)) {
+    return undefined;
+  }
+  const argText = args === undefined ? '' : base === 'enum' || base === 'set' ? `(${args.trim()})` : `(${args.replace(/\s+/g, '')})`;
+  return base + argText + (modifiers.length ? ' ' + modifiers.join(' ') : '');
+}
+
+/** The recorded kind of an index (KEY, UNIQUE, FULLTEXT or SPATIAL), or '' when none is recorded or it is not one of those. */
+export function cachedIndexKind(value: string | undefined): string {
+  const kind = (value ?? '').trim().toUpperCase().replace(/\s+KEY$/, '');
+  return ['KEY', 'INDEX', 'UNIQUE', 'FULLTEXT', 'SPATIAL'].includes(kind) ? kind : '';
 }
 
 /** SQLite affinity rules (sqlite.org/datatype3.html §3.1) to a MySQL type, as the reconstructor does. */

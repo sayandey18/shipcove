@@ -204,9 +204,12 @@ with the receiver plugin:
 - **Older-driver sites without Studio's CLI.** The older SQLite driver never
   recorded index prefix lengths or table options. The converter uses the
   whole column where MySQL allows it and 191 characters otherwise (as
-  WordPress core does), InnoDB and utf8mb4_unicode_520_ci. A column with no
-  recorded MySQL type gets one from its SQLite type (text, int, double or
-  blob), with a warning. Data is copied exactly either way.
+  WordPress core does), InnoDB and utf8mb4_unicode_520_ci. A recorded type is
+  used only if it is a known MySQL type name with plain sizes (or quoted
+  values for enum and set) and at most `unsigned` or `zerofill`. A column with
+  no recorded type, or one outside that list, gets one from its SQLite type
+  (text, int, double or blob), with a warning. Data is copied exactly either
+  way.
 - **Links outside the site folder** inside `wp-content` (for example a plugin
   folder linked from a development folder) are not deployed; copy the folder
   into the site to publish it.
