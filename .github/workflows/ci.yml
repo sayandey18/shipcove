@@ -176,11 +176,83 @@ jobs:
       matrix:
         # v2.2.x keeps the database at wp-content/database/.ht.sqlite (the layout
         # of most existing Studio sites); v3.x moves it into a random subfolder.
-        # "via: app" presses the desktop app's own Publish and Roll back buttons.
         include:
           - { slug: sqlite-v3-mysql8, sqlite: "v3.2.1", db: "mysql:8.0", via: engine }
           - { slug: sqlite-v2-mysql8, sqlite: "v2.2.23", db: "mysql:8.0", via: engine }
           - { slug: sqlite-v3-mariadb, sqlite: "v3.2.1", db: "mariadb:10.11", via: engine }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpship-receiver-plugin
+          path: dist
+      - name: Build engine
+        working-directory: engine
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build --if-present
+      - name: Build desktop app
+        if: matrix.via == 'app'
+        working-directory: app
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build
+      - name: Desktop session tools (display, keyring)
+        if: matrix.via == 'app'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
+          # Ubuntu 24.04 blocks the unprivileged namespaces Chromium's sandbox
+          # uses; allow them on this throwaway runner so the app runs sandboxed.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run end-to-end suite
+        env:
+          SQLITE_PLUGIN_VERSION: ${{ matrix.sqlite }}
+          E2E_DB_IMAGE: ${{ matrix.db }}
+          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+        run: |
+          if [ "${{ matrix.via }}" = app ]; then
+            e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app --report e2e/work/report-${{ matrix.slug }}.json
+          else
+            node e2e/run.mjs --report e2e/work/report-${{ matrix.slug }}.json
+          fi
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p e2e/work/logs
+          docker compose -f e2e/docker-compose.yml logs --no-color > e2e/work/logs/compose.log 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report-${{ matrix.slug }}
+          path: |
+            e2e/work/report-*.json
+            e2e/work/engine-events.jsonl
+            e2e/work/deploy-result.json
+            e2e/work/app-screens/
+            e2e/work/app-stderr.log
+            e2e/work/logs/
+            e2e/work/snapshots/
+          if-no-files-found: ignore
+      - name: Tear down
+        if: always()
+        run: docker compose -f e2e/docker-compose.yml down -v || true
+
+  # Same suite, driven through the desktop app's own Publish and Roll back
+  # buttons. A separate job (a job's "if" can't see its matrix) so that it
+  # shows as skipped, not failed, while app/ isn't on the branch yet; once
+  # app/ exists it always runs.
+  e2e-app:
+    name: End-to-end (${{ matrix.slug }})
+    needs: [detect, plugin, engine]
+    if: needs.detect.outputs.engine == 'true' && needs.detect.outputs.plugin == 'true' && needs.detect.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - { slug: sqlite-v3-mysql8-app, sqlite: "v3.2.1", db: "mysql:8.0", via: app }
     runs-on: ubuntu-latest
     steps:
