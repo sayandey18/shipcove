@@ -20,5 +20,19 @@ $id = wp_insert_post(
 if ( is_wp_error( $id ) ) {
 	e2e_fail( $id->get_error_message() );
 }
+// Production's own accounts, different from Studio's, so a deploy that keeps
+// production's users can be told apart from one that replaces them.
+wp_set_password( 'production-admin-password', 1 );
+$editor = wp_insert_user(
+	array(
+		'user_login' => 'prod-editor',
+		'user_pass'  => 'prod-editor-password',
+		'user_email' => 'prod-editor@example.test',
+		'role'       => 'editor',
+	)
+);
+if ( is_wp_error( $editor ) ) {
+	e2e_fail( $editor->get_error_message() );
+}
 update_option( 'e2efix_target_seeded', 1 );
 echo "target seeded\n";

@@ -150,6 +150,13 @@ jobs:
       - name: Plugin unit tests (plain PHP)
         if: hashFiles('plugin/tests/unit/run.php') != ''
         run: php plugin/tests/unit/run.php
+      - name: Committed plugin ZIP matches the source
+        if: matrix.php == '8.3' && hashFiles('plugin/scripts/build-zip.sh') != ''
+        run: |
+          bash plugin/scripts/build-zip.sh
+          git status --porcelain plugin/dist
+          git diff --exit-code plugin/dist
+          test -z "$(git status --porcelain plugin/dist)"
       - name: Build plugin ZIP
         if: matrix.php == '8.3'
         run: bash installer/scripts/build-plugin-zip.sh dist
@@ -161,7 +168,7 @@ jobs:
           if-no-files-found: error
 
   e2e:
-    name: End-to-end (SQLite plugin ${{ matrix.sqlite }})
+    name: End-to-end (${{ matrix.slug }})
     needs: [detect, plugin, engine]
     if: needs.detect.outputs.engine == 'true' && needs.detect.outputs.plugin == 'true'
     strategy:
@@ -169,7 +176,12 @@ jobs:
       matrix:
         # v2.2.x keeps the database at wp-content/database/.ht.sqlite (the layout
         # of most existing Studio sites); v3.x moves it into a random subfolder.
-        sqlite: ["v2.2.23", "v3.2.1"]
+        # "via: app" presses the desktop app's own Publish and Roll back buttons.
+        include:
+          - { slug: sqlite-v3-mysql8, sqlite: "v3.2.1", db: "mysql:8.0", via: engine }
+          - { slug: sqlite-v2-mysql8, sqlite: "v2.2.23", db: "mysql:8.0", via: engine }
+          - { slug: sqlite-v3-mariadb, sqlite: "v3.2.1", db: "mariadb:10.11", via: engine }
+          - { slug: sqlite-v3-mysql8-app, sqlite: "v3.2.1", db: "mysql:8.0", via: app }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -185,11 +197,26 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
           npm run build --if-present
+      - name: Build desktop app
+        if: matrix.via == 'app'
+        working-directory: app
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build
+      - name: Desktop session tools (display, keyring)
+        if: matrix.via == 'app'
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
       - name: Run end-to-end suite
         env:
           SQLITE_PLUGIN_VERSION: ${{ matrix.sqlite }}
+          E2E_DB_IMAGE: ${{ matrix.db }}
           WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
-        run: node e2e/run.mjs --report e2e/work/report-${{ matrix.sqlite }}.json
+        run: |
+          if [ "${{ matrix.via }}" = app ]; then
+            e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app --report e2e/work/report-${{ matrix.slug }}.json
+          else
+            node e2e/run.mjs --report e2e/work/report-${{ matrix.slug }}.json
+          fi
       - name: Collect logs
         if: always()
         run: |
@@ -198,11 +225,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-report-${{ matrix.sqlite }}
+          name: e2e-report-${{ matrix.slug }}
           path: |
             e2e/work/report-*.json
             e2e/work/engine-events.jsonl
             e2e/work/deploy-result.json
+            e2e/work/app-screens/
+            e2e/work/app-stderr.log
             e2e/work/logs/
             e2e/work/snapshots/
           if-no-files-found: ignore

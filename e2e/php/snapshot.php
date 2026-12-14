@@ -83,8 +83,20 @@ foreach ( get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inher
 }
 
 foreach ( get_users( array( 'orderby' => 'login' ) ) as $u ) {
-	$out['users'][] = array( 'login' => $u->user_login, 'roles' => array_values( $u->roles ) );
+	$out['users'][] = array(
+		'id'       => (int) $u->ID,
+		'login'    => $u->user_login,
+		'email'    => $u->user_email,
+		'roles'    => array_values( $u->roles ),
+		// A hash of the stored password hash: shows whether it changed, reveals nothing.
+		'pass_sha' => hash( 'sha256', $u->user_pass ),
+	);
 }
+// Posts whose author does not exist on this site.
+$out['orphan_authors'] = (int) $wpdb->get_var(
+	"SELECT COUNT(*) FROM {$wpdb->posts} p LEFT JOIN {$wpdb->users} u ON u.ID = p.post_author
+	 WHERE p.post_author <> 0 AND u.ID IS NULL AND p.post_type NOT IN ('revision')"
+);
 
 // Count needles across all text-like columns of all tables with our prefix.
 // The receiver plugin's own tables (<prefix>wpship_*) log the source URL by

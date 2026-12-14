@@ -62,7 +62,7 @@ export async function runChecks(ctx, checks) {
   // ---------------------------------------------------------------- deploy
   let deployResult;
   try {
-    deployResult = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials });
+    deployResult = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, preserveUsers: false });
     check('deploy: engine reports success', deployResult.ok === true, deployResult.summary || '');
   } catch (err) {
     const message = String(err.message || err);
@@ -115,6 +115,7 @@ export async function runChecks(ctx, checks) {
   const leftover = after.needles[OLD_HOST];
   check('no Studio URL left anywhere in the database', leftover.rows === 0, JSON.stringify(leftover.where));
 
+  check('every post author exists on production', after.orphan_authors === 0, `${after.orphan_authors} posts without an author`);
   check('users from Studio exist on production', source.users.every((u) => after.users.some((v) => v.login === u.login)), after.users.map((u) => u.login).join(', '));
 
   const mediaOk = source.media.every((m) => {
@@ -235,4 +236,45 @@ export async function runChecks(ctx, checks) {
   check('production site serves after rollback', home.status === 200, `HTTP ${home.status}`);
 
   fs.writeFileSync(path.join(ctx.work, 'deploy-result.json'), JSON.stringify(deployResult, null, 2));
+
+  // ------------------------------------- deploy keeping production's users
+  // The app's default: production's users and passwords stay as they are.
+  await keepUsersScenario(ctx, check);
+}
+
+const userKey = (u) => `${u.id}|${u.login}|${u.email}|${[...u.roles].sort().join(',')}|${u.pass_sha}`;
+
+async function keepUsersScenario(ctx, check) {
+  const { engine, credentials, source, sourceUrl, targetUrl, caFile } = ctx;
+  const start = ctx.snapshot('target-before-keep-users');
+  let res;
+  try {
+    res = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, preserveUsers: true });
+    check('keep users: deploy reports success', res.ok === true, res.summary || '');
+  } catch (err) {
+    check('keep users: deploy reports success', false, String(err.message || err));
+    return;
+  }
+  const after = ctx.snapshot('target-after-keep-users');
+  check('keep users: posts and pages match Studio', sameJson(postSet(after), postSet(source)), `target: ${after.posts.length}, source: ${source.posts.length}`);
+  check('keep users: production accounts, emails, roles and passwords unchanged', sameJson(after.users.map(userKey).sort(), start.users.map(userKey).sort()), after.users.map((u) => u.login).join(', '));
+  check('keep users: Studio-only account not added', !after.users.some((u) => u.login === 'studio-editor'));
+  check('keep users: production admin password still works', ctx.checkLogin('admin', 'production-admin-password'));
+  check('keep users: Studio admin password does not work on production', !ctx.checkLogin('admin', 'e2e-admin-password'));
+  check('keep users: production editor can still sign in', ctx.checkLogin('prod-editor', 'prod-editor-password'));
+  check('keep users: every post author exists on production', after.orphan_authors === 0, `${after.orphan_authors} posts without an author`);
+  check('keep users: site URL is production', after.options.home === targetUrl && after.options.siteurl === targetUrl, after.options.home);
+  const home = httpsGet(`${targetUrl}/`, caFile);
+  const page = httpsGet(`${targetUrl}/about-studio-source/`, caFile);
+  check('keep users: site serves over HTTPS', home.status === 200 && page.status === 200 && page.body.includes('marker-from-studio'), `home HTTP ${home.status}, page HTTP ${page.status}`);
+
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: res });
+    check('keep users: rollback reports success', rb.ok === true, rb.summary || '');
+  } catch (err) {
+    check('keep users: rollback reports success', false, String(err.message || err));
+    return;
+  }
+  const rolled = ctx.snapshot('target-after-keep-users-rollback');
+  check('keep users: rollback restores production content and accounts', sameJson(postSet(rolled), postSet(start)) && sameJson(rolled.users.map(userKey).sort(), start.users.map(userKey).sort()));
 }
