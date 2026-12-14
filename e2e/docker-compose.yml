@@ -1,0 +1,58 @@
+# WPShip end-to-end environment. Started and driven by e2e/run.mjs.
+name: wpship-e2e
+
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: e2e-root
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wordpress
+      MYSQL_PASSWORD: e2e-password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pe2e-root"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  target:
+    build: ./docker
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: e2e-password
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: |
+        define( 'DISABLE_WP_CRON', true );
+        define( 'WP_ENVIRONMENT_TYPE', 'production' );
+    volumes:
+      - target_html:/var/www/html
+      - ./php:/e2e/php:ro
+      - ./work:/e2e-work
+
+  proxy:
+    image: nginx:alpine
+    depends_on:
+      - target
+    ports:
+      - "8443:443"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./work/certs:/etc/nginx/certs:ro
+
+  source:
+    build: ./docker
+    ports:
+      - "8881:80"
+    volumes:
+      - ./work/source-site:/var/www/html
+      - ./php:/e2e/php:ro
+      - ./work:/e2e-work
+      - ./.cache:/e2e-cache:ro
+      - ./fixtures:/e2e-fixtures:ro
+
+volumes:
+  target_html:
