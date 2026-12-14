@@ -164,6 +164,21 @@ async function main() {
     return { ...creds, connectionString, pluginBasename: pluginInfo.basename, pluginFolder: pluginInfo.folder };
   });
 
+  // The receiver plugin's own tests that need a real WordPress site.
+  const wpTestDir = path.join(ROOT, 'plugin', 'tests', 'wp');
+  if (fs.existsSync(wpTestDir)) {
+    for (const name of fs.readdirSync(wpTestDir).filter((f) => f.endsWith('.php')).sort()) {
+      const res = (() => {
+        compose(['cp', path.join(wpTestDir, name), `target:/tmp/plugin-test-${name}`]);
+        return execIn('target', ['php', '/e2e/php/run-plugin-test.php', `/tmp/plugin-test-${name}`], { quiet: true, allowFail: true, host: 'localhost:8443' });
+      })();
+      const ok = res.status === 0;
+      const out = `${res.stdout || ''}${res.stderr || ''}`.trim();
+      report.checks.push({ name: `plugin WordPress test ${name}`, status: ok ? 'pass' : 'fail', detail: out.split('\n').slice(-3).join(' | ') });
+      log(`${ok ? 'PASS' : 'FAIL'} plugin WordPress test ${name}`);
+    }
+  }
+
   const source = await step('snapshot source', () => snapshot('source', 'source', 'localhost:8881'));
   const before = await step('snapshot target before deploy', () => snapshot('target', 'target-before', 'localhost:8443'));
 
