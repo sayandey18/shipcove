@@ -37,6 +37,8 @@ class WPShip_Client {
 	public $force_nonce;
 	public $force_timestamp;
 	public $bad_signature = false;
+	/** Extra raw header lines, e.g. 'X-Forwarded-Proto: https'. */
+	public $extra_headers = array();
 	/** The last signed request, so tests can replay it. */
 	public $last_sent;
 
@@ -92,6 +94,7 @@ class WPShip_Client {
 			'Content-Type: ' . $content_type,
 			'Expect:',
 		);
+		$headers = array_merge( $headers, $this->extra_headers );
 		$this->last_sent = compact( 'method', 'path', 'body', 'query', 'headers' );
 		return $this->send( $method, $this->endpoint( $path, $query ), $body, $headers );
 	}
