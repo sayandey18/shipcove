@@ -1,0 +1,129 @@
+# Publishes a GitHub release from files that CI already built and tested.
+#
+# Run it by hand from the Actions tab ("Release" -> "Run workflow") on main.
+# It does not build anything itself: it takes the Windows installer and the
+# receiver plugin ZIP from the successful CI run on the same commit, checks
+# them, writes SHA256SUMS, creates the tag on that commit and publishes the
+# release with the notes in docs/release-notes/<tag>.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to create, for example v0.1.0 (must match app/package.json)"
+        required: true
+      prerelease:
+        description: "Mark the release as a pre-release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag, versions and notes
+        id: v
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The tag must look like v1.2.3"; exit 1
+          fi
+          APP_VERSION=$(jq -r .version app/package.json)
+          if [ "v$APP_VERSION" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match app/package.json version $APP_VERSION"; exit 1
+          fi
+          PLUGIN_VERSION=$(sed -n 's/^[[:space:]]*\*[[:space:]]*Version:[[:space:]]*//p' plugin/wpship-receiver/wpship-receiver.php | tr -d '\r' | head -1)
+          [ -n "$PLUGIN_VERSION" ] || { echo "::error::Plugin version not found"; exit 1; }
+          [ -f "plugin/dist/wpship-receiver-$PLUGIN_VERSION.zip.sha256" ] || { echo "::error::Missing plugin/dist/wpship-receiver-$PLUGIN_VERSION.zip.sha256"; exit 1; }
+          [ -f "docs/release-notes/$TAG.md" ] || { echo "::error::Missing docs/release-notes/$TAG.md"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists"; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists"; exit 1
+          fi
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "plugin_version=$PLUGIN_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Find the successful CI run on this commit
+        id: ci
+        run: |
+          set -euo pipefail
+          RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$RUN_ID" ]; then
+            echo "::error::No successful CI run on main for $GITHUB_SHA. Wait for CI to pass, then run this again."; exit 1
+          fi
+          echo "Using CI run $RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download the Windows installer from CI
+        uses: actions/download-artifact@v4
+        with:
+          name: wpship-windows-installer
+          path: artifacts/installer
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the plugin ZIP from CI
+        uses: actions/download-artifact@v4
+        with:
+          name: wpship-receiver-plugin
+          path: artifacts/plugin
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Check the files and write SHA256SUMS
+        env:
+          APP_VERSION: ${{ steps.v.outputs.app_version }}
+          PLUGIN_VERSION: ${{ steps.v.outputs.plugin_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          EXE="artifacts/installer/WPShip-Setup-$APP_VERSION.exe"
+          [ -f "$EXE" ] || { echo "::error::$EXE not found in the CI artifact"; ls -la artifacts/installer; exit 1; }
+          cp "$EXE" out/
+          PLUGIN="wpship-receiver-$PLUGIN_VERSION.zip"
+          cp artifacts/plugin/wpship-receiver.zip "out/$PLUGIN"
+          EXPECTED=$(awk '{print $1}' "plugin/dist/$PLUGIN.sha256")
+          ACTUAL=$(sha256sum "out/$PLUGIN" | awk '{print $1}')
+          if [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "::error::Plugin ZIP checksum $ACTUAL does not match the committed $EXPECTED"; exit 1
+          fi
+          (cd out && sha256sum "WPShip-Setup-$APP_VERSION.exe" "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Create the tag and publish the release
+        env:
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          FLAGS=()
+          [ "$PRERELEASE" = "true" ] && FLAGS+=(--prerelease)
+          gh release create "$TAG" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "WPShip $TAG" \
+            --notes-file "docs/release-notes/$TAG.md" \
+            "${FLAGS[@]}"
+
+      - name: Download the published files and check them
+        run: |
+          set -euo pipefail
+          mkdir -p check
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir check
+          (cd check && sha256sum -c SHA256SUMS)
