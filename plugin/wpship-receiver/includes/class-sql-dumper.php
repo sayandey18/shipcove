@@ -1,0 +1,204 @@
+<?php
+/**
+ * Resumable SQL dump of the production tables, written in the same SQL subset
+ * the importer accepts, so a backup is restored with the same code path.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class WPShip_SQL_Dumper {
+
+	const HEADER     = "<?php exit; ?>\n";
+	const ROW_BATCH  = 500;
+	const INSERT_MAX = 1048576;
+
+	/**
+	 * Start a dump.
+	 *
+	 * @return array State to pass to step().
+	 */
+	public static function start( $file, array $tables, $charset ) {
+		$head = self::HEADER
+			. '-- WPShip backup dump' . "\n"
+			. '-- Created: ' . gmdate( 'c' ) . "\n"
+			. '-- Tables: ' . count( $tables ) . "\n"
+			. "SET NAMES {$charset};\n";
+		if ( false === file_put_contents( $file, $head ) ) {
+			throw new RuntimeException( 'Cannot write the backup file.' );
+		}
+		return array(
+			'tables' => array_values( $tables ),
+			'ti'     => 0,
+			'phase'  => 'schema',
+			'last'   => null,
+			'offset' => 0,
+			'bytes'  => strlen( $head ),
+			'rows'   => 0,
+		);
+	}
+
+	/**
+	 * Dump until $has_time() returns false. Returns true when the dump is complete.
+	 */
+	public static function step( $file, array &$state, callable $has_time ) {
+		// Discard anything a crashed slice wrote after the last saved point.
+		clearstatcache( true, $file );
+		if ( filesize( $file ) > $state['bytes'] ) {
+			$fh = fopen( $file, 'r+b' );
+			ftruncate( $fh, $state['bytes'] );
+			fclose( $fh );
+		}
+		$fh = fopen( $file, 'ab' );
+		if ( ! $fh ) {
+			throw new RuntimeException( 'Cannot append to the backup file.' );
+		}
+		try {
+			while ( $state['ti'] < count( $state['tables'] ) ) {
+				if ( ! $has_time() ) {
+					return false;
+				}
+				$table = $state['tables'][ $state['ti'] ];
+				$qt    = WPShip_DB::ident( $table );
+				if ( 'schema' === $state['phase'] ) {
+					$row    = WPShip_DB::rows( 'SHOW CREATE TABLE ' . $qt );
+					$create = isset( $row[0]['Create Table'] ) ? $row[0]['Create Table'] : null;
+					if ( ! $create ) {
+						throw new RuntimeException( 'Cannot read the structure of ' . $table . '.' );
+					}
+					self::write( $fh, $state, "\nDROP TABLE IF EXISTS {$qt};\n{$create};\n" );
+					$state['phase']  = 'rows';
+					$state['last']   = null;
+					$state['offset'] = 0;
+					$state['pk']     = self::single_pk( $table );
+					unset( $state['order'] );
+					continue;
+				}
+				$done = self::dump_rows( $fh, $state, $table, $has_time );
+				if ( $done ) {
+					$state['ti']++;
+					$state['phase'] = 'schema';
+				}
+			}
+			return true;
+		} finally {
+			fclose( $fh );
+		}
+	}
+
+	private static function write( $fh, array &$state, $data ) {
+		$len = strlen( $data );
+		if ( fwrite( $fh, $data ) !== $len ) {
+			throw new RuntimeException( 'Writing the backup failed (disk full?).' );
+		}
+		fflush( $fh );
+		$state['bytes'] += $len;
+	}
+
+	/**
+	 * Columns that give a stable row order for LIMIT/OFFSET paging: the primary
+	 * key columns, or every column when the table has no primary key.
+	 */
+	public static function order_columns( $table ) {
+		$cols = array();
+		foreach ( WPShip_DB::rows( 'SHOW KEYS FROM ' . WPShip_DB::ident( $table ) . " WHERE Key_name = 'PRIMARY'" ) as $k ) {
+			$cols[ (int) $k['Seq_in_index'] ] = $k['Column_name'];
+		}
+		ksort( $cols );
+		if ( ! $cols ) {
+			foreach ( WPShip_DB::rows( 'SHOW COLUMNS FROM ' . WPShip_DB::ident( $table ) ) as $c ) {
+				$cols[] = $c['Field'];
+			}
+		}
+		return array_values( $cols );
+	}
+
+	/** Name of a single-column primary key, or null. */
+	public static function single_pk( $table ) {
+		$keys = WPShip_DB::rows( 'SHOW KEYS FROM ' . WPShip_DB::ident( $table ) . " WHERE Key_name = 'PRIMARY'" );
+		return 1 === count( $keys ) ? $keys[0]['Column_name'] : null;
+	}
+
+	private static function dump_rows( $fh, array &$state, $table, callable $has_time ) {
+		$qt  = WPShip_DB::ident( $table );
+		$pk  = isset( $state['pk'] ) ? $state['pk'] : null;
+		$dbh = WPShip_DB::dbh();
+		while ( true ) {
+			if ( ! $has_time() ) {
+				return false;
+			}
+			if ( $pk ) {
+				$where = null === $state['last'] ? '' : ' WHERE ' . WPShip_DB::ident( $pk ) . ' > ' . WPShip_DB::quote( $state['last'] );
+				$sql   = 'SELECT * FROM ' . $qt . $where . ' ORDER BY ' . WPShip_DB::ident( $pk ) . ' LIMIT ' . self::ROW_BATCH;
+			} else {
+				if ( ! isset( $state['order'] ) ) {
+					$state['order'] = self::order_columns( $table );
+				}
+				$order = implode( ', ', array_map( array( 'WPShip_DB', 'ident' ), $state['order'] ) );
+				$sql   = 'SELECT * FROM ' . $qt . ( $order ? ' ORDER BY ' . $order : '' ) . ' LIMIT ' . self::ROW_BATCH . ' OFFSET ' . (int) $state['offset'];
+			}
+			$res = WPShip_DB::q( $sql );
+			if ( ! ( $res instanceof mysqli_result ) ) {
+				return true;
+			}
+			$fields = mysqli_fetch_fields( $res );
+			$cols   = array();
+			foreach ( $fields as $f ) {
+				$cols[] = '`' . str_replace( '`', '``', $f->name ) . '`';
+			}
+			$head    = 'INSERT INTO ' . $qt . ' (' . implode( ', ', $cols ) . ') VALUES ';
+			$values  = array();
+			$size    = 0;
+			$count   = 0;
+			$last_pk = $state['last'];
+			while ( $row = mysqli_fetch_row( $res ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition
+				$vals = array();
+				foreach ( $row as $k => $v ) {
+					$vals[] = self::literal( $v, $fields[ $k ], $dbh );
+				}
+				$tuple    = '(' . implode( ',', $vals ) . ')';
+				$values[] = $tuple;
+				$size    += strlen( $tuple ) + 1;
+				$count++;
+				if ( $pk ) {
+					foreach ( $fields as $k => $f ) {
+						if ( $f->name === $pk ) {
+							$last_pk = $row[ $k ];
+						}
+					}
+				}
+				if ( $size >= self::INSERT_MAX ) {
+					self::write( $fh, $state, $head . implode( ",\n", $values ) . ";\n" );
+					$values = array();
+					$size   = 0;
+				}
+			}
+			mysqli_free_result( $res );
+			if ( $values ) {
+				self::write( $fh, $state, $head . implode( ",\n", $values ) . ";\n" );
+			}
+			$state['rows']  += $count;
+			$state['last']   = $last_pk;
+			$state['offset'] += $count;
+			if ( $count < self::ROW_BATCH ) {
+				return true;
+			}
+		}
+	}
+
+	private static function literal( $v, $field, $dbh ) {
+		if ( null === $v ) {
+			return 'NULL';
+		}
+		$numeric = array( MYSQLI_TYPE_TINY, MYSQLI_TYPE_SHORT, MYSQLI_TYPE_LONG, MYSQLI_TYPE_LONGLONG, MYSQLI_TYPE_INT24, MYSQLI_TYPE_FLOAT, MYSQLI_TYPE_DOUBLE, MYSQLI_TYPE_DECIMAL, MYSQLI_TYPE_NEWDECIMAL, MYSQLI_TYPE_YEAR );
+		if ( in_array( $field->type, $numeric, true ) && is_numeric( $v ) ) {
+			return (string) $v;
+		}
+		if ( 63 === (int) $field->charsetnr && ( $field->flags & MYSQLI_BINARY_FLAG ) && '' !== $v
+			&& in_array( $field->type, array( MYSQLI_TYPE_BLOB, MYSQLI_TYPE_TINY_BLOB, MYSQLI_TYPE_MEDIUM_BLOB, MYSQLI_TYPE_LONG_BLOB, MYSQLI_TYPE_STRING, MYSQLI_TYPE_VAR_STRING, MYSQLI_TYPE_BIT, MYSQLI_TYPE_GEOMETRY ), true ) ) {
+			return '0x' . bin2hex( $v );
+		}
+		return "'" . mysqli_real_escape_string( $dbh, $v ) . "'";
+	}
+}

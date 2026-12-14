@@ -1,0 +1,260 @@
+# WPShip setup guide
+
+This guide is written for someone who doesn't write code. Follow the steps in
+order. You do the setup once per website; after that, publishing is one button.
+
+**What WPShip does:** it copies a website you built in **WordPress Studio** on
+your Windows PC to your live WordPress website on **Plesk**, over a secure
+HTTPS connection. You don't need SSH, FTP or a database tool.
+
+**It has two parts:**
+
+- **WPShip** – a program you install on your Windows PC. You publish from here.
+- **WPShip Receiver** – a WordPress plugin you install once on your live site.
+  It receives the upload, makes a backup of the live site first, and lets you
+  undo a publish.
+
+> **Read this first.** Publishing **replaces** the live site with the Studio
+> site: pages, posts, settings, theme, plugins and images. Anything added
+> directly on the live site since your last publish (comments, form entries,
+> orders, new users) is overwritten. WPShip always keeps a backup, so you can
+> undo a publish (see [Undo a publish](#part-6--undo-a-publish-roll-back)).
+
+---
+
+## What you need before you start
+
+- Access to your **Plesk** control panel (the web address and login your host gave you).
+- WordPress already **installed on the Plesk website** (if not, in Plesk click
+  **Websites & Domains → WordPress → Install**).
+- The live website opens with **https://** and a padlock in the browser. If it
+  doesn't, see [Part 1, step 4](#step-4--make-sure-the-site-has-https).
+- **WordPress Studio** installed on your Windows PC with your site in it.
+- The two WPShip files:
+  - `wpship-receiver.zip` (the plugin)
+  - `WPShip-Setup-<version>.exe` (the Windows program)
+
+  Where to get them: open the repository on GitHub, click **Releases** on the
+  right-hand side, open the newest release and download both files under
+  **Assets**. (If there is no release yet: click the **Actions** tab, open the
+  newest green **CI** run, scroll to **Artifacts**, and download
+  **wpship-receiver-plugin** and **wpship-windows-installer**. Each downloads
+  as a `.zip`: right-click it → **Extract All**, and use the file inside.)
+
+---
+
+## Part 1 – Check your Plesk settings (10 minutes)
+
+### Step 1 – Open the website in Plesk
+
+1. Log in to Plesk.
+2. In the left menu click **Websites & Domains**.
+3. Find your website's name in the list.
+
+### Step 2 – Check the PHP settings
+
+1. Under your website, click **PHP** (on some Plesk versions it is called
+   **PHP Settings**; it may be under the **Dashboard** or **Hosting & DNS** tab).
+2. Look for these settings and change any that are lower than shown.
+   Click on the value to change it, or pick from the drop-down.
+
+   | Setting | Set it to at least |
+   |---|---|
+   | PHP version (top of the page) | 8.1 or newer (7.4 works, but is old) |
+   | `memory_limit` | `256M` |
+   | `max_execution_time` | `60` |
+   | `post_max_size` | `32M` |
+   | `upload_max_filesize` | `32M` |
+
+3. Scroll to the bottom and click **OK** (or **Apply**).
+
+Lower values still work, publishing is just slower, because WPShip sends the
+site in smaller pieces.
+
+### Step 3 – Check disk space
+
+1. In Plesk, click **Websites & Domains**, then under your website look for
+   **Disk usage** (or in the right-hand column: **Statistics**).
+2. Make sure the free space is at least **three times** the size of your site.
+   (Your Studio site's size: in Windows File Explorer, right-click the site's
+   folder → **Properties** → **Size**.)
+
+WPShip needs this room for the upload, a working copy, and the backup of the
+live site. It checks before it starts and tells you if space is short.
+
+### Step 4 – Make sure the site has HTTPS
+
+1. Under your website click **SSL/TLS Certificates**.
+2. If no certificate is installed, click **Install** next to **Let's Encrypt**
+   (free), tick the website's name, and click **Get it free**.
+3. Open the website in your browser. The address must start with `https://`
+   and show a padlock.
+
+### Step 5 – Only if publishing later fails with "403" or "blocked"
+
+Plesk's **Web Application Firewall** can block uploads. Skip this step unless
+WPShip shows an error that mentions **403** and the message does **not** start
+with `wpship_`.
+
+1. Under your website click **Web Application Firewall**.
+2. Choose **Detection only**, click **OK**, publish, then switch it back to **On**.
+
+---
+
+## Part 2 – Install the WPShip Receiver plugin (5 minutes)
+
+### Step 1 – Upload the plugin
+
+1. Open your live site's admin: go to `https://your-site.com/wp-admin` and log in.
+   (From Plesk: **Websites & Domains → WordPress → Log in**.)
+2. In the left menu click **Plugins → Add New Plugin**.
+3. Click the **Upload Plugin** button at the top.
+4. Click **Choose File**, pick `wpship-receiver.zip`, and click **Install Now**.
+5. Click **Activate Plugin**.
+
+### Step 2 – Create an access key
+
+The access key lets your PC (and only your PC) publish to this site.
+
+1. In the left menu click **Settings → WPShip**.
+2. Scroll down to **Access keys**. In the **Label** box type a name for the
+   key, for example `Arun's laptop`, and click **Create access key**.
+3. A box **New access key – copy it now** appears at the top. Click inside the
+   **Connection string** box (the long line starting with `wpship1.`): the
+   whole text is selected. Press `Ctrl+C` to copy it.
+4. Paste it somewhere safe for the next few minutes, such as a Notepad window.
+   **It is shown only once.** If you lose it, delete the key on this page and
+   create a new one.
+
+> Treat this connection string like a password: anyone who has it can replace
+> your website. Don't email it or put it in a shared document. Once WPShip has
+> saved it (Part 4), close Notepad without saving.
+
+---
+
+## Part 3 – Install WPShip on Windows (3 minutes)
+
+1. Double-click `WPShip-Setup-<version>.exe`.
+2. Windows may show a blue box **"Windows protected your PC"**. This appears
+   because the installer isn't signed with a paid certificate yet. Click
+   **More info**, check that the file is the one you downloaded from your own
+   GitHub repository, then click **Run anyway**.
+3. Choose **Only for me** (no administrator password needed), click **Next**,
+   keep the suggested folder, and click **Install**, then **Finish**.
+4. WPShip opens. Next time, open it from the **Start menu** or the desktop icon.
+
+---
+
+## Part 4 – Connect WPShip to your website (2 minutes)
+
+1. In WPShip, click **Plesk targets** in the left menu.
+2. Click **Add target**.
+3. Click in **Connection string (optional)** and paste the `wpship1.` string
+   (`Ctrl+V`). The **Production URL**, **Key ID** and **Shared secret** boxes
+   fill in by themselves.
+4. In **Name**, type something you'll recognize, for example `Company site (production)`.
+5. Click **Save target**.
+6. Click **Test connection**. You should see a success message with your
+   site's WordPress and PHP versions. If you see an error, look it up in
+   [Troubleshooting](TROUBLESHOOTING.md).
+
+The secret is stored encrypted with your Windows account; WPShip never shows
+it again. You can add more websites the same way and pick one each time you publish.
+
+---
+
+## Part 5 – Publish
+
+1. In WordPress Studio, make your changes as usual.
+2. In WPShip, click **Publish** in the left menu.
+3. Under **Studio site**, pick your site. (WPShip finds Studio sites by itself.
+   If yours is missing, click **Studio sites** in the left menu, then
+   **Add a site folder**, and choose the site's folder, usually
+   `C:\Users\<you>\Studio\<site-name>`.)
+4. Under **Plesk target**, pick your website.
+5. In the confirmation box, **Keep production's user accounts** is **on**
+   (recommended). The live site keeps its own logins and passwords, and only
+   content, design, plugins and media come from Studio. Every post on the
+   Studio site must then be written by a user who also exists on the live site
+   (for most sites that is the one admin account). Turn it **off** only if the
+   Studio site's logins should replace the live site's logins.
+6. Click **Publish to Plesk**, read the summary, and click **Publish now**.
+7. Watch the progress. **Keep WPShip open until it says the publish is
+   complete.** The live site is only offline for a few seconds near the end.
+
+When it finishes, open your website and check it.
+
+**After publishing**, log in to the live site's wp-admin with the **live
+site's** username and password as before. (If you turned *Keep production's
+user accounts* off, use your **Studio** username and password instead.)
+
+What happens during a publish, in plain words:
+
+| Step shown | What it means | Live site affected? |
+|---|---|---|
+| Export | WPShip packs up the Studio site and converts its database for MySQL | No |
+| Upload | The package is sent to your site in pieces, each one signed | No |
+| Verify | The plugin checks every file arrived exactly as sent | No |
+| Import, URLs | The new database is loaded on the side and `localhost` addresses are changed to your real address | No |
+| Backup | A copy of the current live site is saved | No |
+| Swap | The new site is switched in | Yes, a few seconds |
+| Cleanup | Temporary files are removed | No |
+
+If anything goes wrong **before** the Swap step, the live site is not touched
+at all. If something goes wrong **during** the Swap, WPShip puts the old site
+back automatically.
+
+---
+
+## Part 6 – Undo a publish (roll back)
+
+1. In WPShip, click **History** in the left menu.
+2. Under **Plesk target**, pick your website.
+3. Find the publish you want to undo and click **Roll back** next to it, then confirm.
+
+This puts the site back exactly as it was **just before** that publish:
+content, settings, theme, plugins and images. The undo itself is also backed
+up, so you can undo the undo.
+
+WPShip keeps backups of the **3 most recent** publishes. The **Roll back**
+button only appears where a backup still exists.
+
+> WPShip's backups are stored on the same server as your site. Keep Plesk's own
+> backups switched on as well (**Websites & Domains → Backup & Restore**), in
+> case the whole server has a problem.
+
+---
+
+## Part 7 – Updating WPShip later
+
+- **The plugin:** in wp-admin go to **Plugins → Add New Plugin → Upload Plugin**,
+  choose the new `wpship-receiver.zip`, click **Install Now**, then
+  **Replace current with uploaded**. Your access keys and history are kept.
+- **The Windows program:** run the new `WPShip-Setup-<version>.exe`. Your saved
+  websites are kept.
+
+---
+
+## If you lose your laptop
+
+In the live site's wp-admin open **Settings → WPShip** and delete (revoke) that
+laptop's key. Nobody can publish with it after that.
+
+---
+
+## Settings your web developer may want (optional)
+
+Most sites need none of these. They go in `wp-config.php` (Plesk:
+**Files → httpdocs → wp-config.php → Edit**), above the line
+`/* That's all, stop editing! */`.
+
+| Line to add | Effect |
+|---|---|
+| `define('WPSHIP_KEEP_BACKUPS', 5);` | Keep 5 backups instead of 3 |
+| `define('WPSHIP_DATA_DIR', '/path/outside/web/root');` | Where uploads and backups are stored (default: Plesk's private folder) |
+| `define('WPSHIP_TRUST_FORWARDED_PROTO', true);` | Only if Test connection says HTTPS is required although the site uses `https://` |
+
+Never add `WPSHIP_ALLOW_INSECURE` on a live site.
+
+See also: [Troubleshooting](TROUBLESHOOTING.md) · [Security notes](SECURITY.md) ·
+[Known limitations](KNOWN-LIMITATIONS.md) · [How it is tested](TESTING.md)
