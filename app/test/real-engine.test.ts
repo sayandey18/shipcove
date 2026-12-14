@@ -1,0 +1,249 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import * as engine from '@wpship/engine';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EventTranslator, RealEngine, toHistoryEntry, type EngineModule } from '../src/main/engine/real';
+import { AppError } from '../src/main/errors';
+import { createHandlers } from '../src/main/handlers';
+import { RunManager } from '../src/main/run-manager';
+import { SettingsStore } from '../src/main/settings-store';
+import { TargetsStore } from '../src/main/targets-store';
+import { IPC } from '../src/shared/ipc';
+import type { RunMessage } from '../src/shared/types';
+import { fakeCipher } from './fakes';
+import type { EngineEvent } from '../src/shared/types';
+
+const T = '2026-12-14T10:00:00.000Z';
+const target = { productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: 'x'.repeat(43) };
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-real-'));
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** A folder that looks like a Studio site: WordPress core files plus the SQLite drop-in. */
+async function makeSite(folder: string) {
+  await mkdir(path.join(folder, 'wp-includes'), { recursive: true });
+  await mkdir(path.join(folder, 'wp-content', 'database'), { recursive: true });
+  await writeFile(path.join(folder, 'wp-load.php'), '<?php');
+  await writeFile(path.join(folder, 'wp-includes', 'version.php'), "<?php\n$wp_version = '6.7.1';\n");
+  await writeFile(path.join(folder, 'wp-config.php'), "<?php\n$table_prefix = 'wp_';\n");
+  await writeFile(path.join(folder, 'wp-content', 'db.php'), '<?php // SQLite Database Integration drop-in');
+  await writeFile(path.join(folder, 'wp-content', 'database', '.ht.sqlite'), '');
+}
+
+describe('RealEngine with the real @wpship/engine', () => {
+  it('reports itself as wired with the engine version', () => {
+    expect(new RealEngine().status()).toEqual({ wired: true, version: engine.ENGINE_VERSION });
+  });
+
+  it("finds sites from Studio's config.json and folders added by hand", async () => {
+    const studioSite = path.join(dir, 'studio-site');
+    const manualSite = path.join(dir, 'manual-site');
+    await makeSite(studioSite);
+    await makeSite(manualSite);
+    await mkdir(path.join(dir, 'empty'));
+    const configDir = path.join(dir, '.studio');
+    await mkdir(configDir);
+    await writeFile(
+      path.join(configDir, 'config.json'),
+      JSON.stringify({
+        version: 2,
+        sites: [
+          { id: '8c0e1d1e-2f43-4a4b-9a55-1d2f3a4b5c6d', name: 'Bakery', path: studioSite, port: 8881, phpVersion: '8.3', adminPassword: 'never-copied' },
+        ],
+      }),
+    );
+    vi.stubEnv('DEV_CONFIG_DIR', configDir);
+
+    const result = await new RealEngine().detectSites({ extraPaths: [manualSite, path.join(dir, 'empty'), studioSite] });
+    expect(result.sites).toHaveLength(2);
+    expect(result.sites[0]).toMatchObject({
+      id: '8c0e1d1e-2f43-4a4b-9a55-1d2f3a4b5c6d',
+      name: 'Bakery',
+      path: studioSite,
+      localUrl: 'http://localhost:8881',
+      phpVersion: '8.3',
+      database: 'sqlite',
+      source: 'studio',
+    });
+    expect(result.sites[1]).toMatchObject({ name: 'manual-site', path: manualSite, source: 'manual', database: 'sqlite' });
+    expect(result.sites[1]?.id).toMatch(/^manual:[0-9a-f]{24}$/);
+    expect(result.searched[0]).toContain('config.json');
+    expect(result.warnings.some((w) => w.startsWith(path.join(dir, 'empty')))).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('never-copied');
+  });
+
+  it('turns engine errors into app errors with a code, a hint and the server job id', async () => {
+    const mod = {
+      ...engine,
+      connect: vi.fn(async () => {
+        throw new engine.WPShipError('AUTH_FAILED', 'The site rejected the signature.', { status: 401 });
+      }),
+      deploy: vi.fn(async () => {
+        throw new engine.WPShipError('DEPLOY_FAILED', 'The server could not finish: disk full. The live site was not changed.', {
+          details: { deploymentId: '01jabcdefghijklmnopqrstuvw', step: 'extract', untouched: true },
+        });
+      }),
+    } as unknown as EngineModule;
+    const real = new RealEngine(mod);
+
+    const test = real.testConnection(target);
+    await expect(test).rejects.toBeInstanceOf(AppError);
+    await expect(test).rejects.toMatchObject({ code: 'AUTH_FAILED', hint: expect.stringContaining('Settings → WPShip') });
+
+    const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const };
+    await expect(
+      real.deploy({ site, target, options: { preserveUsers: false }, workDir: dir }, () => undefined, new AbortController().signal),
+    ).rejects.toMatchObject({ code: 'DEPLOY_FAILED', step: 'extract', hint: expect.stringContaining('01jabcdefghijklmnopqrstuvw') });
+  });
+
+  it('passes the connection, site, options and signal to deploy and reports the server deployment id', async () => {
+    const deploy = vi.fn(async (opts: engine.DeployOptions) => {
+      opts.onEvent?.({ type: 'phase', phase: 'detect', status: 'start', message: 'Inspecting S', time: T });
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: ['Skipped 2 cache files'] } as unknown as engine.DeployResult;
+    });
+    const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
+    const events: EngineEvent[] = [];
+    const signal = new AbortController().signal;
+    const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const, localUrl: 'http://localhost:8881' };
+    const out = await real.deploy({ site, target, options: { preserveUsers: true }, workDir: dir }, (e) => events.push(e), signal);
+    expect(out).toEqual({ deploymentId: '01jdeploy0000000000000000a' });
+    expect(deploy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connection: { url: 'https://example.com', keyId: target.keyId, secret: target.secret },
+        site: expect.objectContaining({ path: '/s', localUrl: 'http://localhost:8881' }),
+        preserveUsers: true,
+        signal,
+      }),
+    );
+    expect(events).toContainEqual({ type: 'step', step: 'export', status: 'running' });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'log', level: 'warn', message: 'Skipped 2 cache files' }));
+  });
+
+  it('summarises a successful connection test', async () => {
+    const connect = vi.fn(async () => ({
+      client: {},
+      status: { pluginVersion: '1.0.0', siteUrl: 'https://example.com', wpVersion: '6.7', phpVersion: '8.2', https: true, limits: { maxPackageBytes: 512 * 1024 * 1024 } },
+    }));
+    const result = await new RealEngine({ ...engine, connect } as unknown as EngineModule).testConnection(target);
+    expect(result).toMatchObject({ ok: true, pluginVersion: '1.0.0', wpVersion: '6.7', phpVersion: '8.2', maxUploadBytes: 512 * 1024 * 1024 });
+  });
+});
+
+describe('EventTranslator', () => {
+  it('groups local phases into export, package and upload, then follows the server steps', () => {
+    const out: EngineEvent[] = [];
+    const t = new EventTranslator((e) => out.push(e));
+    const phase = (p: engine.Phase, status: 'start' | 'done') => t.handle({ type: 'phase', phase: p, status, message: `${p} ${status}`, time: T });
+    phase('connect', 'start');
+    phase('connect', 'done');
+    phase('detect', 'start');
+    phase('detect', 'done');
+    phase('export-db', 'start');
+    t.handle({ type: 'progress', phase: 'export-db', current: 50, total: 100, unit: 'bytes', time: T });
+    t.handle({ type: 'progress', phase: 'collect-files', current: 10, total: 0, unit: 'files', time: T });
+    phase('collect-files', 'done');
+    phase('build-package', 'start');
+    phase('verify-package', 'done');
+    phase('init', 'start');
+    t.handle({ type: 'progress', phase: 'upload', current: 3, total: 4, unit: 'chunks', time: T });
+    t.handle({ type: 'step', phase: 'apply', step: 'preflight', status: 'running', message: 'Checking', time: T });
+    t.handle({ type: 'progress', phase: 'apply', current: 40, total: 100, unit: 'percent', time: T });
+    t.handle({ type: 'log', level: 'warn', message: 'Server: slow disk', phase: 'apply', time: T });
+    t.handle({ type: 'step', phase: 'apply', step: 'preflight', status: 'done', message: 'Checking', time: T });
+    t.handle({ type: 'error', code: 'DEPLOY_FAILED', message: 'boom', retryable: false, time: T });
+
+    const steps = out.filter((e) => e.type === 'step').map((e) => (e.type === 'step' ? `${e.step}:${e.status}` : ''));
+    expect(steps).toEqual([
+      'export:running',
+      'export:done',
+      'package:running',
+      'package:done',
+      'upload:running',
+      'upload:done',
+      'preflight:running',
+      'preflight:done',
+    ]);
+    const progress = out.filter((e) => e.type === 'progress');
+    expect(progress).toEqual([
+      { type: 'progress', step: 'export', current: 50, total: 100, unit: 'bytes' },
+      { type: 'progress', step: 'upload', current: 3, total: 4 },
+      { type: 'progress', step: 'preflight', current: 40, total: 100 },
+    ]);
+    expect(out).toContainEqual({ type: 'log', level: 'warn', message: 'Server: slow disk', at: T });
+    expect(out).toContainEqual({ type: 'log', level: 'error', message: 'DEPLOY_FAILED: boom', at: T });
+    expect(out.some((e) => e.type === 'error')).toBe(false);
+  });
+});
+
+describe('toHistoryEntry', () => {
+  const job: engine.Job = { id: '01jdeploy0000000000000000a', kind: 'deploy', status: 'completed', step: null, progress: 1, createdAt: T };
+
+  it('offers rollback only when the database and the files backup both exist', () => {
+    expect(toHistoryEntry({ ...job, backup: { available: true, filesAvailable: true } }).backupAvailable).toBe(true);
+    expect(toHistoryEntry({ ...job, backup: { available: true } }).backupAvailable).toBe(false);
+    expect(toHistoryEntry({ ...job, backup: { available: true, filesAvailable: false } }).backupAvailable).toBe(false);
+    expect(toHistoryEntry({ ...job, backup: null }).backupAvailable).toBe(false);
+    expect(toHistoryEntry(job).backupAvailable).toBe(false);
+  });
+
+  it('keeps the fields the History screen shows', () => {
+    expect(
+      toHistoryEntry({ ...job, status: 'failed', error: 'disk full', reverted: true, rolledBackBy: null, sourceUrl: 'http://localhost:8881', targetUrl: 'https://example.com' }),
+    ).toMatchObject({ status: 'failed', error: 'disk full', reverted: true, sourceUrl: 'http://localhost:8881', targetUrl: 'https://example.com', createdAt: T });
+  });
+});
+
+describe('publishing through the IPC handlers with the real engine', () => {
+  it('fails with a network error, never a success, when the live site cannot be reached', async () => {
+    const site = path.join(dir, 'bakery');
+    await makeSite(site);
+    const configDir = path.join(dir, '.studio');
+    await mkdir(configDir);
+    await writeFile(
+      path.join(configDir, 'config.json'),
+      JSON.stringify({ version: 2, sites: [{ id: '8c0e1d1e-2f43-4a4b-9a55-1d2f3a4b5c6d', name: 'Bakery', path: site, port: 8881 }] }),
+    );
+    vi.stubEnv('DEV_CONFIG_DIR', configDir);
+
+    const messages: RunMessage[] = [];
+    const handlers = createHandlers({
+      // No retries, short timeout: nothing listens on port 9.
+      engine: new RealEngine(engine, { retries: 0, timeoutMs: 5000 }),
+      targets: new TargetsStore(path.join(dir, 'targets.json'), fakeCipher()),
+      settings: new SettingsStore(path.join(dir, 'settings.json')),
+      runs: new RunManager((m) => messages.push(m)),
+      appVersion: '0.1.0',
+      platform: process.platform,
+      workDir: path.join(dir, 'work'),
+      pickFolder: async () => null,
+      receiverZip: null,
+      pickSaveFile: async () => null,
+    });
+    const call = (channel: string, ...args: unknown[]) => handlers[channel]!(...args);
+
+    const detected = (await call(IPC.sitesDetect)) as { sites: Array<{ id: string; name: string }> };
+    expect(detected.sites.map((s) => s.name)).toEqual(['Bakery']);
+    const t = (await call(IPC.targetsCreate, { name: 'Closed port', productionUrl: 'https://localhost:9', keyId: target.keyId, secret: target.secret })) as { id: string };
+
+    await expect(call(IPC.targetsTest, t.id)).rejects.toMatchObject({ code: expect.stringMatching(/^(NETWORK|TIMEOUT)$/) });
+
+    await call(IPC.deployStart, detected.sites[0]!.id, t.id, { preserveUsers: false });
+    const finished = await vi.waitFor(
+      () => {
+        const m = messages.find((x) => x.kind === 'finished');
+        if (!m) throw new Error('not yet');
+        return m;
+      },
+      { timeout: 20_000 },
+    );
+    expect(finished).toMatchObject({ kind: 'finished', outcome: { status: 'failed', error: { code: expect.stringMatching(/^(NETWORK|TIMEOUT)$/) } } });
+    expect(JSON.stringify(messages)).not.toContain(target.secret);
+  }, 30_000);
+});

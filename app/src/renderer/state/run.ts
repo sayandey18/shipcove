@@ -1,0 +1,179 @@
+import type {
+  AppErrorPayload,
+  EngineEvent,
+  LogLevel,
+  RunKind,
+  RunMessage,
+  RunOutcome,
+  RunStarted,
+  StepStatus,
+} from '../../shared/types';
+
+export interface StepView {
+  id: string;
+  label: string;
+  status: StepStatus;
+  message?: string;
+}
+
+export interface LogLine {
+  seq: number;
+  level: LogLevel;
+  message: string;
+  at: string;
+}
+
+export interface ProgressView {
+  step: string;
+  current: number;
+  total: number;
+  unit?: 'bytes' | 'files' | 'rows';
+}
+
+export interface RunView {
+  info: RunStarted;
+  /** Names shown in the confirm step, kept for the summary. */
+  sourceLabel?: string;
+  targetLabel: string;
+  steps: StepView[];
+  progress?: ProgressView;
+  logs: LogLine[];
+  /** Errors the engine reported along the way (the run may still fail at the end). */
+  errors: AppErrorPayload[];
+  outcome?: RunOutcome;
+  cancelRequested: boolean;
+}
+
+/** Labels for the step names in docs/PROTOCOL.md, plus the engine's local steps. */
+export const STEP_LABELS: Record<string, string> = {
+  export: 'Export the Studio site',
+  package: 'Build and check the package',
+  upload: 'Upload to Plesk',
+  preflight: 'Server checks',
+  extract: 'Unpack files on the server',
+  db_import: 'Import the database',
+  db_prepare: 'Prepare tables and settings',
+  db_replace: 'Replace URLs',
+  backup_db: 'Back up production',
+  swap: 'Switch production over',
+  cleanup: 'Clean up',
+};
+
+export const PLANNED_STEPS: Record<RunKind, string[]> = {
+  deploy: ['export', 'package', 'upload', 'preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup'],
+  rollback: ['preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup'],
+};
+
+/** Keep the log pane bounded; a long export can emit tens of thousands of lines. */
+export const MAX_LOG_LINES = 5000;
+
+export type RunAction =
+  | { type: 'started'; info: RunStarted; sourceLabel?: string; targetLabel: string }
+  | { type: 'message'; message: RunMessage }
+  | { type: 'cancel-requested' }
+  | { type: 'dismissed' };
+
+export interface RunState {
+  current: RunView | null;
+  seq: number;
+}
+
+export const initialRunState: RunState = { current: null, seq: 0 };
+
+export function labelFor(step: string): string {
+  return STEP_LABELS[step] ?? step.charAt(0).toUpperCase() + step.slice(1).replace(/[-_]/g, ' ');
+}
+
+export function runReducer(state: RunState, action: RunAction): RunState {
+  switch (action.type) {
+    case 'started':
+      return {
+        seq: state.seq,
+        current: {
+          info: action.info,
+          ...(action.sourceLabel ? { sourceLabel: action.sourceLabel } : {}),
+          targetLabel: action.targetLabel,
+          steps: PLANNED_STEPS[action.info.kind].map((id) => ({ id, label: labelFor(id), status: 'pending' })),
+          logs: [],
+          errors: [],
+          cancelRequested: false,
+        },
+      };
+    case 'cancel-requested':
+      return state.current ? { ...state, current: { ...state.current, cancelRequested: true } } : state;
+    case 'dismissed':
+      return state.current?.outcome ? { ...state, current: null } : state;
+    case 'message': {
+      const run = state.current;
+      // Ignore messages for a run we are not showing (for example after a reload).
+      if (!run || run.info.runId !== action.message.runId || run.outcome) return state;
+      if (action.message.kind === 'finished') return finish(state, run, action.message.outcome);
+      return applyEvent(state, run, action.message.event);
+    }
+  }
+}
+
+function applyEvent(state: RunState, run: RunView, event: EngineEvent): RunState {
+  switch (event.type) {
+    case 'step': {
+      const exists = run.steps.some((s) => s.id === event.step);
+      const steps = exists
+        ? run.steps.map((s) =>
+            s.id === event.step
+              ? { ...s, status: event.status, ...(event.message ? { message: event.message } : {}) }
+              : s,
+          )
+        : [...run.steps, { id: event.step, label: labelFor(event.step), status: event.status, ...(event.message ? { message: event.message } : {}) }];
+      const progress = run.progress && run.progress.step === event.step && event.status !== 'running' ? undefined : run.progress;
+      return { ...state, current: { ...run, steps, ...(progress ? { progress } : { progress: undefined }) } };
+    }
+    case 'progress':
+      return {
+        ...state,
+        current: {
+          ...run,
+          progress: {
+            step: event.step,
+            current: Math.max(0, event.current),
+            total: Math.max(0, event.total),
+            ...(event.unit ? { unit: event.unit } : {}),
+          },
+        },
+      };
+    case 'log': {
+      const seq = state.seq + 1;
+      const level: LogLevel = event.level === 'warning' ? 'warn' : event.level;
+      const logs = [...run.logs, { seq, level, message: event.message, at: event.at }];
+      if (logs.length > MAX_LOG_LINES) logs.splice(0, logs.length - MAX_LOG_LINES);
+      return { seq, current: { ...run, logs } };
+    }
+    case 'error': {
+      const err: AppErrorPayload = {
+        code: event.code,
+        message: event.message,
+        ...(event.hint ? { hint: event.hint } : {}),
+        ...(event.step ? { step: event.step } : {}),
+      };
+      const seq = state.seq + 1;
+      const logs = [...run.logs, { seq, level: 'error' as const, message: `${event.code}: ${event.message}`, at: new Date().toISOString() }];
+      return { seq, current: { ...run, errors: [...run.errors, err], logs } };
+    }
+  }
+}
+
+function finish(state: RunState, run: RunView, outcome: RunOutcome): RunState {
+  // A step still "running" when the run ends did not finish: mark it by outcome.
+  const endStatus: StepStatus = outcome.status === 'succeeded' ? 'done' : 'failed';
+  const failedStep = outcome.status === 'failed' ? outcome.error.step : undefined;
+  const steps = run.steps.map((s): StepView => {
+    if (s.status === 'running') return { ...s, status: outcome.status === 'cancelled' ? 'skipped' : endStatus };
+    if (failedStep && s.id === failedStep && s.status !== 'done') return { ...s, status: 'failed' };
+    if (s.status === 'pending' && outcome.status !== 'succeeded') return { ...s, status: 'skipped' };
+    return s;
+  });
+  return { ...state, current: { ...run, steps, progress: undefined, outcome } };
+}
+
+export function isRunActive(run: RunView | null): boolean {
+  return !!run && !run.outcome;
+}
