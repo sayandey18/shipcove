@@ -65,7 +65,20 @@ export async function runChecks(ctx, checks) {
     deployResult = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials });
     check('deploy: engine reports success', deployResult.ok === true, deployResult.summary || '');
   } catch (err) {
-    check('deploy: engine reports success', false, String(err.message || err));
+    const message = String(err.message || err);
+    // Sites made by the SQLite plugin's legacy driver (v2.x) carry no MySQL
+    // schema, and the engine's own converter refuses them; it needs Studio's
+    // CLI for those. Without Studio here, the honest outcome is a clear
+    // refusal that leaves production untouched.
+    if (/^v2\./.test(ctx.sqlitePlugin || '') && message.startsWith('DB_UNSUPPORTED')) {
+      const snap = ctx.snapshot('target-after-refused-deploy');
+      const untouched = sameJson(postSet(snap), postSet(before)) && snap.options.blogdescription === before.options.blogdescription;
+      check('legacy SQLite database: refused clearly without Studio CLI, production untouched', untouched, message);
+      checks.push({ name: 'deploy of a legacy-driver SQLite site', status: 'known-limitation', detail: 'needs WordPress Studio\'s CLI, which cannot run in this Linux test (see docs/KNOWN-LIMITATIONS.md)' });
+      log('KNOWN LIMITATION deploy of a legacy-driver SQLite site — needs Studio CLI');
+      return;
+    }
+    check('deploy: engine reports success', false, message);
     untested('deploy: verification', 'deploy did not complete, so nothing to verify');
     untested('rollback', 'no deployment to roll back');
     return;
