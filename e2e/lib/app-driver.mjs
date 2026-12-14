@@ -1,0 +1,179 @@
+// Drives the real WPShip desktop app (app/, built with `npm run build`) the way
+// a person would: add the Plesk target by pasting the connection string, pick
+// the Studio site, press "Publish to Plesk", confirm, and later roll back from
+// History. Used by `node e2e/run.mjs --via-app`, so every check in checks.mjs
+// runs against a deployment the app made. Tampered-package checks still use
+// the engine directly (the app has no way to send a tampered package, by design).
+//
+// Linux needs a display and a keyring (the app refuses to store secrets
+// without real OS encryption): run under `dbus-run-session` with an unlocked
+// gnome-keyring and `xvfb-run`; see e2e/scripts/with-desktop.sh.
+
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const TARGET_NAME = 'E2E production';
+const SITE_NAME = 'E2E Studio Source';
+
+export async function createAppAdapter({ root, work, caFile, phpVersion, engineAdapter }) {
+  const appDir = path.join(root, 'app');
+  const req = createRequire(path.join(appDir, 'package.json'));
+  const { chromium } = req('playwright-core');
+  const meta = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'));
+  if (!fs.existsSync(path.join(appDir, meta.main))) throw new Error(`app is not built (${meta.main} missing); run "npm run build" in app/`);
+
+  const userData = path.join(work, 'app-userdata');
+  const studioDir = path.join(work, 'app-studio');
+  const shots = path.join(work, 'app-screens');
+  fs.mkdirSync(shots, { recursive: true });
+  let shot = 0;
+
+  // The app is started as a normal process and reached over the DevTools
+  // protocol. (Playwright's own Electron launcher forces Chromium's
+  // "basic" password store, which the app rightly refuses to keep secrets in.)
+  async function withApp(fn) {
+    const electronBin = req('electron');
+    const args = ['--remote-debugging-port=0', `--user-data-dir=${userData}`];
+    if (process.platform === 'linux') {
+      if (process.getuid?.() === 0) args.push('--no-sandbox');
+      args.push('--password-store=gnome-libsecret');
+    }
+    args.push(appDir);
+    const child = spawn(electronBin, args, {
+      env: { ...process.env, NODE_EXTRA_CA_CERTS: caFile, DEV_CONFIG_DIR: studioDir },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    const log = fs.createWriteStream(path.join(work, 'app-stderr.log'), { flags: 'a' });
+    const wsUrl = await new Promise((resolve, reject) => {
+      let buf = '';
+      const timer = setTimeout(() => reject(new Error('the app did not start within 30 s')), 30000);
+      child.stderr.on('data', (d) => {
+        log.write(d);
+        buf += d;
+        const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      });
+      child.on('exit', (code) => reject(new Error(`the app exited early with ${code}`)));
+    });
+    const browser = await chromium.connectOverCDP(wsUrl);
+    const problems = [];
+    try {
+      let win;
+      for (let i = 0; i < 100 && !win; i++) {
+        win = browser.contexts().flatMap((c) => c.pages()).find((p) => !p.url().startsWith('devtools:'));
+        if (!win) await new Promise((r) => setTimeout(r, 200));
+      }
+      if (!win) throw new Error('the app opened no window');
+      win.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+      await win.waitForSelector('text=Publish to Plesk', { timeout: 20000 });
+      const snap = async (name) => win.screenshot({ path: path.join(shots, `${String(++shot).padStart(2, '0')}-${name}.png`) }).catch(() => undefined);
+      const result = await fn(win, snap);
+      if (problems.length) throw new Error(problems.join('; '));
+      return result;
+    } finally {
+      await browser.close().catch(() => undefined);
+      child.kill();
+      await new Promise((r) => (child.exitCode !== null ? r() : child.on('exit', r)));
+      log.end();
+    }
+  }
+
+  // Waits for the run the next click starts, through the app's own progress channel.
+  const armOutcome = (win, timeoutMs) =>
+    win.evaluate((t) => {
+      window.__e2eOutcome = new Promise((resolve) => {
+        const stop = window.wpship.onRunMessage((m) => {
+          if (m.kind === 'finished') {
+            stop();
+            resolve(m.outcome);
+          }
+        });
+        setTimeout(() => resolve({ status: 'timeout' }), t);
+      });
+    }, timeoutMs);
+
+  async function ensureTarget(win, snap, credentials) {
+    const info = await win.evaluate(() => window.wpship.appInfo());
+    if (!info.ok || !info.value.engine.wired) throw new Error(`app reports the engine is not wired: ${JSON.stringify(info)}`);
+    if (!info.value.storage.available) throw new Error('app reports secure storage is unavailable (no unlocked keyring?)');
+    let targets = await win.evaluate(() => window.wpship.listTargets());
+    if (!targets.ok) throw new Error(`listTargets: ${JSON.stringify(targets)}`);
+    if (targets.value.length === 0) {
+      await win.getByRole('button', { name: 'Plesk targets', exact: true }).click();
+      await win.getByRole('button', { name: 'Add target' }).first().click();
+      await win.getByLabel('Connection string (optional)').fill(credentials.connectionString);
+      await win.getByLabel('Name').fill(TARGET_NAME);
+      await snap('add-target');
+      await win.getByRole('button', { name: 'Save target' }).click();
+      await win.waitForTimeout(800);
+      targets = await win.evaluate(() => window.wpship.listTargets());
+      if (!targets.ok || targets.value.length !== 1) throw new Error(`target was not saved: ${JSON.stringify(targets)}`);
+      const t = targets.value[0];
+      if ('secret' in t || 'secretEnc' in t) throw new Error('the shared secret reached the app window');
+      if (t.productionUrl.replace(/\/$/, '') !== credentials.url.replace(/\/$/, '') || t.keyId !== credentials.keyId) {
+        throw new Error(`pasted connection string filled the wrong values: ${t.productionUrl} ${t.keyId}`);
+      }
+      const test = await win.evaluate((id) => window.wpship.testTarget(id), t.id);
+      await snap('target-tested');
+      if (!test.ok) throw new Error(`Test connection failed: ${JSON.stringify(test.error)}`);
+    }
+    return targets.value[0];
+  }
+
+  return {
+    describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
+    buildPackage: engineAdapter.buildPackage,
+
+    async deploy({ sitePath, credentials, preserveUsers = false }) {
+      fs.rmSync(userData, { recursive: true, force: true });
+      fs.mkdirSync(studioDir, { recursive: true });
+      // A WordPress Studio config listing the source site, as Studio writes it.
+      fs.writeFileSync(
+        path.join(studioDir, 'config.json'),
+        JSON.stringify({ version: 2, sites: [{ id: '5f0c6a3e-6c55-4d8a-9a34-0e2e2e000001', name: SITE_NAME, path: sitePath, port: 8881, phpVersion }] }),
+      );
+      return withApp(async (win, snap) => {
+        const target = await ensureTarget(win, snap, credentials);
+        await win.getByRole('button', { name: 'Publish', exact: true }).click();
+        await win.getByLabel('Studio site').selectOption({ label: SITE_NAME });
+        await win.getByLabel('Plesk target').selectOption({ label: `${target.name} (${target.productionUrl})` });
+        await snap('publish-ready');
+        await win.getByRole('button', { name: 'Publish to Plesk' }).click();
+        await armOutcome(win, 15 * 60 * 1000);
+        // "Keep production's user accounts" (on by default in the app).
+        await win.getByRole('dialog').getByRole('checkbox').setChecked(!!preserveUsers);
+        await snap(preserveUsers ? 'confirm-keep-users' : 'confirm-replace-users');
+        await win.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click();
+        const started = Date.now();
+        const outcome = await win.evaluate(() => window.__e2eOutcome);
+        await win.waitForTimeout(500);
+        await snap('publish-finished');
+        if (outcome.status !== 'succeeded') throw new Error(`app publish ended as ${outcome.status}: ${JSON.stringify(outcome).slice(0, 400)}`);
+        return { ok: true, id: outcome.deploymentId, outcome, summary: `published from the app in ${((Date.now() - started) / 1000).toFixed(1)}s, deployment ${outcome.deploymentId}` };
+      });
+    },
+
+    async rollback({ credentials, deployment }) {
+      return withApp(async (win, snap) => {
+        const target = await ensureTarget(win, snap, credentials);
+        await win.getByRole('button', { name: 'History', exact: true }).click();
+        await win.getByLabel('Plesk target').selectOption({ label: `${target.name} (${target.productionUrl})` });
+        const row = win.locator('tr', { hasText: deployment.id });
+        await row.waitFor({ timeout: 30000 });
+        await snap('history');
+        await row.getByRole('button', { name: 'Roll back' }).click();
+        await armOutcome(win, 15 * 60 * 1000);
+        await win.getByRole('dialog').getByRole('button', { name: 'Roll back now' }).click();
+        const outcome = await win.evaluate(() => window.__e2eOutcome);
+        await win.waitForTimeout(500);
+        await snap('rollback-finished');
+        return { ok: outcome.status === 'succeeded', outcome, summary: `rollback from the app ended as ${outcome.status}` };
+      });
+    },
+  };
+}

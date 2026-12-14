@@ -2,8 +2,8 @@
 # Builds the installable receiver plugin ZIP from plugin/.
 # Usage: build-plugin-zip.sh <output-dir>
 #
-# If the plugin ships its own build script (plugin/bin/build-zip.sh or a
-# "build-zip" composer script), that is used, so the plugin's owners decide
+# If the plugin ships its own build script (plugin/scripts/build-zip.sh,
+# plugin/bin/build-zip.sh or a "build-zip" composer script), that is used, so the plugin's owners decide
 # what goes in the ZIP. Otherwise the plugin folder is zipped without
 # development files. Either way the ZIP is checked: one top-level folder that
 # contains a PHP file with a "Plugin Name:" header, and no dev files.
@@ -13,7 +13,12 @@ OUT_DIR="$(mkdir -p "${1:-dist}" && cd "${1:-dist}" && pwd)"
 OUT="$OUT_DIR/wpship-receiver.zip"
 rm -f "$OUT"
 
-if [ -x "$ROOT/plugin/bin/build-zip.sh" ]; then
+if [ -f "$ROOT/plugin/scripts/build-zip.sh" ]; then
+  # Writes plugin/dist/wpship-receiver-<version>.zip (deterministic bytes).
+  bash "$ROOT/plugin/scripts/build-zip.sh"
+  BUILT=$(ls -t "$ROOT"/plugin/dist/wpship-receiver-*.zip | head -1)
+  cp "$BUILT" "$OUT"
+elif [ -x "$ROOT/plugin/bin/build-zip.sh" ]; then
   (cd "$ROOT/plugin" && ./bin/build-zip.sh "$OUT")
 elif [ -f "$ROOT/plugin/composer.json" ] && (cd "$ROOT/plugin" && composer run-script --list 2>/dev/null | grep -qE '^\s*build-zip\b'); then
   (cd "$ROOT/plugin" && WPSHIP_ZIP_OUT="$OUT" composer run-script build-zip)

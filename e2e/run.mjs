@@ -10,9 +10,11 @@
 // state (database through WordPress, files on disk, pages over HTTPS). A check
 // that cannot run is reported as "untested" and makes the suite fail.
 //
-// Usage: node e2e/run.mjs [--env-only] [--keep] [--report <file>]
+// Usage: node e2e/run.mjs [--env-only] [--keep] [--via-app] [--report <file>]
 //   --env-only  build and seed both sites, install the plugin, then stop
 //   --keep      leave the containers running afterwards
+//   --via-app   publish and roll back by pressing the desktop app's buttons
+//               (app/ built; on Linux run under e2e/scripts/with-desktop.sh)
 //   --report    write the JSON report to this path (default e2e/work/report.json)
 //
 // Environment:
@@ -25,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngineAdapter } from './lib/engine-adapter.mjs';
+import { createAppAdapter } from './lib/app-driver.mjs';
 import { runChecks } from './lib/checks.mjs';
 import { parseConnectionString } from './lib/client.mjs';
 
@@ -190,7 +193,12 @@ async function main() {
   // Studio records each site's PHP version and the engine puts it in the
   // manifest; here it is the source container's PHP version.
   const sourcePhp = execIn('source', ['php', '-r', 'echo PHP_VERSION;'], { quiet: true }).stdout.trim();
-  const engine = await step('load engine', () => createEngineAdapter({ root: ROOT, work: WORK, caFile: CA_FILE, phpVersion: sourcePhp }));
+  const coreEngine = await step('load engine', () => createEngineAdapter({ root: ROOT, work: WORK, caFile: CA_FILE, phpVersion: sourcePhp }));
+  // --via-app: publish and roll back through the desktop app's own buttons.
+  const engine = flag('--via-app')
+    ? await step('load desktop app', () => createAppAdapter({ root: ROOT, work: WORK, caFile: CA_FILE, phpVersion: sourcePhp, engineAdapter: coreEngine }))
+    : coreEngine;
+  report.drivenBy = flag('--via-app') ? 'desktop app' : 'engine';
   report.engine = engine.describe();
 
   const ctx = {
@@ -204,6 +212,8 @@ async function main() {
     caFile: CA_FILE,
     sqlitePlugin: report.sqlitePlugin,
     snapshot: (name) => snapshot('target', name, 'localhost:8443'),
+    checkLogin: (login, password) =>
+      execIn('target', ['php', '/e2e/php/check-login.php', login, password], { quiet: true, allowFail: true, host: 'localhost:8443' }).status === 0,
     work: WORK,
     log,
     // Calls the target over plain HTTP from inside its container (port 80 is

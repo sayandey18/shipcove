@@ -3,14 +3,16 @@ name: wpship-e2e
 
 services:
   db:
-    image: mysql:8.0
+    # Production database server: MySQL 8.0 by default; CI also runs MariaDB,
+    # which many Plesk servers use (E2E_DB_IMAGE=mariadb:10.11).
+    image: ${E2E_DB_IMAGE:-mysql:8.0}
     environment:
       MYSQL_ROOT_PASSWORD: e2e-root
       MYSQL_DATABASE: wordpress
       MYSQL_USER: wordpress
       MYSQL_PASSWORD: e2e-password
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pe2e-root"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -pe2e-root || mariadb-admin ping -h 127.0.0.1 -pe2e-root"]
       interval: 3s
       timeout: 5s
       retries: 40
