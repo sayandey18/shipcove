@@ -180,7 +180,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       return withApp(async (win, snap) => {
         const target = await ensureTarget(win, snap, credentials);
         await win.getByRole('button', { name: 'History', exact: true }).click();
-        await pick(win, /^(Plesk target|Select a Plesk target)/, `${target.name} (${target.productionUrl})`);
+        await pick(win, /^(Plesk target: |Select a Plesk target$)/, `${target.name} (${target.productionUrl})`);
         const row = win.locator('li', { hasText: deployment.id });
         await row.waitFor({ timeout: 30000 });
         await snap('history');
