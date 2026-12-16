@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronUp, Clock, Folder, Lock, Plug, Plus, Rocket, Server, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Folder, Info, Lock, Plug, Plus, RefreshCw, Rocket, Server, ShieldCheck, TriangleAlert, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
@@ -77,10 +77,9 @@ export function PublishScreen() {
       {needsSetup ? (
         <SetupChecklist site={site ?? siteList[0] ?? null} siteCount={siteList.length} targetList={targetList} />
       ) : (
-        <PublishCard site={site} target={target} onPublish={() => { setError(null); setConfirming(true); }} />
+        <PublishCard site={site} target={target} preserveUsers={preserveUsers} onPublish={() => { setError(null); setConfirming(true); }} />
       )}
       {needsSetup && <HeroButton site={site} target={target} onPublish={() => setConfirming(true)} setup />}
-      {!needsSetup && target && engineWired && <LastPublish target={target} />}
 
       {confirming && site && target && (
         <ConfirmPublish
@@ -237,9 +236,9 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
   );
 }
 
-/* ------------------------------------------------------------------ from → to */
+/* ------------------------------------------------------------------ from → to, checks and the action rail */
 
-function PublishCard({ site, target, onPublish }: { site: StudioSite | null; target: TargetPublic | null; onPublish: () => void }) {
+function PublishCard({ site, target, preserveUsers, onPublish }: { site: StudioSite | null; target: TargetPublic | null; preserveUsers: boolean; onPublish: () => void }) {
   const { sites, targets, setSelectedSiteId, setSelectedTargetId, setScreen, openTargetForm, run } = useStore();
   const running = isRunActive(run.current);
   const siteItems: PickItem[] = (sites.data?.sites ?? []).map((s) => ({
@@ -257,123 +256,399 @@ function PublishCard({ site, target, onPublish }: { site: StudioSite | null; tar
   }));
 
   return (
-    <Card className="p-6">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-4">
-        <Tile
-          icon={Folder}
-          label="From"
-          picker={
-            <PickMenu
-              label="Studio sites"
-              items={siteItems}
-              selectedId={site?.id ?? null}
-              onPick={setSelectedSiteId}
-              align="start"
-              width={360}
-              trigger={(p) => <ChangeButton {...p} what="Studio site" disabled={running} chosen={!!site} />}
-              footer={(close) => (
-                <MenuFooterButton
-                  label="Add a site folder"
-                  onClick={() => {
-                    close();
-                    setScreen('sites');
-                  }}
-                />
-              )}
-            />
-          }
-        >
-          {site ? (
-            <>
-              <p className="truncate text-h2 font-semibold text-ink">{site.name}</p>
-              <p className="mt-1 truncate font-mono text-caption text-ink-2" title={site.path}>
-                {site.path}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <DatabaseBadge site={site} />
-                {(site.wpVersion || site.phpVersion) && (
-                  <Badge>{[site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ')}</Badge>
+    <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Card className="p-5">
+          <RouteEnd
+            icon={Folder}
+            tone="neutral"
+            label="From · Studio site on this computer"
+            picker={
+              <PickMenu
+                label="Studio sites"
+                items={siteItems}
+                selectedId={site?.id ?? null}
+                onPick={setSelectedSiteId}
+                width={360}
+                trigger={(p) => <ChangeButton {...p} what="Studio site" disabled={running} chosen={!!site} />}
+                footer={(close) => (
+                  <MenuFooterButton
+                    label="Add a site folder"
+                    onClick={() => {
+                      close();
+                      setScreen('sites');
+                    }}
+                  />
                 )}
-              </div>
-            </>
-          ) : (
-            <Unpicked text={`Choose one of your ${siteItems.length} Studio sites.`} />
-          )}
-        </Tile>
+              />
+            }
+          >
+            {site ? (
+              <>
+                <p className="truncate text-h2 font-semibold text-ink">{site.name}</p>
+                <p className="mt-0.5 truncate font-mono text-caption text-ink-2" title={site.path}>
+                  {site.path}
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <DatabaseBadge site={site} />
+                  {(site.wpVersion || site.phpVersion) && (
+                    <Badge>{[site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ')}</Badge>
+                  )}
+                </div>
+              </>
+            ) : (
+              <Unpicked text={`Choose one of your ${siteItems.length} Studio sites.`} />
+            )}
+          </RouteEnd>
 
-        <div className="flex flex-col items-center justify-center gap-2 px-4">
-          <ArrowRight size={24} className="text-primary" aria-hidden="true" />
-          <span className="inline-flex h-6 items-center gap-1 rounded-md bg-surface-2 px-2 text-caption font-medium text-ink-2">
-            <Lock size={12} aria-hidden="true" /> HTTPS
-          </span>
-        </div>
+          <div className="flex h-10 items-center gap-3.5" aria-hidden="true">
+            <div className="flex w-10 shrink-0 justify-center self-stretch">
+              <span className="w-0.5 bg-linear-to-b from-line to-primary" />
+            </div>
+            <span className="inline-flex h-[22px] items-center gap-1 rounded-full border border-line bg-surface px-2 text-caption font-medium text-ink-2">
+              <Lock size={12} /> Sent over HTTPS
+            </span>
+          </div>
 
-        <Tile
-          icon={Server}
-          label="To"
-          picker={
-            <PickMenu
-              label="Plesk targets"
-              items={targetItems}
-              selectedId={target?.id ?? null}
-              onPick={setSelectedTargetId}
-              width={320}
-              trigger={(p) => <ChangeButton {...p} what="Plesk target" disabled={running} chosen={!!target} />}
-              footer={(close) => (
-                <MenuFooterButton
-                  label="Add a target"
-                  onClick={() => {
-                    close();
-                    openTargetForm({ kind: 'add' });
+          <RouteEnd
+            icon={Server}
+            tone="primary"
+            label="To · Plesk target"
+            picker={
+              <PickMenu
+                label="Plesk targets"
+                items={targetItems}
+                selectedId={target?.id ?? null}
+                onPick={setSelectedTargetId}
+                width={320}
+                trigger={(p) => <ChangeButton {...p} what="Plesk target" disabled={running} chosen={!!target} />}
+                footer={(close) => (
+                  <MenuFooterButton
+                    label="Add a target"
+                    onClick={() => {
+                      close();
+                      openTargetForm({ kind: 'add' });
+                    }}
+                  />
+                )}
+              />
+            }
+          >
+            {target ? (
+              <>
+                <p className="truncate text-h2 font-semibold text-ink">{target.name}</p>
+                <a
+                  href={target.productionUrl}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.open(target.productionUrl, '_blank', 'noopener');
                   }}
-                />
-              )}
-            />
-          }
-        >
-          {target ? (
-            <>
-              <p className="truncate text-h2 font-semibold text-ink">{target.name}</p>
-              <a
-                href={target.productionUrl}
-                onClick={(e) => {
-                  e.preventDefault();
-                  window.open(target.productionUrl, '_blank', 'noopener');
-                }}
-                className="mt-1 block truncate text-body text-primary hover:underline"
-              >
-                {target.productionUrl}
-              </a>
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <ConnectionBadge target={target} />
-                <span className="text-small text-ink-2">
-                  {target.lastConnection ? `Last checked ${formatRelative(target.lastConnection.checkedAt)}` : 'No connection test yet'}
-                </span>
-              </div>
-            </>
-          ) : (
-            <Unpicked text={`Choose one of your ${targetItems.length} Plesk targets.`} />
-          )}
-        </Tile>
-      </div>
-      <HeroButton site={site} target={target} onPublish={onPublish} />
-    </Card>
-  );
-}
+                  className="mt-0.5 block truncate text-body text-primary hover:underline"
+                >
+                  {target.productionUrl}
+                </a>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <ConnectionBadge target={target} />
+                  <span className="text-small text-ink-2">
+                    {target.lastConnection ? `Last checked ${formatRelative(target.lastConnection.checkedAt)}` : 'No connection test yet'}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <Unpicked text={`Choose one of your ${targetItems.length} Plesk targets.`} />
+            )}
+          </RouteEnd>
+        </Card>
 
-function Tile({ icon, label, picker, children }: { icon: LucideIcon; label: string; picker: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-xl border border-line bg-canvas p-4">
-      <div className="flex items-center gap-2.5">
-        <IconTile icon={icon} size={32} className="border border-line bg-surface" />
-        <span className="text-body font-semibold text-ink-2">{label}</span>
-        <div className="ml-auto">{picker}</div>
+        {target && <ChecksCard key={target.id} site={site} target={target} />}
       </div>
-      <div className="mt-4 min-h-[96px]">{children}</div>
+
+      <ActionRail site={site} target={target} preserveUsers={preserveUsers} onPublish={onPublish} />
     </div>
   );
 }
 
+function RouteEnd({
+  icon,
+  tone,
+  label,
+  picker,
+  children,
+}: {
+  icon: LucideIcon;
+  tone: 'neutral' | 'primary';
+  label: string;
+  picker: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3.5">
+      <IconTile icon={icon} tone={tone} size={40} />
+      <div className="min-w-0 flex-1">
+        <p className="text-caption font-medium text-ink-3">{label}</p>
+        <div className="mt-0.5">{children}</div>
+      </div>
+      <div className="shrink-0">{picker}</div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ before you publish */
+
+type CheckState = 'pass' | 'note' | 'fail';
+interface CheckRow {
+  key: string;
+  state: CheckState;
+  text: string;
+  meta?: string;
+  action?: React.ReactNode;
+}
+
+/** "8.3" from "8.3.14", to compare PHP versions without the patch number. */
+function majorMinor(v: string): string {
+  return v.split('.').slice(0, 2).join('.');
+}
+
+/** Only what WPShip already knows: the engine, the saved secret and the last connection test. */
+function ChecksCard({ site, target }: { site: StudioSite | null; target: TargetPublic }) {
+  const { info, run, refreshTargets, openTargetForm } = useStore();
+  const [testing, setTesting] = useState(false);
+  const [testError, setTestError] = useState<AppErrorPayload | null>(null);
+  const running = isRunActive(run.current);
+  const conn = target.lastConnection;
+
+  async function test() {
+    setTesting(true);
+    setTestError(null);
+    try {
+      await call(getApi().testTarget(target.id));
+    } catch (e) {
+      setTestError(errorPayload(e));
+    } finally {
+      setTesting(false);
+      await refreshTargets();
+    }
+  }
+
+  const testButton = (label: string) => (
+    <Button variant="link" size="sm" icon={RefreshCw} busy={testing} disabled={running || !target.hasSecret} onClick={() => void test()}>
+      {label}
+    </Button>
+  );
+
+  const rows: CheckRow[] = [
+    info.data?.engine.wired
+      ? { key: 'engine', state: 'pass', text: 'Deployment engine is connected', meta: 'This computer' }
+      : { key: 'engine', state: 'fail', text: 'Deployment engine is not connected' },
+    target.hasSecret
+      ? { key: 'secret', state: 'pass', text: 'Access key is saved for this target', meta: 'Secure storage' }
+      : {
+          key: 'secret',
+          state: 'fail',
+          text: 'No secret is saved for this target',
+          action: (
+            <Button variant="link" size="sm" onClick={() => openTargetForm({ kind: 'edit', id: target.id })}>
+              Edit target
+            </Button>
+          ),
+        },
+    !conn
+      ? { key: 'conn', state: 'note', text: 'Connection not tested yet', action: testButton('Test now') }
+      : conn.ok
+        ? { key: 'conn', state: 'pass', text: 'Connection test passed', meta: formatRelative(conn.checkedAt), action: testButton('Test again') }
+        : { key: 'conn', state: 'fail', text: 'Last connection test failed', meta: formatRelative(conn.checkedAt), action: testButton('Test again') },
+  ];
+
+  if (conn?.ok && conn.pluginVersion) {
+    rows.push({ key: 'plugin', state: 'pass', text: `Receiver plugin ${conn.pluginVersion} answered`, meta: 'On the server' });
+  }
+  if (conn?.ok && (conn.wpVersion || conn.phpVersion)) {
+    const parts = [conn.wpVersion && `WordPress ${conn.wpVersion}`, conn.phpVersion && `PHP ${conn.phpVersion}`].filter(Boolean).join(' and ');
+    const phpDiffers = !!(site?.phpVersion && conn.phpVersion && majorMinor(site.phpVersion) !== majorMinor(conn.phpVersion));
+    rows.push(
+      phpDiffers
+        ? { key: 'versions', state: 'note', text: `Server runs ${parts}`, meta: `Your site: PHP ${site!.phpVersion}` }
+        : { key: 'versions', state: 'pass', text: `Server runs ${parts}`, meta: 'On the server' },
+    );
+  }
+
+  const passed = rows.filter((r) => r.state === 'pass').length;
+  const notes = rows.filter((r) => r.state === 'note').length;
+  const fails = rows.filter((r) => r.state === 'fail').length;
+  const summary =
+    fails > 0 ? (
+      <Badge tone="bad">{fails} to fix</Badge>
+    ) : notes > 0 ? (
+      <Badge tone="info">
+        {passed} passed · {notes} to look at
+      </Badge>
+    ) : (
+      <Badge tone="good">All {passed} passed</Badge>
+    );
+
+  return (
+    <Card className="px-5 pt-4 pb-2">
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <h2 className="text-body font-semibold text-ink">Before you publish</h2>
+        {summary}
+      </div>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.key} className="flex min-h-11 items-center gap-3 border-t border-line px-1 py-2">
+            <CheckMark state={r.state} />
+            <span className="min-w-0 flex-1 text-body text-ink">{r.text}</span>
+            <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              {r.meta && <span className="text-small whitespace-nowrap text-ink-2">{r.meta}</span>}
+              {r.action}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {testError && (
+        <div className="mt-2 mb-2">
+          <ErrorBox error={testError} title="Connection test failed" />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function CheckMark({ state }: { state: CheckState }) {
+  const look = state === 'pass' ? 'bg-success-tint text-success' : state === 'note' ? 'bg-info-tint text-info' : 'bg-danger-tint text-danger';
+  const Icon = state === 'pass' ? Check : state === 'note' ? Info : X;
+  const label = state === 'pass' ? 'Passed' : state === 'note' ? 'Note' : 'Needs fixing';
+  return (
+    <span className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${look}`} role="img" aria-label={label}>
+      <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ action rail */
+
+function ActionRail({ site, target, preserveUsers, onPublish }: { site: StudioSite | null; target: TargetPublic | null; preserveUsers: boolean; onPublish: () => void }) {
+  const blocker = useBlocker(site, target, false);
+  const conn = target?.lastConnection;
+
+  const status = blocker
+    ? { icon: TriangleAlert, look: 'bg-warning-tint text-warning', title: 'Not ready yet', sub: 'One thing to sort out first' }
+    : !conn
+      ? { icon: Info, look: 'bg-info-tint text-info', title: 'Ready to publish', sub: "The connection hasn't been tested yet" }
+      : !conn.ok
+        ? { icon: Info, look: 'bg-info-tint text-info', title: 'Ready to publish', sub: 'The last connection test failed' }
+        : { icon: CircleCheck, look: 'bg-success-tint text-success', title: 'Ready to publish', sub: 'Everything checks out' };
+  const StatusIcon = status.icon;
+
+  return (
+    <Card className="flex flex-col p-5">
+      <div className="flex items-center gap-3">
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${status.look}`} aria-hidden="true">
+          <StatusIcon size={22} />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-h2 font-semibold text-ink">{status.title}</h2>
+          <p className="text-small text-ink-2">{status.sub}</p>
+        </div>
+      </div>
+
+      {blocker ? (
+        <p className="mt-4 text-body text-ink-2">{blocker.text}</p>
+      ) : (
+        site &&
+        target && (
+          <p className="mt-4 text-body text-ink-2 [overflow-wrap:anywhere]">
+            <span className="font-semibold text-ink">{site.name}</span> will replace the live site at{' '}
+            <span className="font-semibold text-ink">{target.productionUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>.
+          </p>
+        )
+      )}
+
+      <Button variant="primary" size="lg" icon={Rocket} onClick={onPublish} disabled={!!blocker} className="mt-4 w-full">
+        Publish to Plesk
+      </Button>
+      {blocker?.action && (
+        <Button variant="link" iconRight={ArrowRight} onClick={blocker.action.run} className="mt-3 self-start">
+          {blocker.action.label}
+        </Button>
+      )}
+
+      <ul className="mt-4 space-y-2.5">
+        <SafetyLine icon={ShieldCheck}>Production is backed up first.</SafetyLine>
+        <SafetyLine icon={Undo2}>You can roll back from History.</SafetyLine>
+        <SafetyLine icon={Users}>
+          {preserveUsers ? "Production's user accounts are kept." : "Production's user accounts will be replaced."} You can change this before it starts.
+        </SafetyLine>
+      </ul>
+
+      {target && <LastPublish target={target} />}
+    </Card>
+  );
+}
+
+function SafetyLine({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-2.5 text-small text-ink-2">
+      <Icon size={16} className="mt-px shrink-0 text-ink-3" aria-hidden="true" />
+      <span>{children}</span>
+    </li>
+  );
+}
+
+/* ------------------------------------------------------------------ last publish */
+
+function LastPublish({ target }: { target: TargetPublic }) {
+  const { run, setScreen, setSelectedTargetId } = useStore();
+  const [entry, setEntry] = useState<{ targetId: string; job: HistoryEntry | null; failed: boolean } | null>(null);
+  const lastRunEnd = run.current?.outcome?.finishedAt ?? '';
+
+  useEffect(() => {
+    let cancelled = false;
+    call(getApi().listHistory(target.id)).then(
+      (list) => !cancelled && setEntry({ targetId: target.id, job: list.find((j) => j.kind === 'deploy') ?? null, failed: false }),
+      // A convenience only; History shows the error if the server can't be reached.
+      () => !cancelled && setEntry({ targetId: target.id, job: null, failed: true }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [target.id, lastRunEnd]);
+
+  const current = entry?.targetId === target.id ? entry : null;
+  if (!current || current.failed) return null;
+  const job = current.job;
+  const tone = !job ? 'neutral' : job.status === 'completed' ? 'good' : job.status === 'failed' ? 'bad' : 'neutral';
+
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <p className="text-caption font-medium text-ink-3">Last publish</p>
+      {job ? (
+        <>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <span className="text-body font-semibold text-ink">{formatShortDateTime(job.finishedAt ?? job.createdAt)}</span>
+            <Badge tone={tone} dot>
+              {job.status}
+            </Badge>
+          </div>
+          <Button
+            variant="link"
+            iconRight={ArrowRight}
+            className="mt-2"
+            onClick={() => {
+              setSelectedTargetId(target.id);
+              setScreen('history');
+            }}
+          >
+            View in History
+          </Button>
+        </>
+      ) : (
+        <p className="mt-1.5 text-small text-ink-2">Nothing published to this target yet.</p>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ small parts */
 function Unpicked({ text }: { text: string }) {
   return (
     <div className="flex h-full flex-col justify-center">
@@ -430,55 +705,6 @@ export function ConnectionBadge({ target, dot = true }: { target: TargetPublic; 
   );
 }
 
-/* ------------------------------------------------------------------ last publish */
-
-function LastPublish({ target }: { target: TargetPublic }) {
-  const { run, setScreen, setSelectedTargetId } = useStore();
-  const [entry, setEntry] = useState<{ targetId: string; job: HistoryEntry | null } | null>(null);
-  const lastRunEnd = run.current?.outcome?.finishedAt ?? '';
-
-  useEffect(() => {
-    let cancelled = false;
-    call(getApi().listHistory(target.id)).then(
-      (list) => !cancelled && setEntry({ targetId: target.id, job: list.find((j) => j.kind === 'deploy') ?? null }),
-      // The bar is a convenience; History shows the error if the server can't be reached.
-      () => !cancelled && setEntry({ targetId: target.id, job: null }),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [target.id, lastRunEnd]);
-
-  const job = entry?.targetId === target.id ? entry.job : null;
-  if (!job) return null;
-  const tone = job.status === 'completed' ? 'text-success-ink' : job.status === 'failed' ? 'text-danger-ink' : 'text-ink-2';
-  const dot = job.status === 'completed' ? 'bg-success' : job.status === 'failed' ? 'bg-danger' : 'bg-ink-4';
-  return (
-    <Card className="mt-[clamp(24px,calc(100vh-575px),232px)] flex h-[52px] items-center gap-2.5 px-4">
-      <Clock size={16} className="text-ink-2" aria-hidden="true" />
-      <p className="text-body font-semibold text-ink">Last publish</p>
-      <div className="ml-auto flex items-center gap-2 text-body text-ink-2">
-        <span>{formatShortDateTime(job.finishedAt ?? job.createdAt)}</span>
-        <span aria-hidden="true">·</span>
-        <span className={`inline-flex items-center gap-1.5 ${tone}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
-          {job.status}
-        </span>
-        <span aria-hidden="true">·</span>
-        <button
-          type="button"
-          className="font-medium text-primary hover:underline"
-          onClick={() => {
-            setSelectedTargetId(target.id);
-            setScreen('history');
-          }}
-        >
-          View in History
-        </button>
-      </div>
-    </Card>
-  );
-}
 
 /* ------------------------------------------------------------------ confirm */
 
