@@ -35,6 +35,8 @@ export interface RunView {
   /** Names shown in the confirm step, kept for the summary. */
   sourceLabel?: string;
   targetLabel: string;
+  /** For a rollback: the job it undoes, for the "back to how it was on …" line. */
+  rollbackOf?: { id: string; createdAt: string };
   steps: StepView[];
   progress?: ProgressView;
   logs: LogLine[];
@@ -68,7 +70,7 @@ export const PLANNED_STEPS: Record<RunKind, string[]> = {
 export const MAX_LOG_LINES = 5000;
 
 export type RunAction =
-  | { type: 'started'; info: RunStarted; sourceLabel?: string; targetLabel: string }
+  | { type: 'started'; info: RunStarted; sourceLabel?: string; targetLabel: string; rollbackOf?: { id: string; createdAt: string } }
   | { type: 'message'; message: RunMessage }
   | { type: 'cancel-requested' }
   | { type: 'dismissed' };
@@ -93,6 +95,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
           info: action.info,
           ...(action.sourceLabel ? { sourceLabel: action.sourceLabel } : {}),
           targetLabel: action.targetLabel,
+          ...(action.rollbackOf ? { rollbackOf: action.rollbackOf } : {}),
           steps: PLANNED_STEPS[action.info.kind].map((id) => ({ id, label: labelFor(id), status: 'pending' })),
           logs: [],
           errors: [],
@@ -172,6 +175,34 @@ function finish(state: RunState, run: RunView, outcome: RunOutcome): RunState {
     return s;
   });
   return { ...state, current: { ...run, steps, progress: undefined, outcome } };
+}
+
+/** Where each step runs, for the stepper's group headings. */
+export function phaseOf(kind: RunKind, step: string): 'local' | 'transfer' | 'server' {
+  if (kind === 'rollback') return 'server';
+  if (step === 'export' || step === 'package') return 'local';
+  if (step === 'upload') return 'transfer';
+  return 'server';
+}
+
+export const PHASE_LABELS = { local: 'On this computer', transfer: 'Transfer', server: 'On the server' } as const;
+
+/** Overall progress: finished steps plus the share of the running step that is done. */
+export function overallProgress(run: RunView): { done: number; total: number; percent: number } {
+  const total = run.steps.length || 1;
+  const done = run.steps.filter((s) => s.status === 'done').length;
+  if (run.outcome?.status === 'succeeded') return { done, total, percent: 100 };
+  let fraction = 0;
+  const running = run.steps.find((s) => s.status === 'running');
+  if (running && run.progress?.step === running.id && run.progress.total > 0) {
+    fraction = Math.min(1, Math.max(0, run.progress.current / run.progress.total));
+  }
+  return { done, total, percent: Math.min(100, Math.floor(((done + fraction) / total) * 100)) };
+}
+
+/** True once production was switched over; before that a stop or failure left the live site alone. */
+export function liveSiteChanged(run: RunView): boolean {
+  return run.steps.some((s) => s.id === 'swap' && (s.status === 'done' || s.status === 'running' || s.status === 'failed'));
 }
 
 export function isRunActive(run: RunView | null): boolean {

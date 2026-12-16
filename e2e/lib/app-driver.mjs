@@ -85,6 +85,15 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     }
   }
 
+  // Opens one of the app's pickers and chooses an option, unless it is already chosen.
+  async function pick(win, trigger, optionName) {
+    const button = win.getByRole('button', { name: trigger }).first();
+    await button.click();
+    const option = win.getByRole('option', { name: optionName, exact: true });
+    if ((await option.getAttribute('aria-selected')) === 'true') await win.keyboard.press('Escape');
+    else await option.click();
+  }
+
   // Waits for the run the next click starts, through the app's own progress channel.
   const armOutcome = (win, timeoutMs) =>
     win.evaluate((t) => {
@@ -107,8 +116,14 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     if (!targets.ok) throw new Error(`listTargets: ${JSON.stringify(targets)}`);
     if (targets.value.length === 0) {
       await win.getByRole('button', { name: 'Plesk targets', exact: true }).click();
-      await win.getByRole('button', { name: 'Add target' }).first().click();
-      await win.getByLabel('Connection string (optional)').fill(credentials.connectionString);
+      await win.getByRole('button', { name: /^Add (your first )?target$/ }).first().click();
+      // Paste the connection string the way Ctrl+V does on the paste box.
+      await win.getByRole('group', { name: 'Paste the connection string' }).evaluate((el, text) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', text);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      }, credentials.connectionString);
+      await win.getByText('Filled from connection string').waitFor({ timeout: 5000 });
       await win.getByLabel('Name').fill(TARGET_NAME);
       await snap('add-target');
       await win.getByRole('button', { name: 'Save target' }).click();
@@ -142,15 +157,16 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       return withApp(async (win, snap) => {
         const target = await ensureTarget(win, snap, credentials);
         await win.getByRole('button', { name: 'Publish', exact: true }).click();
-        await win.getByLabel('Studio site').selectOption({ label: SITE_NAME });
-        await win.getByLabel('Plesk target').selectOption({ label: `${target.name} (${target.productionUrl})` });
+        await pick(win, /^(Change|Choose) Studio site$/, SITE_NAME);
+        await pick(win, /^(Change|Choose) Plesk target$/, `${target.name} (${target.productionUrl})`);
         await snap('publish-ready');
         await win.getByRole('button', { name: 'Publish to Plesk' }).click();
         await armOutcome(win, 15 * 60 * 1000);
         // "Keep production's user accounts" (on by default in the app).
-        await win.getByRole('dialog').getByRole('checkbox').setChecked(!!preserveUsers);
+        const keepUsers = win.getByRole('dialog').getByRole('switch');
+        if ((await keepUsers.getAttribute('aria-checked')) !== String(!!preserveUsers)) await keepUsers.click();
         await snap(preserveUsers ? 'confirm-keep-users' : 'confirm-replace-users');
-        await win.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click();
+        await win.getByRole('dialog').getByRole('button', { name: /^Publish (now|and replace users)$/ }).click();
         const started = Date.now();
         const outcome = await win.evaluate(() => window.__e2eOutcome);
         await win.waitForTimeout(500);
@@ -164,8 +180,8 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       return withApp(async (win, snap) => {
         const target = await ensureTarget(win, snap, credentials);
         await win.getByRole('button', { name: 'History', exact: true }).click();
-        await win.getByLabel('Plesk target').selectOption({ label: `${target.name} (${target.productionUrl})` });
-        const row = win.locator('tr', { hasText: deployment.id });
+        await pick(win, /^(Plesk target: |Select a Plesk target$)/, `${target.name} (${target.productionUrl})`);
+        const row = win.locator('li', { hasText: deployment.id });
         await row.waitFor({ timeout: 30000 });
         await snap('history');
         await row.getByRole('button', { name: 'Roll back' }).click();

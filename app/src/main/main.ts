@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, safeStorage } from 'electron';
 import path from 'node:path';
 import { createEngine } from './engine';
 import { toErrorPayload } from './errors';
@@ -21,16 +21,40 @@ hardenApp(RENDERER_INDEX);
 
 let mainWindow: BrowserWindow | null = null;
 
+/** Title bar colours per theme; they match the page's own title strip (see App.tsx). */
+const TITLE_BAR = {
+  light: { color: '#ffffff', symbolColor: '#475467', background: '#f7f8fa' },
+  dark: { color: '#12151c', symbolColor: '#a4acb9', background: '#0b0d12' },
+} as const;
+const TITLE_BAR_HEIGHT = 40;
+const isMac = process.platform === 'darwin';
+
+function setWindowTheme(theme: 'light' | 'dark'): void {
+  nativeTheme.themeSource = theme;
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  const c = TITLE_BAR[theme];
+  win.setBackgroundColor(c.background);
+  if (!isMac) win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLE_BAR_HEIGHT });
+}
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1180,
-    height: 780,
-    minWidth: 900,
-    minHeight: 600,
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 640,
     title: 'WPShip',
-    backgroundColor: '#f8fafc',
+    backgroundColor: TITLE_BAR.light.background,
     show: false,
     autoHideMenuBar: true,
+    // The page draws its own title strip; Windows and Linux keep their native buttons on top of it.
+    ...(isMac
+      ? { titleBarStyle: 'hiddenInset' as const }
+      : {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: { color: TITLE_BAR.light.color, symbolColor: TITLE_BAR.light.symbolColor, height: TITLE_BAR_HEIGHT },
+        }),
     webPreferences: {
       preload: PRELOAD,
       contextIsolation: true,
@@ -79,6 +103,8 @@ void app.whenReady().then(() => {
       const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
       return result.canceled ? null : (result.filePaths[0] ?? null);
     },
+    setWindowTheme,
+    readClipboardText: () => clipboard.readText(),
   });
 
   for (const channel of Object.values(IPC)) {
