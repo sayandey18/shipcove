@@ -271,7 +271,7 @@ async function main() {
       execIn('target', ['php', '/e2e/php/activate-plugin.php', basename], o);
       execIn('target', ['chown', '-R', 'www-data:www-data', dir]);
       const connectionString = execIn('target', ['php', '/e2e/php/create-key.php', 'e2e-subfolder'], o).stdout.trim().split('\n').pop();
-      return { ...parseConnectionString(connectionString), pluginBasename: basename };
+      return { ...parseConnectionString(connectionString), connectionString, pluginBasename: basename };
     },
     readHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'read'], { quiet: true }).stdout,
     customOnlyHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'custom-only'], { quiet: true }),

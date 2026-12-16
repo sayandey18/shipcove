@@ -69,7 +69,9 @@ export async function runSubfolderChecks(o) {
     check('deploy reports success', false, message);
     return;
   }
-  check('deploy has no permalink warning', !(first.warnings || []).some((w) => /Permalinks/.test(w)), (first.warnings || []).join(' | '));
+  // The engine returns warnings on the result; the desktop app on its outcome.
+  const warnings = first.warnings || first.outcome?.warnings || [];
+  check('deploy has no permalink warning', !warnings.some((w) => /permalink|rewrite rules/i.test(w)), warnings.join(' | '));
   let ht = o.readHtaccess(dir);
   check('after deploy: .htaccess has the WordPress block for the subfolder', ht.includes('# BEGIN WordPress') && ht.includes(rewriteBase), rewriteBase);
   check('after deploy: the host\'s own .htaccess rules are kept', ht.includes(CUSTOM_MARK));
