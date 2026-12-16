@@ -4,7 +4,7 @@ Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ Every deployment:
 
 == Installation ==
 
-1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.1.zip. Activate it.
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.2.zip. Activate it.
 2. Go to Settings, WPShip. Check that "Server checks" shows no problems.
 3. Click "Create access key". Copy the connection string that starts with wpship1. It is shown only once.
 4. Paste the connection string into the WPShip desktop app when you add this site.
@@ -42,6 +42,10 @@ WordPress Studio uses SQLite. The desktop app converts the database to MySQL sta
 wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
 
 == Changelog ==
+
+= 1.0.2 =
+* Administrators are no longer locked out while a deployment has the site in maintenance mode. Visitors still see the maintenance page, but administrators can log in, use wp-admin and the site, and turn maintenance mode off under Settings, WPShip. A notice on every admin screen says when maintenance mode is on.
+* Updating the plugin also updates its maintenance helper in wp-content/mu-plugins.
 
 = 1.0.1 =
 * The Activate button right after uploading the ZIP now works. Before, WordPress pointed it at the plugin's maintenance helper and said "The plugin does not have a valid header."

@@ -3,6 +3,9 @@
  * WPShip Guard: the source of the must-use plugin that WPShip Receiver copies
  * into wp-content/mu-plugins. Shows a maintenance page while a deployment
  * swaps files and tables, and keeps the receiver loaded during a deployment.
+ * Administrators keep the site and wp-admin during maintenance, so they can
+ * always turn it off under Settings > WPShip. The receiver also loads this
+ * file itself when the guard could not be installed.
  *
  * This copy has no plugin header on purpose. WordPress reads plugin headers
  * from every PHP file one folder deep inside a plugin's folder, and after an
@@ -19,24 +22,99 @@ if ( ! defined( 'WPSHIP_GUARD_LOADED' ) ) {
 	define( 'WPSHIP_GUARD_LOADED', true );
 
 	function wpship_guard_is_api_request() {
+		return 'api' === wpship_guard_request_kind();
+	}
+
+	/**
+	 * What the current request is for:
+	 * 'api'          the WPShip REST API that drives a deployment,
+	 * 'login'        wp-login.php,
+	 * 'admin'        a wp-admin screen,
+	 * 'admin_action' wp-admin/admin-ajax.php or wp-admin/admin-post.php,
+	 * 'site'         anything else (the public site, feeds, xmlrpc, cron).
+	 */
+	function wpship_guard_request_kind() {
 		$uri   = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
 		$path  = (string) parse_url( $uri, PHP_URL_PATH );
 		$route = isset( $_GET['rest_route'] ) ? (string) $_GET['rest_route'] : ''; // phpcs:ignore WordPress.Security.NonceVerification
-		return false !== strpos( $path, '/wp-json/wpship/v1/' ) || 0 === strpos( $route, '/wpship/v1/' );
+		if ( false !== strpos( $path, '/wp-json/wpship/v1/' ) || 0 === strpos( $route, '/wpship/v1/' ) ) {
+			return 'api';
+		}
+		$path = rtrim( $path, '/' );
+		if ( '/wp-login.php' === substr( $path, -13 ) ) {
+			return 'login';
+		}
+		if ( preg_match( '~/wp-admin/(admin-ajax|admin-post)\.php$~', $path ) ) {
+			return 'admin_action';
+		}
+		if ( '/wp-admin' === substr( $path, -9 ) || false !== strpos( $path, '/wp-admin/' ) ) {
+			return 'admin';
+		}
+		return 'site';
 	}
 
-	function wpship_guard_maintenance() {
-		if ( PHP_SAPI === 'cli' || wpship_guard_is_api_request() ) {
-			return;
+	/**
+	 * Whether the browser sends a WordPress login cookie. This only says that
+	 * someone may be logged in; who it is, and whether they are an
+	 * administrator, is checked once WordPress can tell (see
+	 * wpship_guard_check_user()).
+	 */
+	function wpship_guard_has_login_cookie() {
+		foreach ( array_keys( $_COOKIE ) as $name ) {
+			$name = (string) $name;
+			if ( ( defined( 'LOGGED_IN_COOKIE' ) && LOGGED_IN_COOKIE === $name ) || 0 === strpos( $name, 'wordpress_logged_in_' ) ) {
+				return true;
+			}
 		}
+		return false;
+	}
+
+	/** True while a deployment has the site in maintenance mode (never longer than 30 minutes). */
+	function wpship_guard_flag_active() {
 		$flag = WP_CONTENT_DIR . '/wpship-maintenance.flag';
 		if ( ! is_file( $flag ) ) {
-			return;
+			return false;
 		}
 		$started = (int) @file_get_contents( $flag ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-		if ( $started <= 0 || time() - $started > 1800 ) {
-			return; // Never lock a site out for more than 30 minutes.
+		return $started > 0 && time() - $started <= 1800; // Never lock a site out for more than 30 minutes.
+	}
+
+	/**
+	 * What to do with a request during maintenance mode, before WordPress
+	 * knows who the user is:
+	 * 'pass'  let it through (the WPShip API, and the login page so that an
+	 *         administrator can log in),
+	 * 'user'  a login cookie was sent: decide once the user is known, so that
+	 *         administrators can use wp-admin and turn maintenance mode off,
+	 * 'login' a wp-admin screen without a login: send the browser to the login page,
+	 * 'block' show the maintenance page.
+	 *
+	 * @param string $kind              From wpship_guard_request_kind().
+	 * @param bool   $has_login_cookie  From wpship_guard_has_login_cookie().
+	 * @return string
+	 */
+	function wpship_guard_decide( $kind, $has_login_cookie ) {
+		if ( 'api' === $kind || 'login' === $kind ) {
+			return 'pass';
 		}
+		if ( $has_login_cookie ) {
+			return 'user';
+		}
+		return 'admin' === $kind ? 'login' : 'block';
+	}
+
+	/** The site's login page for a wp-admin address, coming back to it after login. */
+	function wpship_guard_login_url( $uri ) {
+		$uri  = (string) $uri;
+		$path = (string) parse_url( $uri, PHP_URL_PATH );
+		$pos  = strpos( $path . '/', '/wp-admin/' );
+		$base = false === $pos ? '' : substr( $path, 0, $pos );
+		// Never start the address with "//", which a browser reads as another host.
+		$base = rtrim( '/' . ltrim( $base, '/' ), '/' );
+		return $base . '/wp-login.php?redirect_to=' . rawurlencode( $uri );
+	}
+
+	function wpship_guard_block() {
 		if ( ! headers_sent() ) {
 			header( 'HTTP/1.1 503 Service Unavailable' );
 			header( 'Retry-After: 30' );
@@ -47,6 +125,59 @@ if ( ! defined( 'WPSHIP_GUARD_LOADED' ) ) {
 			. '<style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;color:#1d2327}</style>'
 			. '</head><body><div><h1>We are updating this site.</h1><p>Please check back in a minute.</p></div></body></html>';
 		exit;
+	}
+
+	function wpship_guard_send_to_login() {
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '/wp-admin/';
+		if ( headers_sent() ) {
+			wpship_guard_block();
+		}
+		header( 'Location: ' . wpship_guard_login_url( $uri ), true, 302 );
+		header( 'Cache-Control: no-store' );
+		exit;
+	}
+
+	/**
+	 * Runs on plugins_loaded, the first moment WordPress can tell who is logged
+	 * in. Administrators (manage_options) get the whole site and wp-admin, so
+	 * they can always reach Settings > WPShip and turn maintenance mode off.
+	 * Everyone else sees the maintenance page.
+	 */
+	function wpship_guard_check_user() {
+		if ( ! wpship_guard_flag_active() ) {
+			return; // Turned off since the request started.
+		}
+		if ( function_exists( 'current_user_can' ) && function_exists( 'is_user_logged_in' ) ) {
+			if ( current_user_can( 'manage_options' ) ) {
+				return;
+			}
+			if ( ! is_user_logged_in() && 'admin' === wpship_guard_request_kind() ) {
+				wpship_guard_send_to_login(); // An expired login: log in again.
+			}
+		}
+		wpship_guard_block();
+	}
+
+	function wpship_guard_maintenance() {
+		if ( PHP_SAPI === 'cli' || ! wpship_guard_flag_active() ) {
+			return;
+		}
+		switch ( wpship_guard_decide( wpship_guard_request_kind(), wpship_guard_has_login_cookie() ) ) {
+			case 'pass':
+				return;
+			case 'user':
+				if ( function_exists( 'add_action' ) ) {
+					add_action( 'plugins_loaded', 'wpship_guard_check_user', PHP_INT_MIN );
+					return;
+				}
+				wpship_guard_block();
+				return;
+			case 'login':
+				wpship_guard_send_to_login();
+				return;
+			default:
+				wpship_guard_block();
+		}
 	}
 
 	wpship_guard_maintenance();

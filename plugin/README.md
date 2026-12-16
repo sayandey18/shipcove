@@ -7,7 +7,7 @@ back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 ## Install it on your Plesk site
 
-1. Download `dist/wpship-receiver-1.0.1.zip` from this repository.
+1. Download `dist/wpship-receiver-1.0.2.zip` from this repository.
 2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
    the ZIP, then **Activate**.
 3. Open **Settings → WPShip**. Under **Server checks** there should be no
