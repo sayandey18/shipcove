@@ -54,6 +54,11 @@ should work in theory. It is updated with each release.
   neighbouring sites: that one is left behind on upgrade, so backups made
   before the upgrade can no longer be rolled back to from the app.
 - The app must stay open during a publish; the server does no work in the background.
+- During the few seconds of the swap, visitors see a maintenance page, but
+  administrators (users who can manage options) do not: they can keep using the
+  site and wp-admin, so they may briefly see it half-updated. This is what lets
+  them turn maintenance mode off under Settings → WPShip if a publish is
+  interrupted. A logged-out request to wp-admin is sent to the login page.
 
 ## Distribution
 

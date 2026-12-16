@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { createEngineAdapter } from './lib/engine-adapter.mjs';
 import { createAppAdapter } from './lib/app-driver.mjs';
 import { runChecks } from './lib/checks.mjs';
+import { runMaintenanceChecks } from './lib/maintenance-check.mjs';
 import { parseConnectionString } from './lib/client.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -158,6 +159,9 @@ async function main() {
     if (basename !== `${folder}/wpship-receiver.php`) throw new Error(`after upload, WordPress's Activate button points at ${basename}, expected ${folder}/wpship-receiver.php`);
     execIn('target', ['bash', '-c', `chown -R www-data:www-data /var/www/html/wp-content/plugins/${folder} && if [ -d /var/www/html/wp-content/upgrade ]; then chown -R www-data:www-data /var/www/html/wp-content/upgrade; fi`]);
     execIn('target', ['php', '/e2e/php/activate-plugin.php', basename], { host: 'localhost:8443' });
+    // Activation ran as root here; on a real server it runs as the web server's
+    // user, which then owns the maintenance guard it put in mu-plugins.
+    execIn('target', ['bash', '-c', 'if [ -d /var/www/html/wp-content/mu-plugins ]; then chown -R www-data:www-data /var/www/html/wp-content/mu-plugins; fi']);
     return { folder, basename };
   });
   report.plugin = pluginInfo;
@@ -185,6 +189,11 @@ async function main() {
       log(`${ok ? 'PASS' : 'FAIL'} plugin WordPress test ${name}`);
     }
   }
+
+  // Maintenance mode over HTTPS: visitors blocked, administrators let in.
+  await step('maintenance mode lets administrators in', () =>
+    runMaintenanceChecks({ execIn, targetUrl: TARGET_URL, caFile: CA_FILE, adminLogin: 'admin', adminPassword: 'production-admin-password', checks: report.checks, log }),
+  );
 
   const source = await step('snapshot source', () => snapshot('source', 'source', 'localhost:8881'));
   const before = await step('snapshot target before deploy', () => snapshot('target', 'target-before', 'localhost:8443'));

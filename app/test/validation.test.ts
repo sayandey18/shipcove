@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasErrors, isValidId, normaliseProductionUrl, parseConnectionString, validateTargetInput } from '../src/shared/validation';
+import { hasErrors, isValidId, liveTargetErrors, normaliseProductionUrl, parseConnectionString, validateTargetInput } from '../src/shared/validation';
 import { SECRET } from './fakes';
 
 describe('normaliseProductionUrl', () => {
@@ -34,6 +34,36 @@ describe('validateTargetInput', () => {
   });
   it('rejects secrets with whitespace', () => {
     expect(validateTargetInput({ ...good, secret: `${SECRET} ` }, true).secret).toBeDefined();
+  });
+});
+
+describe('liveTargetErrors (the add/edit target form)', () => {
+  const good = { name: 'Prod', productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: SECRET };
+  const empty = { name: '', productionUrl: 'https://', keyId: '', secret: '' };
+
+  it('shows nothing while typing before the first save', () => {
+    expect(liveTargetErrors(empty, true, false)).toEqual({});
+  });
+
+  it('clears each error as soon as its field is fixed after a failed save', () => {
+    let form = { ...empty };
+    expect(Object.keys(liveTargetErrors(form, true, true)).sort()).toEqual(['keyId', 'name', 'productionUrl', 'secret']);
+    form = { ...form, name: good.name };
+    expect(liveTargetErrors(form, true, true).name).toBeUndefined();
+    form = { ...form, productionUrl: good.productionUrl };
+    expect(liveTargetErrors(form, true, true).productionUrl).toBeUndefined();
+    form = { ...form, keyId: good.keyId };
+    expect(liveTargetErrors(form, true, true).keyId).toBeUndefined();
+    form = { ...form, secret: good.secret };
+    expect(liveTargetErrors(form, true, true)).toEqual({});
+  });
+
+  it('shows a new error straight away once a save was tried', () => {
+    expect(liveTargetErrors({ ...good, productionUrl: 'http://example.com' }, true, true).productionUrl).toBeDefined();
+  });
+
+  it('keeps the edit rule that an empty secret is fine', () => {
+    expect(liveTargetErrors({ ...good, secret: '' }, false, true)).toEqual({});
   });
 });
 

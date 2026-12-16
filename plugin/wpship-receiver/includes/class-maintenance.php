@@ -123,21 +123,35 @@ class WPShip_Maintenance {
 		}
 	}
 
-	/** Fallback when the guard could not be installed. */
+	/**
+	 * Fallback when the guard could not be installed in mu-plugins: run the
+	 * guard's own code from the receiver's folder. It shows visitors the
+	 * maintenance page and keeps wp-admin open for administrators.
+	 */
 	public static function maybe_block() {
 		if ( defined( 'WPSHIP_GUARD_LOADED' ) || PHP_SAPI === 'cli' || ! self::is_on() ) {
 			return;
 		}
-		$uri   = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
-		$path  = (string) wp_parse_url( $uri, PHP_URL_PATH );
-		$route = isset( $_GET['rest_route'] ) ? (string) $_GET['rest_route'] : ''; // phpcs:ignore WordPress.Security.NonceVerification
-		if ( false !== strpos( $path, '/wp-json/wpship/v1/' ) || 0 === strpos( $route, '/wpship/v1/' ) ) {
+		require_once self::guard_source();
+	}
+
+	/**
+	 * Keep the installed guard up to date. Cheap when it already is: it compares
+	 * the file with what it should hold. Runs when an administrator opens a
+	 * wp-admin screen, so a guard left over from an older receiver is replaced
+	 * even if the version check in WPShip_Plugin::maybe_upgrade() was skipped.
+	 * Skipped while a deployment runs, because that swaps mu-plugins itself.
+	 */
+	public static function refresh_guard() {
+		if ( is_file( self::active_file() ) ) {
 			return;
 		}
-		status_header( 503 );
-		header( 'Retry-After: 30' );
-		nocache_headers();
-		echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Updating</title></head><body><h1>We are updating this site.</h1><p>Please check back in a minute.</p></body></html>';
-		exit;
+		if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
+			return;
+		}
+		if ( ! function_exists( 'current_user_can' ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		self::install_guard();
 	}
 }
