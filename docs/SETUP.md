@@ -172,12 +172,14 @@ it again. You can add more websites the same way and pick one each time you publ
 
 1. In WordPress Studio, make your changes as usual.
 2. In WPShip, click **Publish** in the left menu.
-3. In the **From** box, click **Choose** (or **Change**) and pick your
+3. Under **From**, click **Choose** (or **Change**) and pick your
    Studio site. (WPShip finds Studio sites by itself. If yours is missing,
    click **Studio sites** in the left menu and use **Add a site folder** with
    the site's folder, usually `C:\Users\<you>\Studio\<site-name>`.)
-4. In the **To** box, click **Choose** (or **Change**) and pick your website.
-5. Click **Publish to Plesk** and read the summary.
+4. Under **To**, click **Choose** (or **Change**) and pick your website.
+5. Look over **Before you publish**. Each line should have a green tick. If
+   the connection test is old or failed, click **Test again**. Then click
+   **Publish to Plesk** in the panel on the right and read the summary.
 6. In the summary, **Keep production's user accounts** is **on**
    (recommended). The live site keeps its own logins and passwords, and only
    content, design, plugins and media come from Studio. Every post on the
