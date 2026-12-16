@@ -1,0 +1,3 @@
+# Created by `composer install` (tests only); never commit.
+vendor/
+composer.lock
