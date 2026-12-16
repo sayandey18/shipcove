@@ -3,7 +3,7 @@
  * Plugin Name:       WPShip Receiver
  * Plugin URI:        https://github.com/sayanmatrix/wpship
  * Description:       Receives signed deployments from the WPShip desktop app (WordPress Studio → this site) over HTTPS, with backups and rollback.
- * Version:           1.0.2
+ * Version:           1.0.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            WPShip
@@ -20,7 +20,7 @@ if ( defined( 'WPSHIP_RECEIVER_VERSION' ) ) {
 	return;
 }
 
-define( 'WPSHIP_RECEIVER_VERSION', '1.0.2' );
+define( 'WPSHIP_RECEIVER_VERSION', '1.0.3' );
 define( 'WPSHIP_PROTOCOL', 1 );
 define( 'WPSHIP_RECEIVER_FILE', __FILE__ );
 define( 'WPSHIP_RECEIVER_DIR', __DIR__ );
@@ -40,6 +40,7 @@ require_once __DIR__ . '/includes/class-sql-importer.php';
 require_once __DIR__ . '/includes/class-sql-dumper.php';
 require_once __DIR__ . '/includes/class-search-replace.php';
 require_once __DIR__ . '/includes/class-file-ops.php';
+require_once __DIR__ . '/includes/class-permalinks.php';
 require_once __DIR__ . '/includes/class-runner.php';
 require_once __DIR__ . '/includes/class-rest.php';
 require_once __DIR__ . '/includes/class-admin.php';

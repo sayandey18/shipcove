@@ -1157,13 +1157,13 @@ class WPShip_Runner {
 		}
 		WPShip_Storage::rrmdir( $this->job_dir() );
 		self::prune( $this->job['id'] );
-		// Rewrite rules: this request still runs with the old site's settings, so
-		// do not build them here. Delete them; the next page load rebuilds them
-		// from the new permalink settings.
-		WPShip_DB::q( 'DELETE FROM ' . WPShip_DB::ident( $this->st['prodPrefix'] . 'options' ) . " WHERE option_name = 'rewrite_rules'" );
-		wp_cache_delete( 'rewrite_rules', 'options' );
-		wp_cache_delete( 'alloptions', 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
+		// Permalinks: this request still runs the old site's code, so it cannot
+		// build the new site's rules (they need its plugins and theme loaded).
+		// Ask the next request for a full flush, as Settings → Permalinks →
+		// Save Changes does, which also writes .htaccess where the server uses
+		// it. The app's status call right after this job is that request.
+		WPShip_Permalinks::request_flush( $this->st['prodPrefix'] . 'options', $this->job['id'] );
+		$this->log( 'info', 'Permalinks will be rebuilt by the next request to the site.' );
 		return true;
 	}
 

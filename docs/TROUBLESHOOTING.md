@@ -10,6 +10,7 @@ An error **without** that prefix came from something in front of the plugin
 |---|---|---|
 | `rest_no_route` / HTTP 404 on `/wp-json/wpship/v1/status` | Plugin not installed or not active | Install and activate WPShip Receiver |
 | HTTP 404 on `/wp-json/` but the site works | Plain permalinks | WPShip falls back to `?rest_route=` automatically; if it still fails, set any non-plain permalink structure |
+| After a publish the home page works but other pages show "not found" or another site | The web server's rewrite rules for the site's folder are missing (plugin 1.0.2 or older, or `.htaccess` cannot be written) | Update the plugin to 1.0.3 or newer, which rebuilds them after every publish and rollback. If the publish ends with a warning about `.htaccess`, open *Settings → Permalinks* in wp-admin and press *Save Changes*: WordPress shows the lines to add. On nginx without Apache, the server needs a `try_files` rule that falls back to `index.php` (Plesk adds it) |
 | `wpship_https_required` | The request reached PHP over plain HTTP | Use the `https://` URL. If you do and a proxy hides HTTPS from PHP, add `define('WPSHIP_TRUST_FORWARDED_PROTO', true);` to `wp-config.php` |
 | `wpship_bad_key` | The key was revoked, or typed wrongly | Create a new key in *Settings → WPShip* |
 | `wpship_bad_signature` | Wrong secret, or the site's `AUTH_KEY`/`SECURE_AUTH_KEY` salts changed | Paste the connection string again; if the salts changed, create a new key |
