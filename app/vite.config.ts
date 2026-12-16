@@ -13,5 +13,7 @@ export default defineConfig({
     sourcemap: false,
     // Keep the CSP strict: no inline module preload polyfill script.
     modulePreload: { polyfill: false },
+    // The CSP allows fonts only from the app itself, so never inline them as data: URLs.
+    assetsInlineLimit: 0,
   },
 });

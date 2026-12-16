@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { IPC, RUN_CHANNEL, type WPShipApi } from '../shared/ipc';
 import type { RunMessage } from '../shared/types';
 
@@ -22,6 +22,9 @@ const api: WPShipApi = {
   listHistory: (targetId) => ipcRenderer.invoke(IPC.historyList, targetId),
   startRollback: (targetId, deploymentId) => ipcRenderer.invoke(IPC.rollbackStart, targetId, deploymentId),
   saveReceiverPlugin: () => ipcRenderer.invoke(IPC.pluginSaveZip),
+  setTheme: (theme) => ipcRenderer.invoke(IPC.windowSetTheme, theme),
+  readConnectionString: () => ipcRenderer.invoke(IPC.clipboardReadConnection),
+  pathForFile: (file) => webUtils.getPathForFile(file),
   onRunMessage: (listener) => {
     const wrapped = (_event: IpcRendererEvent, message: RunMessage) => listener(message);
     ipcRenderer.on(RUN_CHANNEL, wrapped);

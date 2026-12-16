@@ -29,6 +29,8 @@ export const IPC = {
   historyList: 'wpship:history:list',
   rollbackStart: 'wpship:rollback:start',
   pluginSaveZip: 'wpship:plugin:save-zip',
+  windowSetTheme: 'wpship:window:set-theme',
+  clipboardReadConnection: 'wpship:clipboard:read-connection',
 } as const;
 
 /** The one channel main pushes on. */
@@ -51,6 +53,15 @@ export interface DetectResult {
   warnings: string[];
 }
 
+export type WindowTheme = 'light' | 'dark';
+
+/**
+ * What the Paste button found on the clipboard. Main only hands over text that
+ * looks like a WPShip connection string, so nothing else on the clipboard
+ * reaches the page.
+ */
+export type ClipboardConnection = { status: 'found'; text: string } | { status: 'empty' } | { status: 'other' };
+
 /** The API the preload script exposes as window.wpship. */
 export interface WPShipApi {
   appInfo(): Promise<IpcResult<AppInfo>>;
@@ -69,6 +80,12 @@ export interface WPShipApi {
   startRollback(targetId: string, deploymentId: string): Promise<IpcResult<RunStarted>>;
   /** Saves the bundled receiver plugin ZIP where the user picks. Null when cancelled. */
   saveReceiverPlugin(): Promise<IpcResult<string | null>>;
+  /** Matches the window's title bar buttons to the app's light or dark theme. */
+  setTheme(theme: WindowTheme): Promise<IpcResult<true>>;
+  /** Reads a WPShip connection string from the clipboard, for the Paste button. */
+  readConnectionString(): Promise<IpcResult<ClipboardConnection>>;
+  /** The folder path of a file or folder dropped on the page. */
+  pathForFile(file: File): string;
   /** Subscribe to run events. Returns an unsubscribe function. */
   onRunMessage(listener: (message: RunMessage) => void): () => void;
 }

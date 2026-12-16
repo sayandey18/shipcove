@@ -23,6 +23,8 @@ afterEach(async () => rm(dir, { recursive: true, force: true }));
 
 function setup(engine: EngineAdapter) {
   const messages: RunMessage[] = [];
+  const themes: string[] = [];
+  const clipboardText = { value: '' };
   const runs = new RunManager((m) => messages.push(m));
   const handlers = createHandlers({
     engine,
@@ -35,6 +37,8 @@ function setup(engine: EngineAdapter) {
     pickFolder: async () => null,
     receiverZip: null,
     pickSaveFile: async () => null,
+    setWindowTheme: (theme) => themes.push(theme),
+    readClipboardText: () => clipboardText.value,
   });
   const call = (channel: string, ...args: unknown[]) => handlers[channel]!(...args);
   const finished = () =>
@@ -43,7 +47,7 @@ function setup(engine: EngineAdapter) {
       if (!m) throw new Error('not yet');
       return m;
     });
-  return { call, messages, finished, runs, handlers };
+  return { call, messages, finished, runs, handlers, themes, clipboardText };
 }
 
 function fakeEngine(over: Partial<EngineAdapter> = {}): EngineAdapter {
@@ -150,5 +154,24 @@ describe('IPC handlers', () => {
     await expect(call(IPC.sitesAddPath, path.join(dir, 'missing'))).rejects.toMatchObject({ code: 'PATH_NOT_FOUND' });
     const result = (await call(IPC.sitesAddPath, dir)) as { manualPaths: string[] };
     expect(result.manualPaths).toEqual([dir]);
+  });
+
+  it('passes only the light or dark theme on to the window', async () => {
+    const { call, themes } = setup(fakeEngine());
+    await call(IPC.windowSetTheme, 'dark');
+    await call(IPC.windowSetTheme, 'light');
+    await expect(call(IPC.windowSetTheme, 'blue')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(themes).toEqual(['dark', 'light']);
+  });
+
+  it('hands the page a connection string from the clipboard, and nothing else', async () => {
+    const { call, clipboardText } = setup(fakeEngine());
+    expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'empty' });
+    clipboardText.value = 'my bank password';
+    expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'other' });
+    clipboardText.value = '  wpship1.eyJ2IjoxfQ \n';
+    expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'found', text: 'wpship1.eyJ2IjoxfQ' });
+    clipboardText.value = `wpship1.${'a'.repeat(5000)}`;
+    expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'other' });
   });
 });
