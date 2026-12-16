@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { createEngineAdapter } from './lib/engine-adapter.mjs';
 import { createAppAdapter } from './lib/app-driver.mjs';
 import { runChecks } from './lib/checks.mjs';
+import { runSubfolderChecks } from './lib/subfolder-check.mjs';
 import { runMaintenanceChecks } from './lib/maintenance-check.mjs';
 import { parseConnectionString } from './lib/client.mjs';
 
@@ -39,6 +40,9 @@ const SNAP = path.join(WORK, 'snapshots');
 const SOURCE_URL = 'http://localhost:8881';
 const TARGET_URL = 'https://localhost:8443';
 const CA_FILE = path.join(WORK, 'certs', 'ca.crt');
+// WordPress in a subfolder of the target's domain, next to the main site.
+const SUBFOLDER_DIR = '/var/www/html/projects/triztek';
+const SUBFOLDER_URL = `${TARGET_URL}/projects/triztek`;
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -67,7 +71,7 @@ function run(cmd, argv, { input, env, allowFail = false, quiet = false, cwd = HE
 
 const compose = (argv, o) => run('docker', ['compose', '-f', path.join(HERE, 'docker-compose.yml'), ...argv], o);
 const execIn = (service, argv, o = {}) =>
-  compose(['exec', '-T', ...(o.host ? ['-e', `E2E_HTTP_HOST=${o.host}`] : []), service, ...argv], o);
+  compose(['exec', '-T', ...(o.host ? ['-e', `E2E_HTTP_HOST=${o.host}`] : []), ...(o.wpRoot ? ['-e', `E2E_WP_ROOT=${o.wpRoot}`] : []), service, ...argv], o);
 
 function snapshot(service, name, host) {
   const res = execIn(service, ['php', '/e2e/php/snapshot.php', 'localhost:8881', 'http://localhost:8881', 'localhost:8443'], { quiet: true, host });
@@ -144,6 +148,10 @@ async function main() {
   await step('install production target (MySQL over HTTPS)', () => {
     execIn('target', ['php', '/e2e/php/install-site.php', TARGET_URL, 'Production Site']);
     execIn('target', ['php', '/e2e/php/setup-target.php'], { host: 'localhost:8443' });
+    // The WordPress image ships a ready-made .htaccess with WordPress's rewrite
+    // block. A real production site on Plain permalinks has none, often only
+    // the host's own rules; a deployment must write the block itself.
+    execIn('target', ['php', '/e2e/php/htaccess.php', '/var/www/html', 'custom-only']);
     const res = run('curl', ['-sS', '--cacert', CA_FILE, '-o', '/dev/null', '-w', '%{http_code}', `${TARGET_URL}/`], { quiet: true });
     if (res.stdout.trim() !== '200') throw new Error(`target home page returned ${res.stdout}`);
   });
@@ -229,6 +237,7 @@ async function main() {
       execIn('target', ['php', '/e2e/php/check-login.php', login, password], { quiet: true, allowFail: true, host: 'localhost:8443' }).status === 0,
     work: WORK,
     log,
+    readHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'read'], { quiet: true }).stdout,
     // Calls the target over plain HTTP from inside its container (port 80 is
     // not published), to check the plugin refuses non-HTTPS API calls.
     httpInsideTarget: (route) => {
@@ -243,6 +252,32 @@ async function main() {
     },
   };
   await runChecks(ctx, report.checks);
+
+  // A second production site in a subfolder of the same domain.
+  await runSubfolderChecks({
+    engine,
+    sitePath: ctx.sitePath,
+    sourceUrl: SOURCE_URL,
+    sqlitePlugin: report.sqlitePlugin,
+    caFile: CA_FILE,
+    log,
+    checks: report.checks,
+    setup: () => {
+      const dir = SUBFOLDER_DIR;
+      execIn('target', ['bash', '/e2e/php/setup-subfolder.sh', dir, SUBFOLDER_URL]);
+      compose(['cp', pluginZip, 'target:/tmp/wpship-receiver.zip']);
+      const o = { quiet: true, host: 'localhost:8443', wpRoot: dir };
+      const basename = execIn('target', ['php', '/e2e/php/upload-plugin.php', '/tmp/wpship-receiver.zip'], o).stdout.trim().split('\n').pop();
+      execIn('target', ['php', '/e2e/php/activate-plugin.php', basename], o);
+      execIn('target', ['chown', '-R', 'www-data:www-data', dir]);
+      const connectionString = execIn('target', ['php', '/e2e/php/create-key.php', 'e2e-subfolder'], o).stdout.trim().split('\n').pop();
+      return { ...parseConnectionString(connectionString), connectionString, pluginBasename: basename };
+    },
+    readHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'read'], { quiet: true }).stdout,
+    customOnlyHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'custom-only'], { quiet: true }),
+    dir: SUBFOLDER_DIR,
+    url: SUBFOLDER_URL,
+  });
 }
 
 let exitCode = 0;

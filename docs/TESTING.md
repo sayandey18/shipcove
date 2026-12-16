@@ -44,13 +44,16 @@ e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app
   post meta and in a serialized option holding nested arrays and an object,
   a 3.6 MB image (above the target's 2 MB `upload_max_filesize`) and a small
   JPEG with generated sizes, a featured image, Unicode/emoji/quotes/backslash
-  content and a second user.
+  content, a second user, and a post of a custom post type that the custom
+  plugin registers (`/books/<slug>/`, with a `/books/` archive).
 - **Target ("Plesk") site**: WordPress on MySQL 8.0 behind nginx with TLS
   (a throwaway CA generated per run; certificate checks stay on), Plesk-like
   PHP limits (`upload_max_filesize 2M`, `post_max_size 8M`), at
   `https://localhost:8443`, seeded with a production-only post, its own admin
-  password and a production-only editor account. `E2E_DB_IMAGE` switches the
-  database to MariaDB.
+  password and a production-only editor account. It is on Plain permalinks and
+  its `.htaccess` holds only a host rule of its own, no WordPress block (the
+  WordPress image's ready-made one is replaced), as on a real server.
+  `E2E_DB_IMAGE` switches the database to MariaDB.
 - The receiver plugin is installed **from the ZIP** and an access key is
   created with the plugin's own code.
 
@@ -74,7 +77,9 @@ files on disk and its pages over HTTPS:
 - Unicode content byte-identical
 - every media file and generated size byte-identical, including the one above
   the upload limit; served correctly over HTTPS
-- pages and pretty permalinks load; plugin shortcode renders
+- pages and pretty permalinks load, including the custom post type and its
+  archive, with nobody saving *Settings → Permalinks*; plugin shortcode renders
+- `.htaccess` got WordPress's block and kept the host's own rule
 
 Negative cases, using an independent protocol client (`e2e/lib/client.mjs`),
 each followed by a check that the target did not change: wrong secret, unknown
@@ -94,6 +99,16 @@ default): content matches Studio, production's accounts, emails, roles and
 password hashes are unchanged, the production passwords still sign in and the
 Studio admin password does not, every post author exists, the site serves over
 HTTPS; then that deploy is rolled back too.
+
+Then WordPress in a **subfolder** of the same domain
+(`https://localhost:8443/projects/triztek`, its own tables in the same
+database, its own copy of the plugin and key), next to the main site, on Plain
+permalinks with no `.htaccess` of its own. After a deploy, a post, a page, the
+custom post type and its archive must be served by the subfolder site (not the
+parent folder's) and its `.htaccess` must have `RewriteBase /projects/triztek/`
+and keep the host's rule. Then a second deploy, the WordPress block is taken
+out of `.htaccess`, and the second deploy is rolled back: the same links must
+work again by themselves.
 
 With `--via-app`, both deploys and both rollbacks are done by the desktop app:
 the suite pastes the connection string into **Add target**, saves it (the

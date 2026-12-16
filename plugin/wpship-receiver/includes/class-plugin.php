@@ -11,6 +11,7 @@ class WPShip_Plugin {
 
 	public static function boot() {
 		WPShip_Maintenance::maybe_block();
+		WPShip_Permalinks::init();
 		add_action( 'rest_api_init', array( 'WPShip_REST', 'register' ) );
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_upgrade' ) );
 		add_action( 'wpship_daily_cleanup', array( __CLASS__, 'daily_cleanup' ) );

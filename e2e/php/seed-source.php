@@ -104,6 +104,21 @@ if ( is_wp_error( $post_id ) ) {
 }
 set_post_thumbnail( $post_id, $attachment_ids[1] );
 
+// A post of the fixture plugin's custom post type, served at /books/<slug>/.
+$book_id = wp_insert_post(
+	array(
+		'post_type'    => 'wpship_book',
+		'post_status'  => 'publish',
+		'post_title'   => 'Studio Field Guide',
+		'post_name'    => 'studio-field-guide',
+		'post_content' => '<p>A book from the custom post type. book-marker-from-studio</p>',
+	),
+	true
+);
+if ( is_wp_error( $book_id ) ) {
+	e2e_fail( $book_id->get_error_message() );
+}
+
 // Unicode content, to catch charset problems in the SQLite → MySQL move.
 wp_insert_post(
 	array(

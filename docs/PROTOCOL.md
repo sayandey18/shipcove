@@ -524,8 +524,16 @@ Afterwards `siteurl` and `home` are set to the production values.
   (access keys), `wpship_data_dir` and `wpship_db_version`. Every other option,
   including any other option whose name starts with `wpship_`, comes from the package.
 - `active_plugins` gets the receiver added and `sqlite-database-integration/load.php` removed.
-- `rewrite_rules` is deleted so WordPress rebuilds it on the next page load with
-  the new permalink settings; OPcache is reset after the file swap.
+- `rewrite_rules` is deleted, and at the end of the job (deploy and rollback) the
+  plugin leaves the option `wpship_flush_rewrite`. The next request to the site,
+  normally the client's `GET /deployments/{id}` right after the job, runs the new
+  site's plugins and theme; on `wp_loaded` it takes that option (once) and does a
+  full permalink flush, as *Settings → Permalinks → Save Changes* does: the
+  rewrite rules are rebuilt with every post type and taxonomy, and on Apache or
+  LiteSpeed the `# BEGIN WordPress` block in the site folder's `.htaccess` is
+  written for the site's own path (lines outside that block are kept). The
+  result is written to the job's log; if `.htaccess` cannot be written, the job
+  gets a warning. OPcache is reset after the file swap.
 
 ### 6.4 Users
 

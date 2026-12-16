@@ -14,3 +14,23 @@ add_shortcode(
 		return '<span class="wpship-marker">' . esc_html( get_option( 'e2efix_marker', 'missing' ) ) . '</span>';
 	}
 );
+
+// A custom post type with its own pretty URLs (/books/<slug>/ and the /books/
+// archive). Its rewrite rules exist only while this plugin is active, so the
+// suite can tell whether production's rules were rebuilt with the new site's
+// plugins loaded.
+add_action(
+	'init',
+	static function () {
+		register_post_type(
+			'wpship_book',
+			array(
+				'label'       => 'Books',
+				'public'      => true,
+				'has_archive' => true,
+				'rewrite'     => array( 'slug' => 'books' ),
+				'supports'    => array( 'title', 'editor' ),
+			)
+		);
+	}
+);
