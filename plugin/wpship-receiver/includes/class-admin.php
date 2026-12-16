@@ -13,7 +13,25 @@ class WPShip_Admin {
 
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'maintenance_notice' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( WPSHIP_RECEIVER_FILE ), array( __CLASS__, 'links' ) );
+	}
+
+	/**
+	 * On every wp-admin screen while maintenance mode is on: administrators can
+	 * still use the site, so tell them visitors can't, and where to turn it off.
+	 */
+	public static function maintenance_notice() {
+		if ( ! current_user_can( 'manage_options' ) || ! WPShip_Maintenance::is_on() ) {
+			return;
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && 'settings_page_' . self::SLUG === $screen->id ) {
+			return; // The settings page shows its own message and button.
+		}
+		echo '<div class="notice notice-warning"><p><strong>' . esc_html__( 'WPShip maintenance mode is on.', 'wpship-receiver' ) . '</strong> '
+			. esc_html__( 'Visitors see the maintenance page. As an administrator you can still use the site.', 'wpship-receiver' ) . ' '
+			. '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::SLUG ) ) . '">' . esc_html__( 'Turn it off under Settings › WPShip', 'wpship-receiver' ) . '</a></p></div>';
 	}
 
 	public static function links( $links ) {
@@ -100,7 +118,7 @@ class WPShip_Admin {
 				<form method="post">
 					<?php wp_nonce_field( 'wpship_admin' ); ?>
 					<input type="hidden" name="wpship_action" value="maintenance_off">
-					<p><strong>Maintenance mode is on.</strong> It turns off by itself when a deployment finishes or after 30 minutes. <?php submit_button( 'Turn off maintenance mode now', 'secondary', 'submit', false ); ?></p>
+					<p><strong>Maintenance mode is on.</strong> Visitors see the maintenance page; administrators can still use the site. It turns off by itself when a deployment finishes or after 30 minutes. <?php submit_button( 'Turn off maintenance mode now', 'secondary', 'submit', false ); ?></p>
 				</form>
 			<?php endif; ?>
 

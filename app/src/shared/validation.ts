@@ -58,6 +58,16 @@ export function validateTargetInput(input: TargetInput, requireSecret: boolean):
   return errors;
 }
 
+/**
+ * The errors a target form should show after its fields change. Before the
+ * first save attempt the form shows none. After it, every change validates the
+ * form again, so an error goes away as soon as its field is fixed (and a field
+ * that becomes wrong shows its error straight away).
+ */
+export function liveTargetErrors(input: TargetInput, requireSecret: boolean, attemptedSave: boolean): FieldErrors {
+  return attemptedSave ? validateTargetInput(input, requireSecret) : {};
+}
+
 export function hasErrors(errors: FieldErrors): boolean {
   return Object.keys(errors).length > 0;
 }

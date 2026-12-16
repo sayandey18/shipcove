@@ -83,11 +83,18 @@ try {
     await win.screenshot({ path: path.join(shots, file) });
     if (label === 'Plesk targets') {
       await win.getByRole('button', { name: 'Add target' }).click();
+      // Saving the empty form shows red errors; each one must clear as soon as its field is fixed.
+      await win.getByRole('button', { name: 'Save target' }).click();
+      const nameError = win.getByText('Give this target a name.');
+      await nameError.waitFor({ timeout: 5000 }).catch(() => problems.push('saving an empty add-target form showed no error'));
       await win.getByLabel('Name').fill('Company site');
+      if (await nameError.count()) problems.push('the Name error stayed after the name was filled in');
       // Nothing listens on this port, so every request fails fast and stays on this computer.
       await win.getByLabel('Production URL').fill('https://localhost:9');
       await win.getByLabel('Key ID').fill('wpk_3f9a1c2b7d4e5f60');
       await win.getByLabel('Shared secret').fill('x'.repeat(43));
+      const stillInvalid = await win.locator('input[aria-invalid="true"]').count();
+      if (stillInvalid) problems.push(`${stillInvalid} add-target field(s) kept a red error after being fixed`);
       await win.getByRole('button', { name: 'Save target' }).click();
       await win.waitForTimeout(600);
       

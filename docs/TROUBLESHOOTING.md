@@ -37,7 +37,7 @@ An error **without** that prefix came from something in front of the plugin
 | Fails at *db_import* | The SQL dump contains something the importer does not accept (see PROTOCOL.md §5), or a statement is above `max_allowed_packet` | Check the log line; production is untouched. Report the statement type |
 | Fails at any step before *swap* | See the log | Production was not touched; fix and publish again |
 | Fails at *swap* with `reverted: true` | A rename failed | Production was restored. Check disk/permissions in the log |
-| Site shows "Briefly unavailable for scheduled maintenance" | A publish was interrupted during the few seconds of the swap | Open WPShip and resume, or wait: it clears itself after 30 minutes |
+| Site shows "We are updating this site." | A publish was interrupted during the few seconds of the swap | Open WPShip and resume. Or log in to WordPress as an administrator (administrators can still use the site and wp-admin) and click **Turn off maintenance mode now** under **Settings → WPShip**. Or wait: it clears itself after 30 minutes |
 | Logged out after publishing | Users came from Studio | Log in with the Studio admin account, or publish with *keep production users* |
 | Images or links still point to `localhost` | Data in a format the rewriter does not change (base64, or serialized data that could not be parsed) | The log has a warning with a count; fix those values in wp-admin |
 

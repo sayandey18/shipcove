@@ -536,6 +536,151 @@ foreach ( $api_cases as $c ) {
 $_GET = array();
 unset( $_SERVER['REQUEST_URI'] );
 
+group( 'Maintenance mode lets administrators in' );
+$kind_cases = array(
+	array( '/', 'site' ),
+	array( '/about/?x=1', 'site' ),
+	array( '/projects/site/wp-login.php', 'login' ),
+	array( '/wp-login.php?action=logout', 'login' ),
+	array( '/wp-admin', 'admin' ),
+	array( '/wp-admin/', 'admin' ),
+	array( '/projects/site/wp-admin/options-general.php?page=wpship-receiver', 'admin' ),
+	array( '/wp-admin/admin-ajax.php', 'admin_action' ),
+	array( '/projects/site/wp-admin/admin-post.php', 'admin_action' ),
+	array( '/wp-json/wpship/v1/status', 'api' ),
+	array( '/xmlrpc.php', 'site' ),
+	array( '/wp-cron.php', 'site' ),
+	array( '/blog/wp-admin-tips/', 'site' ),
+);
+foreach ( $kind_cases as $c ) {
+	$_SERVER['REQUEST_URI'] = $c[0];
+	eq( wpship_guard_request_kind(), $c[1], 'request kind of ' . $c[0] );
+}
+unset( $_SERVER['REQUEST_URI'] );
+
+$_COOKIE = array( 'wordpress_test_cookie' => 'WP Cookie check' );
+ok( ! wpship_guard_has_login_cookie(), 'the test cookie is not a login' );
+$_COOKIE = array( 'wordpress_logged_in_0123456789abcdef' => 'admin|1|x|y' );
+ok( wpship_guard_has_login_cookie(), 'a wordpress_logged_in_ cookie counts as a possible login' );
+$_COOKIE = array();
+
+$decide_cases = array(
+	array( 'api', false, 'pass' ),
+	array( 'login', false, 'pass' ),
+	array( 'site', false, 'block' ),
+	array( 'admin_action', false, 'block' ),
+	array( 'admin', false, 'login' ),
+	array( 'site', true, 'user' ),
+	array( 'admin', true, 'user' ),
+	array( 'admin_action', true, 'user' ),
+);
+foreach ( $decide_cases as $c ) {
+	eq( wpship_guard_decide( $c[0], $c[1] ), $c[2], 'during maintenance, ' . $c[0] . ( $c[1] ? ' with' : ' without' ) . ' a login cookie: ' . $c[2] );
+}
+eq( wpship_guard_login_url( '/wp-admin/' ), '/wp-login.php?redirect_to=%2Fwp-admin%2F', 'login address for wp-admin at the top of the domain' );
+eq( wpship_guard_login_url( '/projects/site/wp-admin/options-general.php?page=wpship-receiver' ), '/projects/site/wp-login.php?redirect_to=%2Fprojects%2Fsite%2Fwp-admin%2Foptions-general.php%3Fpage%3Dwpship-receiver', 'login address for wp-admin in a subfolder, coming back to the same screen' );
+ok( 0 === strpos( wpship_guard_login_url( '/x/..//evil.example/wp-admin/' ), '/x/..//evil.example/wp-login.php' ) && 0 === strpos( wpship_guard_login_url( '//evil.example/wp-admin/' ), '/wp-login.php?' ), 'login address never points at another host' );
+$_SERVER['REQUEST_URI'] = '//evil.example//wp-admin/';
+ok( 0 === strpos( wpship_guard_login_url( $_SERVER['REQUEST_URI'] ), '/' ) && 0 !== strpos( wpship_guard_login_url( $_SERVER['REQUEST_URI'] ), '//' ), 'login address for a request starting with // stays on this site (' . wpship_guard_login_url( $_SERVER['REQUEST_URI'] ) . ')' );
+unset( $_SERVER['REQUEST_URI'] );
+eq( wpship_guard_login_url( '/projects/site/wp-admin' ), '/projects/site/wp-login.php?redirect_to=%2Fprojects%2Fsite%2Fwp-admin', 'login address for /wp-admin without a slash' );
+
+// The guard as a web server runs it: PHP's built-in server, a stand-in for
+// WordPress that loads the installed guard like wp-settings.php loads
+// must-use plugins, then fires plugins_loaded with a user taken from a cookie.
+$web = tmpdir();
+mkdir( $web . '/wp-content' );
+mkdir( $web . '/wp-content/mu-plugins' );
+file_put_contents( $web . '/wp-content/mu-plugins/wpship-guard.php', (string) $guard );
+file_put_contents(
+	$web . '/router.php',
+	'<?php
+define( "ABSPATH", __DIR__ . "/" );
+define( "WP_CONTENT_DIR", __DIR__ . "/wp-content" );
+define( "WP_PLUGIN_DIR", __DIR__ . "/wp-content/plugins" );
+$GLOBALS["hooks"] = array();
+function add_action( $hook, $cb, $prio = 10 ) { $GLOBALS["hooks"][ $hook ][ $prio ][] = $cb; }
+function add_filter( $hook, $cb, $prio = 10 ) { add_action( $hook, $cb, $prio ); }
+function do_action( $hook ) { if ( empty( $GLOBALS["hooks"][ $hook ] ) ) { return; } ksort( $GLOBALS["hooks"][ $hook ] ); foreach ( $GLOBALS["hooks"][ $hook ] as $cbs ) { foreach ( $cbs as $cb ) { call_user_func( $cb ); } } }
+$role = "";
+foreach ( $_COOKIE as $k => $v ) { if ( 0 === strpos( $k, "wordpress_logged_in_" ) ) { $role = (string) $v; } }
+function is_user_logged_in() { global $role; return "administrator" === $role || "subscriber" === $role; }
+function current_user_can( $cap ) { global $role; return "manage_options" === $cap && "administrator" === $role; }
+require WP_CONTENT_DIR . "/mu-plugins/wpship-guard.php";
+echo "PLUGINS-LOADING\n";
+do_action( "plugins_loaded" );
+echo "WORDPRESS-PAGE\n";
+'
+);
+$sock = stream_socket_server( 'tcp://127.0.0.1:0' );
+$port = (int) substr( strrchr( stream_socket_get_name( $sock, false ), ':' ), 1 );
+fclose( $sock );
+$server = proc_open( array( PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $web, $web . '/router.php' ), array( array( 'pipe', 'r' ), array( 'file', $web . '/server.log', 'a' ), array( 'file', $web . '/server.log', 'a' ) ), $pipes );
+$http = function ( $path, $role = '' ) use ( $port ) {
+	$ctx = stream_context_create(
+		array(
+			'http' => array(
+				'ignore_errors'   => true,
+				'follow_location' => 0,
+				'header'          => '' !== $role ? 'Cookie: wordpress_logged_in_abc=' . $role : '',
+			),
+		)
+	);
+	$body = @file_get_contents( 'http://127.0.0.1:' . $port . $path, false, $ctx );
+	$hdrs = isset( $http_response_header ) ? $http_response_header : array();
+	$code = 0;
+	$loc  = '';
+	foreach ( $hdrs as $h ) {
+		if ( preg_match( '#^HTTP/\S+\s+(\d+)#', $h, $m ) ) {
+			$code = (int) $m[1];
+		} elseif ( 0 === stripos( $h, 'Location:' ) ) {
+			$loc = trim( substr( $h, 9 ) );
+		}
+	}
+	return array( $code, (string) $body, $loc );
+};
+for ( $i = 0; $i < 50 && 0 === $http( '/' )[0]; $i++ ) {
+	usleep( 100000 );
+}
+eq( $http( '/' )[0], 200, 'test server: no maintenance flag, the site loads' );
+file_put_contents( $web . '/wp-content/wpship-maintenance.flag', (string) time() );
+$r = $http( '/' );
+ok( 503 === $r[0] && false !== strpos( $r[1], 'We are updating this site.' ) && false === strpos( $r[1], 'PLUGINS-LOADING' ), 'maintenance: a visitor gets the maintenance page before any plugin loads' );
+$r = $http( '/wp-admin/admin-ajax.php' );
+eq( $r[0], 503, 'maintenance: admin-ajax without a login is blocked' );
+$r = $http( '/wp-admin/options-general.php?page=wpship-receiver' );
+ok( 302 === $r[0] && '/wp-login.php?redirect_to=%2Fwp-admin%2Foptions-general.php%3Fpage%3Dwpship-receiver' === $r[2], 'maintenance: wp-admin without a login goes to the login page (' . $r[0] . ' ' . $r[2] . ')' );
+$r = $http( '/wp-login.php' );
+ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: the login page works' );
+$r = $http( '/wp-json/wpship/v1/status' );
+ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: the WPShip API works' );
+$r = $http( '/wp-admin/options-general.php?page=wpship-receiver', 'administrator' );
+ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: an administrator can open Settings > WPShip' );
+$r = $http( '/wp-admin/admin-ajax.php', 'administrator' );
+eq( $r[0], 200, 'maintenance: admin-ajax works for an administrator' );
+$r = $http( '/', 'administrator' );
+eq( $r[0], 200, 'maintenance: an administrator can view the site' );
+$r = $http( '/', 'subscriber' );
+ok( 503 === $r[0] && false === strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: a logged-in subscriber gets the maintenance page' );
+$r = $http( '/wp-admin/', 'subscriber' );
+eq( $r[0], 503, 'maintenance: a subscriber cannot use wp-admin' );
+$r = $http( '/wp-admin/', 'expired' );
+ok( 302 === $r[0] && 0 === strpos( $r[2], '/wp-login.php?redirect_to=' ), 'maintenance: wp-admin with an expired login cookie goes to the login page' );
+file_put_contents( $web . '/wp-content/wpship-maintenance.flag', (string) ( time() - 1801 ) );
+eq( $http( '/' )[0], 200, 'maintenance: a flag older than 30 minutes is ignored' );
+unlink( $web . '/wp-content/wpship-maintenance.flag' );
+proc_terminate( $server );
+proc_close( $server );
+
+group( 'Updating the plugin updates the installed guard' );
+define( 'WPSHIP_RECEIVER_DIR', $plugin_dir );
+$mu = tmpdir();
+file_put_contents( $mu . '/wpship-guard.php', "<?php\n/**\n * Plugin Name: WPShip Guard\n * Version: 1.0.1\n */\n// old guard that locks administrators out\n" );
+ok( WPShip_Maintenance::install_guard( $mu ), 'install_guard() over an older guard succeeds' );
+eq( file_get_contents( $mu . '/wpship-guard.php' ), $guard, 'the older guard is replaced with this version' );
+ok( WPShip_Maintenance::install_guard( $mu ), 'installing again when it is current is a no-op' );
+eq( glob( $mu . '/.wpship-guard-*' ), array(), 'no temporary files are left behind' );
+
 // ---------------------------------------------------------------------------
 group( 'Data folder for packages and backups' );
 eq( WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/', '' ), array( '/var/www/vhosts/example.net/private', 'wpship' ), 'site at the top of its domain: private/wpship next to httpdocs' );
