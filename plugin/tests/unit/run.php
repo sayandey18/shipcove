@@ -16,6 +16,8 @@ require $inc . 'class-sql-reader.php';
 require $inc . 'class-sql-importer.php';
 require $inc . 'class-search-replace.php';
 require $inc . 'class-auth.php';
+require $inc . 'class-maintenance.php';
+require $inc . 'class-storage.php';
 
 $GLOBALS['passed'] = 0;
 $GLOBALS['failed'] = array();
@@ -471,6 +473,86 @@ $sr3 = new WPShip_Search_Replace( 'http://localhost:8881/sub', 'https://example.
 eq( $sr3->replace( 'http://localhost:8881/sub/page http://localhost:8881/subway http://localhost:8881/other' ), 'https://example.com/page http://localhost:8881/subway http://localhost:8881/other', 'source URL with a path only replaces that path' );
 
 ok( $sr->might_match( 'xx LOCALHOST:8881 yy' ) && ! $sr->might_match( 'nothing' ), 'quick pre-check finds the host' );
+
+$sr4 = new WPShip_Search_Replace( 'http://localhost:8881', 'https://example.net/projects/site' );
+eq( $sr4->replace( 'http://localhost:8881/wp-content/a.jpg http://localhost:8881' ), 'https://example.net/projects/site/wp-content/a.jpg https://example.net/projects/site', 'target in a subfolder of its domain: plain URLs' );
+eq( $sr4->replace( '{"u":"http:\\/\\/localhost:8881\\/p"}' ), '{"u":"https:\\/\\/example.net\\/projects\\/site\\/p"}', 'target in a subfolder: JSON-escaped URLs' );
+$un4 = unserialize( $sr4->replace( serialize( array( 'home' => 'http://localhost:8881/', 'img' => '//localhost:8881/x.png' ) ) ) );
+ok( is_array( $un4 ) && 'https://example.net/projects/site/' === $un4['home'] && '//example.net/projects/site/x.png' === $un4['img'], 'target in a subfolder: serialized data keeps valid lengths' );
+
+// ---------------------------------------------------------------------------
+group( 'Plugin headers (what WordPress sees after an upload)' );
+// After Plugins > Add New > Upload Plugin, WordPress points the Activate
+// button at the first file, by plugin name, that get_plugins('/<folder>')
+// finds: every .php file in the folder and one folder below it that has a
+// "Plugin Name:" header. Activation then accepts only files at most one folder
+// deep in wp-content/plugins. So the main file must be the only one.
+$plugin_dir = dirname( __DIR__, 2 ) . '/wpship-receiver';
+$with_names = array();
+foreach ( array_merge( glob( $plugin_dir . '/*.php' ), glob( $plugin_dir . '/*/*.php' ) ) as $file ) {
+	$data = file_get_contents( $file, false, null, 0, 8192 );
+	$data = str_replace( "\r", "\n", $data );
+	// The pattern WordPress' get_file_data() uses for each header.
+	if ( preg_match( '/^(?:[ \t]*<\?php)?[ \t\/*#@]*' . preg_quote( 'Plugin Name', '/' ) . ':(.*)$/mi', $data, $m ) && '' !== trim( $m[1] ) ) {
+		$with_names[] = substr( $file, strlen( $plugin_dir ) + 1 );
+	}
+}
+eq( $with_names, array( 'wpship-receiver.php' ), 'only wpship-receiver.php carries a plugin header' );
+
+preg_match( '/^ \* Version:\s*([0-9.]+)/m', file_get_contents( $plugin_dir . '/wpship-receiver.php' ), $vm );
+define( 'WPSHIP_RECEIVER_VERSION', $vm[1] );
+ok( false !== strpos( file_get_contents( $plugin_dir . '/wpship-receiver.php' ), "define( 'WPSHIP_RECEIVER_VERSION', '" . $vm[1] . "' );" ), 'version constant matches the header (' . $vm[1] . ')' );
+preg_match( '/^Stable tag:\s*([0-9.]+)/m', file_get_contents( $plugin_dir . '/readme.txt' ), $sm );
+eq( isset( $sm[1] ) ? $sm[1] : null, $vm[1], 'readme.txt stable tag matches the plugin version' );
+
+group( 'Must-use guard' );
+$guard = WPShip_Maintenance::guard_contents( $plugin_dir . '/mu/wpship-guard.php' );
+ok( is_string( $guard ) && 0 === strpos( $guard, "<?php\n/**\n * Plugin Name: WPShip Guard\n" ), 'installed guard starts with its plugin header' );
+ok( false !== strpos( (string) $guard, ' * Version: ' . WPSHIP_RECEIVER_VERSION . "\n" ), 'installed guard carries the receiver version' );
+ok( 1 === substr_count( (string) $guard, 'Plugin Name:' ) && false === strpos( (string) $guard, 'has no plugin header on purpose' ), 'source comment is replaced, one header only' );
+ok( false !== strpos( (string) $guard, "define( 'WPSHIP_GUARD_LOADED', true );" ), 'installed guard keeps the code' );
+eq( WPShip_Maintenance::guard_contents( $plugin_dir . '/no-such-file.php' ), false, 'missing source gives false' );
+$gdir = tmpdir();
+file_put_contents( $gdir . '/wpship-guard.php', (string) $guard );
+exec( escapeshellarg( PHP_BINARY ) . ' -l ' . escapeshellarg( $gdir . '/wpship-guard.php' ) . ' 2>&1', $lint_out, $lint_rc );
+eq( $lint_rc, 0, 'installed guard is valid PHP' );
+// Load it (no flags present, so it does nothing) and check its API test on
+// sites at the top of a domain and in a subfolder of one.
+define( 'WP_CONTENT_DIR', $gdir );
+define( 'WP_PLUGIN_DIR', $gdir . '/plugins' );
+require $gdir . '/wpship-guard.php';
+$api_cases = array(
+	array( '/wp-json/wpship/v1/status', array(), true ),
+	array( '/projects/site/wp-json/wpship/v1/status', array(), true ),
+	array( '/projects/site/?rest_route=/wpship/v1/status', array( 'rest_route' => '/wpship/v1/status' ), true ),
+	array( '/projects/site/', array(), false ),
+	array( '/projects/site/wp-json/wp/v2/posts', array(), false ),
+);
+foreach ( $api_cases as $c ) {
+	$_SERVER['REQUEST_URI'] = $c[0];
+	$_GET                   = $c[1];
+	eq( wpship_guard_is_api_request(), $c[2], 'guard: ' . $c[0] . ( $c[2] ? ' is' : ' is not' ) . ' a WPShip API request' );
+}
+$_GET = array();
+unset( $_SERVER['REQUEST_URI'] );
+
+// ---------------------------------------------------------------------------
+group( 'Data folder for packages and backups' );
+eq( WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/', '' ), array( '/var/www/vhosts/example.net/private', 'wpship' ), 'site at the top of its domain: private/wpship next to httpdocs' );
+eq( WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs', '/' ), array( '/var/www/vhosts/example.net/private', 'wpship' ), 'a bare "/" path is the top of the domain' );
+$a = WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/projects/triztek/', '/projects/triztek' );
+$b = WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/projects/other/', '/projects/other' );
+ok( is_array( $a ) && '/var/www/vhosts/example.net/private' === $a[0] && 1 === preg_match( '/^wpship-projects-triztek-[0-9a-f]{6}$/', $a[1] ), 'site in a subfolder: the domain\'s private folder, outside httpdocs (' . ( is_array( $a ) ? $a[1] : 'null' ) . ')' );
+ok( is_array( $a ) && is_array( $b ) && $a[0] === $b[0] && $a[1] !== $b[1], 'sites side by side in one domain get separate folders' );
+$c1 = WPShip_Storage::private_data_path( '/srv/h/projects/a-b/', '/projects/a-b' );
+$c2 = WPShip_Storage::private_data_path( '/srv/h/projects-a/b/', '/projects-a/b' );
+ok( $c1[1] !== $c2[1], 'paths that look alike as folder names still get separate folders' );
+eq( WPShip_Storage::private_data_path( 'C:\\Inetpub\\vhosts\\example.net\\httpdocs\\projects\\site\\', '/projects/site' )[0], 'C:/Inetpub/vhosts/example.net/private', 'Windows paths' );
+eq( WPShip_Storage::private_data_path( '/var/www/html/', '/projects/site' ), null, 'folder that does not match the address: no private folder' );
+eq( WPShip_Storage::private_data_path( '/site', '/site' ), null, 'no room for a document root: no private folder' );
+ok( WPShip_Storage::is_shared_legacy_dir( '/h/httpdocs/projects/private/wpship', '/h/httpdocs/projects/site/', '/projects/site' ), '1.0.0 folder of a subfolder site (shared, inside httpdocs) is not reused' );
+ok( ! WPShip_Storage::is_shared_legacy_dir( '/h/private/wpship', '/h/httpdocs/', '' ), '1.0.0 folder of a site at the top of its domain is kept' );
+ok( ! WPShip_Storage::is_shared_legacy_dir( '/h/private/wpship-projects-site-abcdef', '/h/httpdocs/projects/site/', '/projects/site' ), 'the new per-site folder is kept' );
 
 // ---------------------------------------------------------------------------
 group( 'Request signing (test vector from docs/PROTOCOL.md)' );

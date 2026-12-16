@@ -56,18 +56,64 @@ class WPShip_Maintenance {
 		return WPSHIP_RECEIVER_DIR . '/mu/' . self::GUARD;
 	}
 
+	/**
+	 * The must-use plugin as it is written to mu-plugins: the source file with
+	 * its plugin header added. The source carries no header so that WordPress
+	 * never mistakes it for the receiver's main file (see mu/wpship-guard.php).
+	 *
+	 * @param string|null $src Source file (tests pass their own).
+	 * @return string|false
+	 */
+	public static function guard_contents( $src = null ) {
+		$src  = $src ? $src : self::guard_source();
+		$body = @file_get_contents( $src ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( ! is_string( $body ) || 0 !== strpos( $body, '<?php' ) ) {
+			return false;
+		}
+		$body = ltrim( substr( $body, 5 ), "\r\n" );
+		// Drop the source's own comment block; the header below replaces it.
+		if ( 0 === strpos( $body, '/**' ) ) {
+			$end = strpos( $body, '*/' );
+			if ( false !== $end ) {
+				$body = ltrim( substr( $body, $end + 2 ), "\r\n" );
+			}
+		}
+		$version = defined( 'WPSHIP_RECEIVER_VERSION' ) ? WPSHIP_RECEIVER_VERSION : '0';
+		// Built from pieces so that this file itself never holds a line that
+		// WordPress would read as a plugin header.
+		$header = "<?php\n/**\n"
+			. ' * Plugin' . " Name: WPShip Guard\n"
+			. " * Description: Installed by WPShip Receiver. Shows a maintenance page while a deployment swaps files and tables, and keeps the receiver loaded during a deployment. Safe to delete when WPShip Receiver is not installed.\n"
+			. ' * Version: ' . $version . "\n"
+			. " */\n\n";
+		return $header . $body;
+	}
+
 	/** Install or update the guard in the given mu-plugins directory. */
 	public static function install_guard( $mu_dir = null ) {
 		$mu_dir = $mu_dir ? $mu_dir : WPMU_PLUGIN_DIR;
 		if ( ! is_dir( $mu_dir ) && ! wp_mkdir_p( $mu_dir ) ) {
 			return false;
 		}
-		$target = $mu_dir . '/' . self::GUARD;
-		$src    = self::guard_source();
-		if ( is_file( $target ) && md5_file( $target ) === md5_file( $src ) ) {
+		$target   = $mu_dir . '/' . self::GUARD;
+		$contents = self::guard_contents();
+		if ( false === $contents ) {
+			return false;
+		}
+		if ( is_file( $target ) && @file_get_contents( $target ) === $contents ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
 			return true;
 		}
-		return @copy( $src, $target ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		// Write next to it and rename, so a request never loads a half-written file.
+		$tmp = $mu_dir . '/.wpship-guard-' . bin2hex( random_bytes( 6 ) ) . '.tmp';
+		if ( strlen( $contents ) !== @file_put_contents( $tmp, $contents ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			return false;
+		}
+		if ( ! @rename( $tmp, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			return false;
+		}
+		return true;
 	}
 
 	public static function remove_guard() {
