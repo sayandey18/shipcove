@@ -45,6 +45,14 @@ should work in theory. It is updated with each release.
   deployed. Other folders in `wp-content` are skipped.
 - Backups are on the same server as the site and only the 3 most recent are
   kept. Keep Plesk's own backups as well.
+- **WordPress in a subfolder of its domain** (`https://example.com/projects/site`)
+  is covered by the plugin's unit tests, not by a full publish in the
+  end-to-end suite. New installs keep their backups in the domain's `private`
+  folder, one folder per site. A site that already had plugin 1.0.0 keeps the
+  data folder 1.0.0 chose (usually a protected `wp-content/wpship-data-…`
+  folder), except a `private` folder inside the document root shared with
+  neighbouring sites: that one is left behind on upgrade, so backups made
+  before the upgrade can no longer be rolled back to from the app.
 - The app must stay open during a publish; the server does no work in the background.
 
 ## Distribution
