@@ -15,6 +15,7 @@ class WPShip_Plugin {
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_upgrade' ) );
 		add_action( 'wpship_daily_cleanup', array( __CLASS__, 'daily_cleanup' ) );
 		if ( is_admin() ) {
+			add_action( 'admin_init', array( 'WPShip_Maintenance', 'refresh_guard' ) );
 			WPShip_Admin::init();
 		}
 	}

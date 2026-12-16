@@ -4,7 +4,7 @@ import { EngineBanner } from '../components/EngineBanner';
 import { Badge, Button, EmptyState, ErrorBox, Field, Modal, PageHeader, Spinner } from '../components/ui';
 import { formatBytes, formatDateTime } from '../format';
 import { useStore } from '../state/store';
-import { hasErrors, parseConnectionString, validateTargetInput, type FieldErrors } from '../../shared/validation';
+import { hasErrors, liveTargetErrors, parseConnectionString, validateTargetInput, type FieldErrors } from '../../shared/validation';
 import type { AppErrorPayload, TargetInput, TargetPublic } from '../../shared/types';
 
 type Editing = { mode: 'create' } | { mode: 'edit'; target: TargetPublic };
@@ -150,13 +150,21 @@ function TargetForm({ editing, onClose, onSaved }: { editing: Editing; onClose: 
     secret: '',
   });
   const [errors, setErrors] = useState<FieldErrors>({});
+  // Set on the first save attempt; from then on every change re-checks the
+  // form, so a red error clears as soon as its field is fixed.
+  const [attemptedSave, setAttemptedSave] = useState(false);
   const [connection, setConnection] = useState('');
   const [connectionError, setConnectionError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<AppErrorPayload | null>(null);
   const isCreate = editing.mode === 'create';
 
-  const set = (k: keyof TargetInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const update = (next: TargetInput) => {
+    setForm(next);
+    setErrors(liveTargetErrors(next, isCreate, attemptedSave));
+  };
+
+  const set = (k: keyof TargetInput) => (e: React.ChangeEvent<HTMLInputElement>) => update({ ...form, [k]: e.target.value });
 
   const applyConnection = (value: string) => {
     setConnection(value);
@@ -170,13 +178,14 @@ function TargetForm({ editing, onClose, onSaved }: { editing: Editing; onClose: 
       return;
     }
     setConnectionError(undefined);
-    setForm((f) => ({ ...f, ...parsed, name: f.name || hostnameOf(parsed.productionUrl) }));
+    update({ ...form, ...parsed, name: form.name || hostnameOf(parsed.productionUrl) });
     // The string holds the secret; don't keep a second copy in the form.
     setConnection('');
   };
 
   const save = async () => {
     const v = validateTargetInput(form, isCreate);
+    setAttemptedSave(true);
     setErrors(v);
     if (hasErrors(v)) return;
     setSaving(true);
