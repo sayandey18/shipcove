@@ -563,7 +563,10 @@ failed/cancelled job files and uploads idle for 24 hours.
 
 Storage location: `WPSHIP_DATA_DIR` if defined; otherwise `../private/wpship`
 next to the WordPress root when that directory exists and is on the same
-filesystem (Plesk's `private` folder is outside the web root); otherwise
+filesystem (Plesk's `private` folder is outside the web root). A site installed
+in a subfolder of the document root gets its own folder there instead,
+`private/wpship-<folder>-<6 hex>`, so two sites on one domain never share
+backups. Otherwise
 `wp-content/wpship-data-<random>/` protected by `.htaccess`, `web.config` and
 `index.php`, with dumps stored as `.sql.php` files that start with
 `<?php exit; ?>` so a web server that ignores `.htaccess` (nginx) still cannot

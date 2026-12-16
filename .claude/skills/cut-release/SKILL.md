@@ -1,0 +1,66 @@
+---
+name: cut-release
+description: Prepare and publish a new WPShip version (desktop app installer + receiver plugin ZIP) through the Release workflow. Use only when the project owner asks for a release.
+---
+
+# Cut a WPShip release
+
+A release is a GitHub release with `WPShip-Setup-<version>.exe`,
+`wpship-receiver-<plugin version>.zip` and `SHA256SUMS`. It is built from the
+artifacts of a green CI run on `main`, never on a laptop. Only release when the
+owner asks.
+
+## 1. Prepare a version PR
+
+On a branch `wpship/release-v<version>`:
+
+1. Pick the version. Bug fixes bump the patch (`0.2.1` → `0.2.2`), new
+   features the minor. The tag is `v` + the app version.
+2. App version: set `"version"` in `app/package.json` and **both** `"version"`
+   fields at the top of `app/package-lock.json`. Do not change the engine
+   version (it stays `0.1.0`).
+3. If the plugin changed since the last release and has not been bumped yet,
+   follow `.claude/skills/build-plugin-zip/SKILL.md` first.
+4. Write `docs/release-notes/v<version>.md`. Copy the shape of the latest one:
+   - the bold test-release banner (keep it while WPShip is untested on a real
+     Plesk server),
+   - `## What's fixed` / `## What's new`, in plain words, what a user notices,
+   - `## Updating from v<previous>` (reinstall the app; upload the new plugin
+     ZIP if the plugin changed, and its version),
+   - `## What to download`,
+   - `## What was tested` (the CI and e2e runs on the release commit),
+   - `## Known limits` (link `docs/KNOWN-LIMITATIONS.md`).
+5. Update `docs/TESTING.md`, `docs/TROUBLESHOOTING.md` or
+   `docs/KNOWN-LIMITATIONS.md` if the release changes them.
+6. Run every package's checks (root `AGENTS.md`), open the PR, get it
+   reviewed and merged.
+
+## 2. Run the Release workflow
+
+After the merge commit's CI run on `main` is green:
+
+```bash
+gh api -X POST repos/sayanmatrix/WPShip/actions/workflows/release.yml/dispatches \
+  -f ref=main -f 'inputs[tag]=v<version>'
+# add -F 'inputs[prerelease]=false' only when the owner says it is a full release
+```
+
+The workflow refuses to run if the tag does not match `app/package.json`, the
+plugin's `.sha256` or the release notes are missing, the tag or release
+already exists, or there is no successful CI push run on that commit. It then
+checks the plugin ZIP against the committed checksum, writes `SHA256SUMS`,
+publishes (pre-release by default) and downloads the files again to verify
+them.
+
+## 3. Check it yourself
+
+1. Watch the run: `gh api repos/sayanmatrix/WPShip/actions/workflows/release.yml/runs?per_page=1`.
+2. List the release assets:
+   `gh api repos/sayanmatrix/WPShip/releases/tags/v<version>`.
+3. Download each asset into a new empty folder through the REST asset API
+   (`gh api -H 'Accept: application/octet-stream' repos/sayanmatrix/WPShip/releases/assets/<id> > <name>`;
+   `gh release download` needs GraphQL, which may be blocked) and run
+   `sha256sum -c SHA256SUMS`.
+4. Confirm the plugin ZIP's checksum equals `plugin/dist/wpship-receiver-<plugin version>.zip.sha256`.
+
+Report the release link, the two file names and that the checksums matched.
