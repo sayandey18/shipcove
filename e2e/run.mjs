@@ -151,8 +151,12 @@ async function main() {
     const listing = run('unzip', ['-Z1', pluginZip], { quiet: true }).stdout.split('\n').filter(Boolean);
     const folder = listing[0].split('/')[0];
     compose(['cp', pluginZip, 'target:/tmp/wpship-receiver.zip']);
-    execIn('target', ['bash', '-c', `cd /var/www/html/wp-content/plugins && rm -rf ${folder} && php -r '$z=new ZipArchive; if($z->open("/tmp/wpship-receiver.zip")!==true) exit(1); $z->extractTo("."); $z->close();' && chown -R www-data:www-data ${folder}`]);
-    const basename = execIn('target', ['php', '/e2e/php/find-plugin.php', folder], { quiet: true, host: 'localhost:8443' }).stdout.trim();
+    execIn('target', ['bash', '-c', `rm -rf /var/www/html/wp-content/plugins/${folder}`]);
+    // Install it the way Plugins > Add New Plugin > Upload Plugin does, and
+    // activate the file that screen's Activate button points at.
+    const basename = execIn('target', ['php', '/e2e/php/upload-plugin.php', '/tmp/wpship-receiver.zip'], { quiet: true, host: 'localhost:8443' }).stdout.trim().split('\n').pop();
+    if (basename !== `${folder}/wpship-receiver.php`) throw new Error(`after upload, WordPress's Activate button points at ${basename}, expected ${folder}/wpship-receiver.php`);
+    execIn('target', ['bash', '-c', `chown -R www-data:www-data /var/www/html/wp-content/plugins/${folder} && if [ -d /var/www/html/wp-content/upgrade ]; then chown -R www-data:www-data /var/www/html/wp-content/upgrade; fi`]);
     execIn('target', ['php', '/e2e/php/activate-plugin.php', basename], { host: 'localhost:8443' });
     return { folder, basename };
   });

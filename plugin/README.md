@@ -7,7 +7,7 @@ back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 ## Install it on your Plesk site
 
-1. Download `dist/wpship-receiver-1.0.0.zip` from this repository.
+1. Download `dist/wpship-receiver-1.0.1.zip` from this repository.
 2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
    the ZIP, then **Activate**.
 3. Open **Settings → WPShip**. Under **Server checks** there should be no
@@ -25,6 +25,12 @@ To stop the desktop app from deploying, revoke its key on the same page.
   `httpdocs`. The plugin uses `private/wpship` automatically, which the web
   server cannot serve. To choose another place add
   `define( 'WPSHIP_DATA_DIR', '/path/outside/the/web/root' );` to `wp-config.php`.
+- **WordPress in a subfolder** (for example `https://example.com/projects/site`,
+  with other sites in folders beside it) works the same way. Use the full
+  address, folder included, in the desktop app (the connection string already
+  has it). Each site keeps its backups in its own folder inside the domain's
+  `private` folder, such as `private/wpship-projects-site-1a2b3c`. Each site
+  needs its own copy of the plugin and its own access key.
 - **Upload size.** Packages are sent in pieces of half of PHP's `post_max_size`
   (at most 8 MB), so the PHP upload limits in Plesk do not need changing.
 - **Web application firewall.** If ModSecurity or a security plugin blocks the
@@ -39,7 +45,7 @@ To stop the desktop app from deploying, revoke its key on the same page.
 
 | Constant | Default | What it does |
 |---|---|---|
-| `WPSHIP_DATA_DIR` | `../private/wpship` when it exists | Where packages and backups are stored |
+| `WPSHIP_DATA_DIR` | `private/wpship` next to `httpdocs` when it exists (`private/wpship-<folder>-<id>` for a site in a subfolder) | Where packages and backups are stored |
 | `WPSHIP_KEEP_BACKUPS` | `3` | How many backups to keep |
 | `WPSHIP_CHUNK_BYTES` | half of `post_max_size`, at most 8 MB | Size of each upload piece |
 | `WPSHIP_STEP_SECONDS` | `20` | Work done per request, in seconds (min 5) |
@@ -72,7 +78,7 @@ they continue where they stopped if a request is cut off.
 composer test        # or: php tests/unit/run.php
 ```
 
-Unit tests (156) cover package checks (zip-slip, symlinks, zip bombs, checksum
+Unit tests (184) cover package checks (zip-slip, symlinks, zip bombs, checksum
 mismatches and more), the SQL reader and importer rules, URL replacement in
 serialized and JSON data, and the signing test vector.
 

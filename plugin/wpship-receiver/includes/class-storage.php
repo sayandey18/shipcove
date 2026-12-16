@@ -31,13 +31,17 @@ class WPShip_Storage {
 		if ( defined( 'WPSHIP_DATA_DIR' ) && WPSHIP_DATA_DIR ) {
 			$candidates[] = array( untrailingslashit( WPSHIP_DATA_DIR ), false );
 		} else {
-			$saved = get_option( self::OPTION_DIR );
-			if ( is_string( $saved ) && '' !== $saved ) {
+			$site_path = (string) wp_parse_url( site_url(), PHP_URL_PATH );
+			$saved     = get_option( self::OPTION_DIR );
+			if ( is_string( $saved ) && '' !== $saved && ! self::is_shared_legacy_dir( $saved, ABSPATH, $site_path ) ) {
 				$candidates[] = array( $saved, 0 === strpos( $saved, $content . '/' ) );
 			}
-			$private = dirname( untrailingslashit( ABSPATH ) ) . '/private';
-			if ( @is_dir( $private ) && @is_writable( $private ) && self::same_device( $private, $content ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-				$candidates[] = array( $private . '/wpship', false );
+			$spot = self::private_data_path( ABSPATH, $site_path );
+			if ( $spot ) {
+				list( $private, $name ) = $spot;
+				if ( @is_dir( $private ) && @is_writable( $private ) && self::same_device( $private, $content ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+					$candidates[] = array( $private . '/' . $name, false );
+				}
 			}
 			$candidates[] = array( $content . '/wpship-data-' . WPShip_Util::random_token( 12 ), true );
 		}
@@ -64,6 +68,58 @@ class WPShip_Storage {
 			return $path;
 		}
 		throw new RuntimeException( 'No writable data directory for WPShip. Define WPSHIP_DATA_DIR in wp-config.php.' );
+	}
+
+	/**
+	 * Where WPShip's data goes inside the hosting account's "private" folder,
+	 * which Plesk creates next to the domain's document root (httpdocs) and the
+	 * web server never serves.
+	 *
+	 * WordPress at the top of the domain (site address with no path): the
+	 * folder next to WordPress' own folder, private/wpship, as before.
+	 * WordPress in a subfolder of the domain (https://example.com/projects/site),
+	 * often one of several sites side by side: the domain's private folder,
+	 * with one folder per site (private/wpship-projects-site-1a2b3c), so sites
+	 * never share packages or backups.
+	 *
+	 * @param string $abspath   WordPress' folder (ABSPATH).
+	 * @param string $site_path Path part of the site address, '' or '/projects/site'.
+	 * @return array|null array( private folder, folder name inside it ), or null
+	 *                    when WordPress' folder does not match its address, so the
+	 *                    document root cannot be worked out.
+	 */
+	public static function private_data_path( $abspath, $site_path ) {
+		$abspath   = rtrim( str_replace( '\\', '/', (string) $abspath ), '/' );
+		$site_path = trim( str_replace( '\\', '/', (string) $site_path ), '/' );
+		if ( '' === $abspath ) {
+			return null;
+		}
+		if ( '' === $site_path ) {
+			return array( dirname( $abspath ) . '/private', 'wpship' );
+		}
+		$suffix = '/' . rawurldecode( $site_path );
+		if ( strlen( $abspath ) <= strlen( $suffix ) || substr( $abspath, -strlen( $suffix ) ) !== $suffix ) {
+			return null;
+		}
+		$docroot = substr( $abspath, 0, -strlen( $suffix ) );
+		$slug    = strtolower( trim( (string) preg_replace( '/[^A-Za-z0-9]+/', '-', $site_path ), '-' ) );
+		$slug    = substr( $slug, 0, 60 );
+		$name    = 'wpship-' . ( '' !== $slug ? $slug . '-' : '' ) . substr( md5( strtolower( $site_path ) ), 0, 6 );
+		return array( dirname( $docroot ) . '/private', $name );
+	}
+
+	/**
+	 * True for the data folder that version 1.0.0 picked for a WordPress in a
+	 * subfolder of its domain: a "private" folder next to WordPress' folder.
+	 * That folder is inside the domain's document root and shared by every
+	 * site beside it, so it is not used again.
+	 */
+	public static function is_shared_legacy_dir( $dir, $abspath, $site_path ) {
+		if ( '' === trim( (string) $site_path, '/' ) ) {
+			return false;
+		}
+		$legacy = dirname( rtrim( str_replace( '\\', '/', (string) $abspath ), '/' ) ) . '/private/wpship';
+		return rtrim( str_replace( '\\', '/', (string) $dir ), '/' ) === $legacy;
 	}
 
 	/** Write deny rules so the directory is not served even if it sits under the web root. */
