@@ -106,7 +106,10 @@ with `wpship_`.
 ### Step 1 – Upload the plugin
 
 1. Open your live site's admin: go to `https://your-site.com/wp-admin` and log in.
-   (From Plesk: **Websites & Domains → WordPress → Log in**.)
+   (From Plesk: **Websites & Domains → WordPress → Log in**.) If the site is in
+   a folder of its domain, include the folder, for example
+   `https://example.com/projects/your-site/wp-admin`. Sites in folders work the
+   same way; each one needs its own copy of the plugin and its own access key.
 2. In the left menu click **Plugins → Add New Plugin**.
 3. Click the **Upload Plugin** button at the top.
 4. Click **Choose File**, pick `wpship-receiver.zip`, and click **Install Now**.

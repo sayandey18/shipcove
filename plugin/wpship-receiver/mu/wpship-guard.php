@@ -1,8 +1,14 @@
 <?php
 /**
- * Plugin Name: WPShip Guard
- * Description: Installed by WPShip Receiver. Shows a maintenance page while a deployment swaps files and tables, and keeps the receiver loaded during a deployment. Safe to delete when WPShip Receiver is not installed.
- * Version: 1.0.0
+ * WPShip Guard: the source of the must-use plugin that WPShip Receiver copies
+ * into wp-content/mu-plugins. Shows a maintenance page while a deployment
+ * swaps files and tables, and keeps the receiver loaded during a deployment.
+ *
+ * This copy has no plugin header on purpose. WordPress reads plugin headers
+ * from every PHP file one folder deep inside a plugin's folder, and after an
+ * upload its Activate button points at the first one by name. With a header
+ * here, that was this file, and WordPress refused to activate it. The header
+ * is added by WPShip_Maintenance::guard_contents() when the file is copied.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
