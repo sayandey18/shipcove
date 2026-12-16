@@ -225,6 +225,8 @@ describe('publishing through the IPC handlers with the real engine', () => {
       pickFolder: async () => null,
       receiverZip: null,
       pickSaveFile: async () => null,
+      setWindowTheme: () => undefined,
+      readClipboardText: () => '',
     });
     const call = (channel: string, ...args: unknown[]) => handlers[channel]!(...args);
 

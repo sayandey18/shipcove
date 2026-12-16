@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } from '../src/renderer/format';
+import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
+import type { RunMessage } from '../src/shared/types';
+
+const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
+type WithoutRunId<T> = T extends unknown ? Omit<T, 'runId'> : never;
+const msg = (m: WithoutRunId<RunMessage>) => ({ type: 'message' as const, message: { ...m, runId: 'r1' } as RunMessage });
+const step = (s: string, status: 'running' | 'done') => msg({ kind: 'event', event: { type: 'step', step: s, status } });
+
+function started(rollbackOf?: { id: string; createdAt: string }): RunState {
+  return runReducer(initialRunState, { type: 'started', info, sourceLabel: 'Bakery', targetLabel: 'https://bakery.com', rollbackOf });
+}
+
+describe('format helpers', () => {
+  it('formats sizes without a needless .0', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(8 * 1024 * 1024)).toBe('8 MB');
+    expect(formatBytes(1.5 * 1024 * 1024)).toBe('1.5 MB');
+    expect(formatBytes(24 * 1024 * 1024)).toBe('24 MB');
+    expect(formatBytes(-1)).toBe('–');
+  });
+
+  it('formats elapsed time and durations', () => {
+    expect(formatElapsed(41_000)).toBe('0:41');
+    expect(formatElapsed(3_725_000)).toBe('1:02:05');
+    expect(formatDuration(72_000)).toBe('1 min 12 s');
+    expect(formatDuration(45_000)).toBe('45 s');
+    expect(formatDuration(7_380_000)).toBe('2 h 3 min');
+  });
+
+  it('formats a relative time', () => {
+    const now = Date.parse('2026-12-16T08:10:00Z');
+    expect(formatRelative('2026-12-16T08:09:30Z', now)).toBe('just now');
+    expect(formatRelative('2026-12-16T08:08:00Z', now)).toBe('2 min ago');
+    expect(formatRelative('2026-12-16T04:00:00Z', now)).toBe('4 h ago');
+    expect(formatRelative(undefined, now)).toBe('–');
+  });
+
+  it('takes the host from a URL', () => {
+    expect(hostOf('https://bakery.com/')).toBe('bakery.com');
+    expect(hostOf('not a url')).toBe('not a url');
+  });
+});
+
+describe('run view helpers', () => {
+  it('groups steps by where they run', () => {
+    expect(phaseOf('deploy', 'export')).toBe('local');
+    expect(phaseOf('deploy', 'package')).toBe('local');
+    expect(phaseOf('deploy', 'upload')).toBe('transfer');
+    expect(phaseOf('deploy', 'swap')).toBe('server');
+    expect(phaseOf('rollback', 'export')).toBe('server');
+  });
+
+  it('counts the running step’s share in the overall progress', () => {
+    let s = started();
+    s = runReducer(s, step('export', 'done'));
+    s = runReducer(s, step('package', 'done'));
+    s = runReducer(s, step('upload', 'running'));
+    s = runReducer(s, msg({ kind: 'event', event: { type: 'progress', step: 'upload', current: 1, total: 2, unit: 'bytes' } }));
+    const p = overallProgress(s.current!);
+    expect(p.done).toBe(2);
+    expect(p.percent).toBe(Math.floor((2.5 / p.total) * 100));
+  });
+
+  it('knows whether the live site was touched', () => {
+    let s = started();
+    s = runReducer(s, step('upload', 'running'));
+    expect(liveSiteChanged(s.current!)).toBe(false);
+    s = runReducer(s, step('swap', 'running'));
+    expect(liveSiteChanged(s.current!)).toBe(true);
+  });
+
+  it('keeps the job a rollback undoes', () => {
+    const s = started({ id: 'job1', createdAt: '2026-12-16T08:00:00Z' });
+    expect(s.current?.rollbackOf).toEqual({ id: 'job1', createdAt: '2026-12-16T08:00:00Z' });
+  });
+});

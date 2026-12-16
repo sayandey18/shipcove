@@ -1,65 +1,152 @@
+import { useEffect } from 'react';
+import { ArrowUp, Check, CircleAlert, Clock, Folder, Moon, Rocket, Server, Sun, X, type LucideIcon } from 'lucide-react';
+import { EngineBanner } from './components/EngineBanner';
 import { EngineStatusPill } from './components/EngineStatusPill';
-import { isRunActive } from './state/run';
 import { useStore, type Screen } from './state/store';
+import { useTheme } from './theme';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { PublishScreen } from './screens/PublishScreen';
 import { SitesScreen } from './screens/SitesScreen';
 import { TargetsScreen } from './screens/TargetsScreen';
 
-const NAV: Array<{ id: Screen; label: string; icon: string }> = [
-  { id: 'publish', label: 'Publish', icon: 'M12 16V4m0 0-5 5m5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2' },
-  { id: 'sites', label: 'Studio sites', icon: 'M4 5h16v10H4zM8 19h8M12 15v4' },
-  { id: 'targets', label: 'Plesk targets', icon: 'M5 7h14v4H5zM5 13h14v4H5zM8 9h.01M8 15h.01' },
-  { id: 'history', label: 'History', icon: 'M12 8v4l3 2M21 12a9 9 0 1 1-3-6.7M21 4v4h-4' },
+const NAV: Array<{ id: Screen; label: string; icon: LucideIcon }> = [
+  { id: 'publish', label: 'Publish', icon: Rocket },
+  { id: 'sites', label: 'Studio sites', icon: Folder },
+  { id: 'targets', label: 'Plesk targets', icon: Server },
+  { id: 'history', label: 'History', icon: Clock },
 ];
 
 export function App() {
-  const { screen, setScreen, info, run } = useStore();
-  const running = isRunActive(run.current);
+  const { screen, setScreen, info, historyDot } = useStore();
+  const [theme, setTheme] = useTheme();
+  const isMac = info.data?.platform === 'darwin';
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900">
-      <nav className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white" aria-label="Main">
-        <div className="flex items-center gap-2 px-5 py-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-bold text-white">W</div>
-          <div>
-            <p className="text-sm font-semibold leading-tight">WPShip</p>
-            <p className="text-xs text-slate-500">Studio → Plesk</p>
+    <div className="flex h-screen flex-col bg-canvas text-ink">
+      <TitleBar isMac={isMac} />
+      <div className="flex min-h-0 flex-1">
+        <nav className="flex w-60 shrink-0 flex-col border-r border-line bg-surface px-4 pt-6 pb-5" aria-label="Main">
+          <div className="flex items-center gap-2.5 px-2">
+            <Logo size={32} />
+            <div>
+              <p className="text-[15px] leading-5 font-semibold text-ink">WPShip</p>
+              <p className="text-caption font-medium text-ink-2">Studio → Plesk</p>
+            </div>
           </div>
-        </div>
-        <ul className="flex-1 space-y-1 px-3">
-          {NAV.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => setScreen(item.id)}
-                aria-current={screen === item.id ? 'page' : undefined}
-                className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium ${
-                  screen === item.id ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d={item.icon} strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                {item.label}
-                {item.id === 'publish' && running && <span className="ml-auto h-2 w-2 animate-pulse rounded-full bg-blue-600" aria-label="running" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="space-y-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-500">
-          <EngineStatusPill />
-          {info.data && <p>Version {info.data.version}</p>}
-        </div>
-      </nav>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl px-8 py-8">
-          {screen === 'publish' && <PublishScreen />}
-          {screen === 'sites' && <SitesScreen />}
-          {screen === 'targets' && <TargetsScreen />}
-          {screen === 'history' && <HistoryScreen />}
-        </div>
-      </main>
+          <ul className="mt-7 flex-1 space-y-1">
+            {NAV.map((item) => {
+              const active = screen === item.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => setScreen(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex h-10 w-full items-center gap-2.5 rounded-lg pr-3 pl-3 text-body transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+                      active ? 'bg-primary-tint font-semibold text-primary-ink' : 'font-medium text-ink-2 hover:bg-surface-2 hover:text-ink'
+                    }`}
+                  >
+                    {active && <span className="absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-sm bg-primary" aria-hidden="true" />}
+                    <item.icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                    {item.label}
+                    {item.id === 'history' && historyDot && !active && (
+                      <span className="ml-auto h-1.5 w-1.5 animate-halo rounded-full bg-primary" aria-hidden="true" />
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="space-y-4 border-t border-line px-2 pt-4">
+            <EngineStatusPill />
+            <div className="flex items-center justify-between">
+              <p className="text-caption text-ink-2">{info.data ? `Version ${info.data.version}` : ' '}</p>
+              <div className="flex h-[26px] items-center gap-0.5 rounded-full bg-surface-2 p-0.5" role="group" aria-label="Theme">
+                {(
+                  [
+                    ['light', Sun, 'Light theme'],
+                    ['dark', Moon, 'Dark theme'],
+                  ] as const
+                ).map(([t, Icon, label]) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={theme === t}
+                    title={label}
+                    onClick={() => setTheme(t)}
+                    className={`flex h-[22px] w-[22px] items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+                      theme === t ? 'bg-surface text-primary shadow-sm dark:bg-primary-tint' : 'text-ink-3 hover:text-ink'
+                    }`}
+                  >
+                    <Icon size={14} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </nav>
+        <main className="min-w-0 flex-1 overflow-y-auto" id="main">
+          <div className="mx-auto max-w-[944px] px-8 pt-8 pb-10">
+            <EngineBanner />
+            {screen === 'publish' && <PublishScreen />}
+            {screen === 'sites' && <SitesScreen />}
+            {screen === 'targets' && <TargetsScreen />}
+            {screen === 'history' && <HistoryScreen />}
+          </div>
+        </main>
+      </div>
+      <ToastView />
+    </div>
+  );
+}
+
+export function Logo({ size }: { size: number }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center bg-primary text-on-primary ${size >= 24 ? 'rounded-lg' : 'rounded-[4px]'}`}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <ArrowUp size={Math.round(size * 0.6)} strokeWidth={2.25} />
+    </span>
+  );
+}
+
+/** The 40px strip the window's own title bar would be. Windows and Linux draw their buttons over its right end. */
+function TitleBar({ isMac }: { isMac: boolean }) {
+  return (
+    <header className={`app-drag flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface ${isMac ? 'justify-center' : 'pl-3'}`}>
+      <Logo size={16} />
+      <span className="text-caption font-medium text-ink">WPShip</span>
+    </header>
+  );
+}
+
+function ToastView() {
+  const { toast, dismissToast } = useStore();
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(dismissToast, 6000);
+    return () => clearTimeout(t);
+  }, [toast, dismissToast]);
+  if (!toast) return null;
+  const good = toast.tone === 'good';
+  return (
+    <div
+      key={toast.id}
+      role="status"
+      className={`fixed right-8 bottom-6 z-40 flex min-w-[216px] animate-toast items-center gap-3 rounded-xl border bg-surface py-2.5 pr-2 pl-3 shadow-pop ${
+        good ? 'border-success-line' : 'border-danger-line'
+      }`}
+    >
+      <span className={`flex h-6 w-6 items-center justify-center rounded-full ${good ? 'bg-success-tint text-success' : 'bg-danger-tint text-danger'}`}>
+        {good ? <Check size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
+      </span>
+      <span className="flex-1 text-body font-semibold text-ink">{toast.text}</span>
+      <button type="button" aria-label="Dismiss" onClick={dismissToast} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink">
+        <X size={14} aria-hidden="true" />
+      </button>
     </div>
   );
 }

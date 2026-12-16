@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { AppError, registerSecret, toErrorPayload } from './errors';
 import { isValidId, LIMITS } from '../shared/validation';
-import type { AppInfo, DetectResult } from '../shared/ipc';
+import type { AppInfo, ClipboardConnection, DetectResult } from '../shared/ipc';
 import { IPC } from '../shared/ipc';
 import type { ConnectionResult, DeployOptions, StudioSite, TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
@@ -24,6 +24,10 @@ export interface HandlerDeps {
   receiverZip: string | null;
   /** Opens a native save dialog; null when cancelled. */
   pickSaveFile: (defaultName: string) => Promise<string | null>;
+  /** Colours the window's title bar for the app's light or dark theme. */
+  setWindowTheme: (theme: 'light' | 'dark') => void;
+  /** The clipboard's plain text. */
+  readClipboardText: () => string | Promise<string>;
 }
 
 type Handler = (...args: unknown[]) => Promise<unknown>;
@@ -158,6 +162,20 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       if (!dest) return null;
       await fs.copyFile(source, dest);
       return dest;
+    },
+
+    [IPC.windowSetTheme]: async (theme) => {
+      if (theme !== 'light' && theme !== 'dark') throw new AppError('INVALID_INPUT', 'Invalid theme.');
+      deps.setWindowTheme(theme);
+      return true;
+    },
+
+    [IPC.clipboardReadConnection]: async (): Promise<ClipboardConnection> => {
+      const text = (await deps.readClipboardText()).trim();
+      if (!text) return { status: 'empty' };
+      // Only a connection string crosses to the page; anything else on the clipboard stays here.
+      if (!text.startsWith('wpship1.') || text.length > 4096) return { status: 'other' };
+      return { status: 'found', text };
     },
 
     [IPC.rollbackStart]: async (targetId, deploymentId) => {

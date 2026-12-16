@@ -82,7 +82,7 @@ try {
     }
     await win.screenshot({ path: path.join(shots, file) });
     if (label === 'Plesk targets') {
-      await win.getByRole('button', { name: 'Add target' }).click();
+      await win.getByRole('button', { name: /^Add (your first )?target$/ }).first().click();
       // Saving the empty form shows red errors; each one must clear as soon as its field is fixed.
       await win.getByRole('button', { name: 'Save target' }).click();
       const nameError = win.getByText('Give this target a name.');

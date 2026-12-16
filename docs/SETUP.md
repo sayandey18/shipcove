@@ -151,14 +151,16 @@ The access key lets your PC (and only your PC) publish to this site.
 ## Part 4 – Connect WPShip to your website (2 minutes)
 
 1. In WPShip, click **Plesk targets** in the left menu.
-2. Click **Add target**.
-3. Click in **Connection string (optional)** and paste the `wpship1.` string
-   (`Ctrl+V`). The **Production URL**, **Key ID** and **Shared secret** boxes
-   fill in by themselves.
+2. Click **Add target** (or **Add your first target** if you have none yet).
+3. With the `wpship1.` string copied, click **Paste** in the dashed
+   **Paste the connection string** box at the top (or click the box and press
+   `Ctrl+V`). The **Production URL**, **Key ID** and **Shared secret** boxes
+   fill in by themselves, and the box says **Filled from connection string**.
 4. In **Name**, type something you'll recognize, for example `Company site (production)`.
 5. Click **Save target**.
-6. Click **Test connection**. You should see a success message with your
-   site's WordPress and PHP versions. If you see an error, look it up in
+6. Click **Test connection** on the new target. Its badge turns to
+   **connected** and the line under it shows when it was checked. If you see
+   **Connection test failed**, look the error up in
    [Troubleshooting](TROUBLESHOOTING.md).
 
 The secret is stored encrypted with your Windows account; WPShip never shows
@@ -170,19 +172,20 @@ it again. You can add more websites the same way and pick one each time you publ
 
 1. In WordPress Studio, make your changes as usual.
 2. In WPShip, click **Publish** in the left menu.
-3. Under **Studio site**, pick your site. (WPShip finds Studio sites by itself.
-   If yours is missing, click **Studio sites** in the left menu, then
-   **Add a site folder**, and choose the site's folder, usually
-   `C:\Users\<you>\Studio\<site-name>`.)
-4. Under **Plesk target**, pick your website.
-5. In the confirmation box, **Keep production's user accounts** is **on**
+3. In the **From** box, click **Choose** (or **Change**) and pick your
+   Studio site. (WPShip finds Studio sites by itself. If yours is missing,
+   click **Studio sites** in the left menu and use **Add a site folder** with
+   the site's folder, usually `C:\Users\<you>\Studio\<site-name>`.)
+4. In the **To** box, click **Choose** (or **Change**) and pick your website.
+5. Click **Publish to Plesk** and read the summary.
+6. In the summary, **Keep production's user accounts** is **on**
    (recommended). The live site keeps its own logins and passwords, and only
    content, design, plugins and media come from Studio. Every post on the
    Studio site must then be written by a user who also exists on the live site
    (for most sites that is the one admin account). Turn it **off** only if the
-   Studio site's logins should replace the live site's logins.
-6. Click **Publish to Plesk**, read the summary, and click **Publish now**.
-7. Watch the progress. **Keep WPShip open until it says the publish is
+   Studio site's logins should replace the live site's logins; the button then
+   reads **Publish and replace users**. Click **Publish now**.
+7. Watch the progress. **Activity log** at the bottom shows each step in detail. **Keep WPShip open until it says the publish is
    complete.** The live site is only offline for a few seconds near the end.
 
 When it finishes, open your website and check it.
@@ -212,15 +215,16 @@ back automatically.
 ## Part 6 – Undo a publish (roll back)
 
 1. In WPShip, click **History** in the left menu.
-2. Under **Plesk target**, pick your website.
-3. Find the publish you want to undo and click **Roll back** next to it, then confirm.
+2. Pick your website in the box at the top right.
+3. Find the publish you want to undo, click **Roll back** next to it, then
+   click **Roll back now**.
 
 This puts the site back exactly as it was **just before** that publish:
 content, settings, theme, plugins and images. The undo itself is also backed
 up, so you can undo the undo.
 
-WPShip keeps backups of the **3 most recent** publishes. The **Roll back**
-button only appears where a backup still exists.
+WPShip keeps backups of the **3 most recent** publishes. Those show
+**Backup kept**; for older ones the **Roll back** button is greyed out.
 
 > WPShip's backups are stored on the same server as your site. Keep Plesk's own
 > backups switched on as well (**Websites & Domains → Backup & Restore**), in
