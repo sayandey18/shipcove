@@ -1,4 +1,184 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
+
+/* Dark mode follows the .dark class on <html> (see theme.ts), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens from the WPShip Figma file (Foundations frame).
+ * Every colour the app uses is one of these, so light and dark stay in step.
+ */
+:root {
+  color-scheme: light;
+  --c-canvas: #f7f8fa;
+  --c-surface: #ffffff;
+  --c-surface-2: #f2f4f7;
+  --c-line: #e4e7ec;
+  --c-ink: #0b1220;
+  --c-ink-2: #475467;
+  --c-ink-3: #667085;
+  --c-ink-4: #98a2b3;
+  --c-primary: #4f46e5;
+  --c-primary-hover: #4338ca;
+  --c-primary-ink: #4338ca;
+  --c-primary-tint: #eef2ff;
+  --c-on-primary: #ffffff;
+  --c-success: #12b76a;
+  --c-success-tint: #e7f8f0;
+  --c-success-ink: #067647;
+  --c-success-line: #75e0a7;
+  --c-warning: #f79009;
+  --c-warning-tint: #fef4e6;
+  --c-warning-ink: #93370d;
+  --c-warning-line: #fcd9a8;
+  --c-danger: #f04438;
+  --c-danger-hover: #d92d20;
+  --c-danger-tint: #feeceb;
+  --c-danger-ink: #b42318;
+  --c-danger-line: #f9b4ae;
+  --c-info: #0ba5ec;
+  --c-info-tint: #f0f9ff;
+  --c-info-ink: #026aa2;
+  --c-info-line: #b9e6fe;
+  --c-terminal: #0b0d12;
+  --c-terminal-line: #262b36;
+  --c-tooltip: #1d2433;
+  --c-scrim: rgb(16 24 40 / 0.45);
+  --c-shadow-card: 0 1px 2px rgb(16 24 40 / 0.04);
+  --c-shadow-pop: 0 12px 24px -6px rgb(16 24 40 / 0.16), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+}
+
+.dark {
+  color-scheme: dark;
+  --c-canvas: #0b0d12;
+  --c-surface: #12151c;
+  --c-surface-2: #1a1e27;
+  --c-line: #262b36;
+  --c-ink: #f2f4f7;
+  --c-ink-2: #a4acb9;
+  --c-ink-3: #8a93a3;
+  --c-ink-4: #667085;
+  --c-primary: #818cf8;
+  --c-primary-hover: #a5b4fc;
+  --c-primary-ink: #a5b4fc;
+  --c-primary-tint: #23264a;
+  --c-on-primary: #0b0d12;
+  --c-success: #32d583;
+  --c-success-tint: #0f2f25;
+  --c-success-ink: #6ce9a6;
+  --c-success-line: #1f6b4a;
+  --c-warning: #fdb022;
+  --c-warning-tint: #33230c;
+  --c-warning-ink: #fec84b;
+  --c-warning-line: #6b4a12;
+  --c-danger: #f97066;
+  --c-danger-hover: #fda29b;
+  --c-danger-tint: #3a1715;
+  --c-danger-ink: #fda29b;
+  --c-danger-line: #7a2a24;
+  --c-info: #36bffa;
+  --c-info-tint: #0b2535;
+  --c-info-ink: #7cd4fd;
+  --c-info-line: #164863;
+  --c-terminal: #07090d;
+  --c-terminal-line: #262b36;
+  --c-tooltip: #2b3140;
+  --c-scrim: rgb(0 0 0 / 0.6);
+  --c-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --c-shadow-pop: 0 12px 24px -6px rgb(0 0 0 / 0.5);
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+  --color-ink-4: var(--c-ink-4);
+  --color-primary: var(--c-primary);
+  --color-primary-hover: var(--c-primary-hover);
+  --color-primary-ink: var(--c-primary-ink);
+  --color-primary-tint: var(--c-primary-tint);
+  --color-on-primary: var(--c-on-primary);
+  --color-success: var(--c-success);
+  --color-success-tint: var(--c-success-tint);
+  --color-success-ink: var(--c-success-ink);
+  --color-success-line: var(--c-success-line);
+  --color-warning: var(--c-warning);
+  --color-warning-tint: var(--c-warning-tint);
+  --color-warning-ink: var(--c-warning-ink);
+  --color-warning-line: var(--c-warning-line);
+  --color-danger: var(--c-danger);
+  --color-danger-hover: var(--c-danger-hover);
+  --color-danger-tint: var(--c-danger-tint);
+  --color-danger-ink: var(--c-danger-ink);
+  --color-danger-line: var(--c-danger-line);
+  --color-info: var(--c-info);
+  --color-info-tint: var(--c-info-tint);
+  --color-info-ink: var(--c-info-ink);
+  --color-info-line: var(--c-info-line);
+  --color-terminal: var(--c-terminal);
+  --color-terminal-line: var(--c-terminal-line);
+  --color-tooltip: var(--c-tooltip);
+  --color-scrim: var(--c-scrim);
+
+  --shadow-card: var(--c-shadow-card);
+  --shadow-pop: var(--c-shadow-pop);
+
+  /* Type scale from the design: size / line height. */
+  --text-display: 30px;
+  --text-display--line-height: 36px;
+  --text-h1: 24px;
+  --text-h1--line-height: 32px;
+  --text-h2: 18px;
+  --text-h2--line-height: 26px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+
+  --animate-halo: halo 1.6s ease-out infinite;
+  --animate-toast: toast-in 0.18s ease-out;
+  --animate-pop: pop-in 0.14s ease-out;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes halo {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-primary) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--c-primary) 0%, transparent);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes shimmer {
+  50% {
+    opacity: 0.55;
+  }
+}
 
 html,
 body,
@@ -7,6 +187,48 @@ body,
 }
 
 body {
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  background: var(--c-canvas);
+  color: var(--c-ink);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The custom title bar is the window's drag handle; its buttons stay clickable. */
+.app-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--c-primary) 25%, transparent);
+}
+
+/* Thin scrollbars that suit both themes. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--c-ink-4) 45%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

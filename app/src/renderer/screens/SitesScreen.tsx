@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { ChevronDown, CircleAlert, Download, ExternalLink, Folder, RefreshCw, TriangleAlert } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
-import { EngineBanner } from '../components/EngineBanner';
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, PageHeader, Spinner } from '../components/ui';
+import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, PageHeader, Skeleton } from '../components/ui';
 import { useStore } from '../state/store';
 import type { AppErrorPayload, StudioSite } from '../../shared/types';
+
+const STUDIO_URL = 'https://developer.wordpress.com/studio/';
 
 export function SitesScreen() {
   const { sites, refreshSites, setSites, setSelectedSiteId, setScreen } = useStore();
   const [manualPath, setManualPath] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<AppErrorPayload | null>(null);
+  const [error, setError] = useState<{ payload: AppErrorPayload; path?: string } | null>(null);
+  const addCard = useRef<HTMLDivElement>(null);
 
   const addPath = async (p: string) => {
     setBusy(true);
@@ -18,7 +21,7 @@ export function SitesScreen() {
       setSites(await call(getApi().addSitePath(p)));
       setManualPath('');
     } catch (e) {
-      setError(errorPayload(e));
+      setError({ payload: errorPayload(e), path: p });
     } finally {
       setBusy(false);
     }
@@ -30,7 +33,7 @@ export function SitesScreen() {
       const picked = await call(getApi().pickSiteFolder());
       if (picked) await addPath(picked);
     } catch (e) {
-      setError(errorPayload(e));
+      setError({ payload: errorPayload(e) });
     }
   };
 
@@ -40,13 +43,20 @@ export function SitesScreen() {
     try {
       setSites(await call(getApi().removeSitePath(p)));
     } catch (e) {
-      setError(errorPayload(e));
+      setError({ payload: errorPayload(e) });
     } finally {
       setBusy(false);
     }
   };
 
+  const focusAdd = () => {
+    const input = addCard.current?.querySelector('input');
+    input?.focus();
+    input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
   const list = sites.data?.sites ?? [];
+  const firstLoad = sites.loading && !sites.data;
 
   return (
     <div>
@@ -54,112 +64,107 @@ export function SitesScreen() {
         title="Studio sites"
         description="WordPress Studio sites on this computer. WPShip reads each site's own database (Studio uses SQLite) and never assumes MySQL."
         actions={
-          <Button onClick={() => void refreshSites()} busy={sites.loading}>
+          <Button icon={RefreshCw} onClick={() => void refreshSites()} busy={sites.loading}>
             Refresh
           </Button>
         }
       />
-      <div className="space-y-6">
-        <EngineBanner />
+      <div className="space-y-4">
         {sites.error && <ErrorBox error={sites.error} title="Couldn't look for Studio sites" />}
 
-        {sites.loading && !sites.data ? (
-          <div className="flex items-center gap-2 text-sm text-slate-500">
-            <Spinner /> Looking for Studio sites…
-          </div>
+        {firstLoad ? (
+          <LoadingList />
         ) : list.length === 0 && !sites.error ? (
-          <EmptyState title="No Studio sites found">
+          <EmptyState
+            icon={Folder}
+            title="No Studio sites found"
+            actions={
+              <>
+                <Button variant="primary" onClick={focusAdd}>
+                  Add a site folder
+                </Button>
+                <Button variant="ghost" iconRight={ExternalLink} onClick={() => window.open(STUDIO_URL, '_blank', 'noopener')}>
+                  Get WordPress Studio
+                </Button>
+              </>
+            }
+          >
             Create a site in WordPress Studio, or add a site folder below if Studio keeps it somewhere else.
           </EmptyState>
-        ) : (
-          <ul className="grid gap-3">
-            {list.map((site) => (
-              <SiteRow
-                key={site.id}
-                site={site}
-                onPublish={() => {
-                  setSelectedSiteId(site.id);
-                  setScreen('publish');
-                }}
-                onRemove={site.source === 'manual' ? () => void removePath(site.path) : undefined}
-                busy={busy}
-              />
-            ))}
-          </ul>
-        )}
-
-        {sites.data && (sites.data.warnings.length > 0 || sites.data.searched.length > 0) && (
-          <details className="text-sm text-slate-500">
-            <summary className="cursor-pointer select-none">Where WPShip looked</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5 font-mono text-xs">
-              {sites.data.searched.map((p) => (
-                <li key={p}>{p}</li>
+        ) : list.length > 0 ? (
+          <Card as="div" className="overflow-hidden">
+            <ul className="divide-y divide-line">
+              {list.map((site) => (
+                <SiteRow
+                  key={site.id}
+                  site={site}
+                  onPublish={() => {
+                    setSelectedSiteId(site.id);
+                    setScreen('publish');
+                  }}
+                  onRemove={site.source === 'manual' ? () => void removePath(site.path) : undefined}
+                  busy={busy}
+                />
               ))}
             </ul>
-            {sites.data.warnings.length > 0 && (
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-amber-700">
-                {sites.data.warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            )}
-          </details>
+          </Card>
+        ) : null}
+
+        {sites.data && list.length > 0 && (sites.data.warnings.length > 0 || sites.data.searched.length > 0) && (
+          <WhereWeLooked searched={sites.data.searched} warnings={sites.data.warnings} />
         )}
 
-        <Card title="Add a site folder">
-          <form
-            className="flex items-end gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (manualPath.trim()) void addPath(manualPath.trim());
-            }}
-          >
-            <div className="flex-1">
-              <Field
-                label="Folder path"
-                placeholder="C:\Users\you\Studio\my-site"
-                value={manualPath}
-                onChange={(e) => setManualPath(e.target.value)}
-                help="The folder that holds the site's wp-content."
-              />
-            </div>
-            <Button onClick={() => void browse()} disabled={busy} className="mb-5">
-              Browse…
-            </Button>
-            <Button type="submit" variant="primary" busy={busy} disabled={!manualPath.trim()} className="mb-5">
-              Add
-            </Button>
-          </form>
-          {error && (
-            <div className="mt-3">
-              <ErrorBox error={error} />
-            </div>
-          )}
-        </Card>
+        {!firstLoad && (
+          <div ref={addCard}>
+            <AddFolderCard
+              value={manualPath}
+              onChange={(v) => {
+                setManualPath(v);
+                if (error?.path) setError(null);
+              }}
+              onAdd={() => manualPath.trim() && void addPath(manualPath.trim())}
+              onBrowse={() => void browse()}
+              onDrop={(p) => void addPath(p)}
+              busy={busy}
+              error={error}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+/* ------------------------------------------------------------------ rows */
+
+const AVATAR_TONES = ['bg-primary-tint text-primary-ink', 'bg-success-tint text-success-ink', 'bg-warning-tint text-warning-ink', 'bg-info-tint text-info-ink'];
+
+function avatarTone(site: StudioSite): string {
+  if (site.database === 'unknown') return 'bg-warning-tint text-warning-ink';
+  let h = 0;
+  for (const c of site.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return AVATAR_TONES[h % 2]!;
+}
+
 function SiteRow({ site, onPublish, onRemove, busy }: { site: StudioSite; onPublish: () => void; onRemove?: () => void; busy: boolean }) {
+  const meta = [site.localUrl, site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ');
   return (
-    <li className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-      <div className="min-w-0">
+    <li className="flex items-center gap-3 px-4 py-2">
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-body font-semibold ${avatarTone(site)}`} aria-hidden="true">
+        {(site.name.trim()[0] ?? '?').toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <p className="truncate font-medium text-slate-900">{site.name}</p>
-          <Badge tone={site.database === 'sqlite' ? 'info' : site.database === 'mysql' ? 'neutral' : 'warn'}>
-            {site.database === 'unknown' ? 'database unknown' : site.database === 'sqlite' ? 'SQLite' : 'MySQL'}
-          </Badge>
+          <p className="truncate text-body font-semibold text-ink">{site.name}</p>
+          {site.database === 'unknown' ? <Badge tone="warn">database unknown</Badge> : <Badge>{site.database === 'sqlite' ? 'SQLite' : 'MySQL'}</Badge>}
           {site.source === 'manual' && <Badge>added by hand</Badge>}
         </div>
-        <p className="mt-0.5 truncate font-mono text-xs text-slate-500" title={site.path}>
+        <p className="truncate font-mono text-caption text-ink-2" title={site.path}>
           {site.path}
         </p>
-        <p className="mt-0.5 text-xs text-slate-500">
-          {[site.localUrl, site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ')}
-        </p>
+        {meta && <p className="truncate text-caption text-ink-3">{meta}</p>}
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {onRemove && (
           <Button variant="ghost" onClick={onRemove} disabled={busy}>
             Remove
@@ -170,5 +175,169 @@ function SiteRow({ site, onPublish, onRemove, busy }: { site: StudioSite; onPubl
         </Button>
       </div>
     </li>
+  );
+}
+
+function LoadingList() {
+  return (
+    <Card as="div" className="overflow-hidden">
+      <ul className="divide-y divide-line" aria-hidden="true">
+        {[126, 103, 110].map((w, i) => (
+          <li key={i} className="flex items-center gap-3 px-4 py-4">
+            <Skeleton className="h-9 w-9 rounded-lg" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3" style={{ width: w }} />
+              <Skeleton className="h-2" style={{ width: w * 2 }} />
+            </div>
+            <Skeleton className="h-8 w-24 rounded-lg" />
+          </li>
+        ))}
+      </ul>
+      <p role="status" className="flex items-center justify-center gap-2 border-t border-line py-3.5 text-body text-ink-2">
+        <RefreshCw size={16} className="animate-spin text-ink-3 motion-reduce:animate-none" aria-hidden="true" /> Looking for Studio sites…
+      </p>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ where we looked */
+
+function WhereWeLooked({ searched, warnings }: { searched: string[]; warnings: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card as="div">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-11 w-full items-center gap-2.5 rounded-xl px-4 text-left text-body font-semibold text-ink hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <Folder size={16} className="text-ink-2" aria-hidden="true" />
+        Where WPShip looked
+        {warnings.length > 0 && !open && (
+          <Badge tone="warn">
+            {warnings.length} {warnings.length === 1 ? 'note' : 'notes'}
+          </Badge>
+        )}
+        <ChevronDown size={16} className={`ml-auto text-ink-2 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="space-y-1 border-t border-line px-4 pt-3 pb-3">
+          <ul className="space-y-1">
+            {searched.map((p) => (
+              <li key={p} className="flex items-center gap-2 font-mono text-caption text-ink-2">
+                <Folder size={13} className="shrink-0 text-ink-3" aria-hidden="true" />
+                <span className="truncate">{p}</span>
+              </li>
+            ))}
+          </ul>
+          {warnings.map((w) => (
+            <p key={w} className="mt-2 flex items-center gap-2 rounded-lg bg-warning-tint px-3 py-2 text-small text-warning-ink">
+              <TriangleAlert size={14} className="shrink-0" aria-hidden="true" />
+              {w}
+            </p>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ add folder */
+
+function AddFolderCard({
+  value,
+  onChange,
+  onAdd,
+  onBrowse,
+  onDrop,
+  busy,
+  error,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onAdd: () => void;
+  onBrowse: () => void;
+  onDrop: (path: string) => void;
+  busy: boolean;
+  error: { payload: AppErrorPayload; path?: string } | null;
+}) {
+  const [over, setOver] = useState(false);
+  const errorId = 'add-folder-error';
+  const pathError = error && error.path !== undefined;
+  return (
+    <Card className="p-4">
+      <h2 className="text-h2 font-semibold text-ink">Add a site folder</h2>
+      <form
+        className="mt-3 flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.trim()) onAdd();
+          else e.currentTarget.querySelector('input')?.focus();
+        }}
+      >
+        <div className="flex-1">
+          <Field
+            label="Folder path"
+            icon={Folder}
+            mono
+            placeholder="C:\Users\you\Studio\my-site"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            invalid={!!pathError}
+            describedBy={error ? errorId : undefined}
+            spellCheck={false}
+          />
+        </div>
+        <Button onClick={onBrowse} disabled={busy} className="h-10">
+          Browse…
+        </Button>
+        <Button type="submit" variant="primary" busy={busy} className="h-10">
+          Add
+        </Button>
+      </form>
+      {error && (
+        <div id={errorId} className="mt-1">
+          {pathError ? (
+            <p role="alert" className="flex items-center gap-2 rounded-lg border border-danger-line bg-danger-tint px-3 py-2 text-body text-danger-ink">
+              <CircleAlert size={16} className="shrink-0 text-danger" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {error.payload.code === 'PATH_NOT_FOUND' ? (
+                  <>
+                    This folder doesn't exist or can't be read: <span className="font-mono text-small">{error.path}</span>
+                  </>
+                ) : (
+                  error.payload.message
+                )}
+              </span>
+              <CodeChip code={error.payload.code} />
+            </p>
+          ) : (
+            <ErrorBox error={error.payload} />
+          )}
+        </div>
+      )}
+      <p className="mt-1.5 text-small text-ink-3">The folder that holds the site's wp-content.</p>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const file = e.dataTransfer.files[0];
+          if (!file) return;
+          const path = getApi().pathForFile(file);
+          if (path) onDrop(path);
+        }}
+        className={`mt-3 flex h-9 items-center justify-center gap-2 rounded-lg border border-dashed text-body ${
+          over ? 'border-primary bg-primary-tint text-primary-ink' : 'border-ink-4/60 bg-canvas text-ink-2'
+        }`}
+      >
+        <Download size={14} aria-hidden="true" /> or drop a folder here
+      </div>
+    </Card>
   );
 }
