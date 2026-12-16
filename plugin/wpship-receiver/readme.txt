@@ -4,7 +4,7 @@ Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ Every deployment:
 
 == Installation ==
 
-1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.2.zip. Activate it.
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.3.zip. Activate it.
 2. Go to Settings, WPShip. Check that "Server checks" shows no problems.
 3. Click "Create access key". Copy the connection string that starts with wpship1. It is shown only once.
 4. Paste the connection string into the WPShip desktop app when you add this site.
@@ -42,6 +42,10 @@ WordPress Studio uses SQLite. The desktop app converts the database to MySQL sta
 wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
 
 == Changelog ==
+
+= 1.0.3 =
+* Pages work right after a deployment or rollback, with no need to save Settings, Permalinks by hand. The plugin now rebuilds the permalinks the way that button does, with the new site's plugins and theme loaded, and writes WordPress's block in .htaccess (lines outside that block are kept). This fixes sites that were on Plain permalinks before, and WordPress in a subfolder of its domain, where pretty links went to the parent folder's site.
+* If .htaccess cannot be written, the deployment ends with a warning that says what to do.
 
 = 1.0.2 =
 * Administrators are no longer locked out while a deployment has the site in maintenance mode. Visitors still see the maintenance page, but administrators can log in, use wp-admin and the site, and turn maintenance mode off under Settings, WPShip. A notice on every admin screen says when maintenance mode is on.

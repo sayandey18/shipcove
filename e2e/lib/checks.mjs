@@ -15,7 +15,7 @@ function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex');
 }
 
-function httpsGet(url, caFile) {
+export function httpsGet(url, caFile) {
   // curl keeps TLS verification on and trusts only the e2e CA.
   const out = spawnSync('curl', ['-sS', '--cacert', caFile, '-o', '-', '-w', '\n%{http_code}', url], { maxBuffer: 64 * 1024 * 1024 });
   if (out.status !== 0) return { status: 0, body: Buffer.alloc(0), error: out.stderr.toString() };
@@ -131,6 +131,15 @@ export async function runChecks(ctx, checks) {
   check('page served over HTTPS with plugin shortcode working', page.status === 200 && page.body.toString().includes('marker-from-studio'), `HTTP ${page.status}`);
   const post = httpsGet(`${targetUrl}/hello-from-studio/`, caFile);
   check('pretty permalink resolves on production', post.status === 200 && !post.body.toString().includes(OLD_HOST), `HTTP ${post.status}`);
+  // Production was on Plain permalinks with no WordPress block in .htaccess:
+  // the deployment must write it, with the plugin's custom post type included,
+  // and nobody pressing Save Changes under Settings → Permalinks.
+  const book = httpsGet(`${targetUrl}/books/studio-field-guide/`, caFile);
+  check('custom post type pretty link resolves with no manual flush', book.status === 200 && book.body.toString().includes('book-marker-from-studio'), `HTTP ${book.status}`);
+  const books = httpsGet(`${targetUrl}/books/`, caFile);
+  check('custom post type archive resolves with no manual flush', books.status === 200 && books.body.toString().includes('Studio Field Guide'), `HTTP ${books.status}`);
+  const htaccess = ctx.readHtaccess('/var/www/html');
+  check('.htaccess gets the WordPress block and keeps the host\'s own rules', htaccess.includes('# BEGIN WordPress') && htaccess.includes('RewriteBase /') && htaccess.includes('X-WPShip-E2E-Custom'), htaccess.split('\n').filter((l) => /BEGIN|RewriteBase/.test(l)).join(' | '));
   if (big) {
     const file = httpsGet(`${targetUrl}/wp-content/uploads/${big.file}`, caFile);
     check('large media file served over HTTPS byte for byte', file.status === 200 && sha256(file.body) === big.sha256, `HTTP ${file.status}`);
