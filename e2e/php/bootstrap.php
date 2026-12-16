@@ -8,7 +8,9 @@ if ( PHP_SAPI !== 'cli' ) {
 }
 $_SERVER['HTTP_HOST']   = getenv( 'E2E_HTTP_HOST' ) ?: 'localhost';
 $_SERVER['REQUEST_URI'] = '/';
-require '/var/www/html/wp-load.php';
+// E2E_WP_ROOT: the WordPress folder (default the web root; the subfolder
+// scenario uses a second site under it).
+require rtrim( getenv( 'E2E_WP_ROOT' ) ?: '/var/www/html', '/' ) . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/media.php';

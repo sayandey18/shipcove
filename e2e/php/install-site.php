@@ -14,11 +14,11 @@ if ( '' === $site_url ) {
 }
 $parts                  = parse_url( $site_url );
 $_SERVER['HTTP_HOST']   = $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
-$_SERVER['REQUEST_URI'] = '/';
+$_SERVER['REQUEST_URI'] = ( $parts['path'] ?? '' ) . '/';
 $_SERVER['HTTPS']       = 'https' === $parts['scheme'] ? 'on' : 'off';
 
 define( 'WP_INSTALLING', true );
-require '/var/www/html/wp-load.php';
+require rtrim( getenv( 'E2E_WP_ROOT' ) ?: '/var/www/html', '/' ) . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
 if ( is_blog_installed() ) {
