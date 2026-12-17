@@ -45,7 +45,7 @@ try {
   });
   win.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   await win.setViewportSize({ width: 1180, height: 780 }).catch(() => undefined);
-  await win.waitForSelector('text=Publish to Plesk', { timeout: 15000 });
+  await win.waitForSelector('text=Publish to live site', { timeout: 15000 });
 
   // Security: the page must not reach Node or Electron internals.
   const exposure = await win.evaluate(() => ({
@@ -71,7 +71,7 @@ try {
   await win.screenshot({ path: path.join(shots, '1-publish.png') });
   for (const [label, file] of [
     ['Studio sites', '2-sites.png'],
-    ['Plesk targets', '3-targets.png'],
+    ['Target hosts', '3-targets.png'],
     ['History', '5-history.png'],
   ]) {
     await win.getByRole('button', { name: label, exact: true }).click();
@@ -81,7 +81,7 @@ try {
       await win.getByText('Bakery', { exact: true }).first().waitFor({ timeout: 10000 }).catch(() => problems.push('the Studio site was not detected'));
     }
     await win.screenshot({ path: path.join(shots, file) });
-    if (label === 'Plesk targets') {
+    if (label === 'Target hosts') {
       await win.getByRole('button', { name: /^Add (your first )?target$/ }).first().click();
       // Saving the empty form shows red errors; each one must clear as soon as its field is fixed.
       await win.getByRole('button', { name: 'Save target' }).click();
@@ -111,7 +111,7 @@ try {
 
         // Publish for real: the engine must fail at the connection step and the UI must say so.
         await win.getByRole('button', { name: 'Publish', exact: true }).click();
-        await win.getByRole('button', { name: 'Publish to Plesk' }).click();
+        await win.getByRole('button', { name: 'Publish to live site' }).click();
         await win.waitForTimeout(300);
         await win.screenshot({ path: path.join(shots, '6-confirm.png') });
         // Listen before starting, so a fast failure isn't missed.

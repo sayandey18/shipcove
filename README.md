@@ -1,6 +1,8 @@
+<img src="brand/wpship-logo.svg" width="88" height="88" alt="WPShip logo">
+
 # WPShip
 
-One-click deployment from WordPress Studio (local) to a Plesk-hosted WordPress site over HTTPS, without SSH or FTP.
+One-click deployment from WordPress Studio (local) to your live WordPress site on any host (Plesk, cPanel or another control panel) over HTTPS, without SSH or FTP.
 
 Layout (work in progress):
 

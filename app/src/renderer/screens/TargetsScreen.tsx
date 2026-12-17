@@ -65,7 +65,7 @@ export function TargetsScreen() {
   return (
     <div>
       <PageHeader
-        title="Plesk targets"
+        title="Target hosts"
         description="Production WordPress sites running the WPShip receiver plugin. Secrets are encrypted with your Windows account and never shown again after you save them."
         actions={
           !empty && (
@@ -79,7 +79,7 @@ export function TargetsScreen() {
         {!tipHidden && !empty && (
           <Alert
             tone="info"
-            title="First time? Install the receiver plugin on your Plesk site"
+            title="First time? Install the receiver plugin on your live site"
             actions={
               <>
                 <Button icon={Download} onClick={() => void plugin.save()} busy={plugin.busy} disabled={anyTesting}>
@@ -101,7 +101,7 @@ export function TargetsScreen() {
           <EmptyState
             square
             icon={Server}
-            title="No Plesk targets yet"
+            title="No target hosts yet"
             actions={
               <>
                 <Button variant="primary" icon={Plus} onClick={() => setEditing({ mode: 'create' })}>
@@ -113,7 +113,7 @@ export function TargetsScreen() {
               </>
             }
           >
-            Install the WPShip receiver plugin on your Plesk WordPress site, then add its URL, key ID and secret here.
+            Install the WPShip receiver plugin on your live WordPress site, then add its URL, key ID and secret here.
           </EmptyState>
         ) : (
           <ul className="space-y-4">
@@ -382,7 +382,7 @@ function TargetForm({ editing, storageOk, onClose, onSaved }: { editing: Editing
 
   return (
     <Modal
-      title={isCreate ? 'Add a Plesk target' : `Edit ${initial?.name}`}
+      title={isCreate ? 'Add a target host' : `Edit ${initial?.name}`}
       onClose={onClose}
       closeButton
       width="max-w-[600px]"

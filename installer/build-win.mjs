@@ -9,6 +9,9 @@
 // Environment:
 //   WPSHIP_PLUGIN_ZIP  prebuilt receiver plugin ZIP to bundle; otherwise it is
 //                      built from plugin/ with installer/scripts/build-plugin-zip.sh
+//   WPSHIP_SIGN_COMMAND, WPSHIP_SIGN_PUBLISHER
+//                      turn code signing on; see docs/CODE-SIGNING.md. Unset
+//                      (the default, and in CI), nothing is signed.
 //
 // Runs on Windows (the CI job uses windows-latest). It also runs on Linux/macOS
 // for the --dir build, which is useful to check packaging, but the NSIS
@@ -98,7 +101,34 @@ sh('npm', ['run', 'build', '--if-present'], APP);
 // 4. Package.
 const localBuilder = path.join(APP, 'node_modules', '.bin', isWin ? 'electron-builder.cmd' : 'electron-builder');
 const builder = fs.existsSync(localBuilder) ? [localBuilder] : ['npx', '--yes', `electron-builder@${ELECTRON_BUILDER_VERSION}`];
-const builderArgs = ['--projectDir', APP, '--config', path.join(ROOT, 'installer', 'electron-builder.yml'), '--win', '--x64', '--publish', 'never'];
+// Code signing is off unless WPSHIP_SIGN_COMMAND is set (docs/CODE-SIGNING.md).
+// Then a copy of electron-builder.yml with the signing hook added is used.
+let builderConfig = path.join(ROOT, 'installer', 'electron-builder.yml');
+if (process.env.WPSHIP_SIGN_COMMAND) {
+  const publisherName = process.env.WPSHIP_SIGN_PUBLISHER;
+  if (!publisherName) {
+    console.error('WPSHIP_SIGN_COMMAND is set, so WPSHIP_SIGN_PUBLISHER must be too: the exact name on the code-signing certificate.');
+    process.exit(1);
+  }
+  const anchor = '  signAndEditExecutable: true\n';
+  const yml = fs.readFileSync(builderConfig, 'utf8').replace(/\r\n/g, '\n');
+  if (!yml.includes(anchor)) {
+    console.error('installer/electron-builder.yml no longer has "signAndEditExecutable: true" under win:, so the signing hook cannot be added.');
+    process.exit(1);
+  }
+  // JSON strings are valid YAML double-quoted strings, so paths and names stay intact.
+  const signing =
+    '  signtoolOptions:\n' +
+    `    sign: ${JSON.stringify(path.join(ROOT, 'installer', 'scripts', 'sign-win.cjs'))}\n` +
+    `    publisherName: ${JSON.stringify(publisherName)}\n` +
+    '    signingHashAlgorithms: [sha256]\n';
+  builderConfig = path.join(STAGING, 'electron-builder.signed.yml');
+  fs.writeFileSync(builderConfig, yml.replace(anchor, anchor + signing));
+  console.log(`\nCode signing is on (publisher: ${publisherName}).`);
+} else {
+  console.log('\nCode signing is off (WPSHIP_SIGN_COMMAND is not set): the installer will not be signed.');
+}
+const builderArgs = ['--projectDir', APP, '--config', builderConfig, '--win', '--x64', '--publish', 'never'];
 if (args.has('--dir')) builderArgs.push('--dir');
 sh(builder[0], [...builder.slice(1), ...builderArgs], ROOT);
 

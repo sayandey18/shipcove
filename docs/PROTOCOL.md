@@ -563,7 +563,8 @@ failed/cancelled job files and uploads idle for 24 hours.
 
 Storage location: `WPSHIP_DATA_DIR` if defined; otherwise `../private/wpship`
 next to the WordPress root when that directory exists and is on the same
-filesystem (Plesk's `private` folder is outside the web root). A site installed
+filesystem (the `private` folder that Plesk and some other panels create is outside the
+web root). A site installed
 in a subfolder of the document root gets its own folder there instead,
 `private/wpship-<folder>-<6 hex>`, so two sites on one domain never share
 backups. Otherwise

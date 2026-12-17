@@ -5,10 +5,13 @@ should work in theory. It is updated with each release.
 
 ## Testing coverage
 
-- **Plesk itself has not been tested.** The end-to-end suite runs against a
+- **Real hosting control panels are not part of the automated tests.** The
+  owner has published with WPShip to a real Plesk server, and nothing in
+  WPShip depends on Plesk: the plugin needs only WordPress, PHP and HTTPS, so
+  cPanel and other panels work the same way. The end-to-end suite runs against a
   Plesk-like stack (nginx TLS proxy in front of Apache + PHP 8.2, MySQL 8.0,
   shared-hosting PHP limits) in Docker on Linux. Real Plesk differences that
-  are not covered: Plesk's ModSecurity rule sets, PHP-FPM process limits,
+  are not covered: ModSecurity rule sets (Plesk, cPanel), PHP-FPM process limits,
   per-subscription disk quotas, and the `private` folder layout used for
   backups. Both MySQL 8.0 and MariaDB 10.11 are tested as the production
   database.
@@ -38,13 +41,14 @@ should work in theory. It is updated with each release.
   Studio's.
 - **Multisite is not supported.**
 - WordPress core files and `wp-config.php` on production are not updated;
-  update WordPress core on production separately (Plesk WordPress Toolkit).
+  update WordPress core on production separately (for example with WordPress
+  Toolkit in Plesk or cPanel).
 - Data that stores URLs in base64 or other encodings is not rewritten (the
   plugin logs how many serialized values it could not parse).
 - Only `wp-content/{themes,plugins,mu-plugins,uploads,languages,fonts}` are
   deployed. Other folders in `wp-content` are skipped.
 - Backups are on the same server as the site and only the 3 most recent are
-  kept. Keep Plesk's own backups as well.
+  kept. Keep your host's own backups as well.
 - **WordPress in a subfolder of its domain** (`https://example.com/projects/site`)
   is covered by the plugin's unit tests, not by a full publish in the
   end-to-end suite. New installs keep their backups in the domain's `private`
@@ -63,7 +67,9 @@ should work in theory. It is updated with each release.
 ## Distribution
 
 - **The Windows installer is not code-signed.** Windows SmartScreen warns on
-  first run. Signing needs a code-signing certificate, which is a purchase and
-  was not made.
+  first run ("Windows protected your PC", then **More info → Run anyway**).
+  Signing needs a code-signing certificate, which is a purchase and was not
+  made. The options and costs, and how to switch signing on in the build, are
+  in [CODE-SIGNING.md](CODE-SIGNING.md).
 - No automatic updates; install new versions over the old one.
 - Only a 64-bit Windows installer is built. No macOS or Linux packages.

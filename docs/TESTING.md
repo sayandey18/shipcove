@@ -46,7 +46,7 @@ e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app
   JPEG with generated sizes, a featured image, Unicode/emoji/quotes/backslash
   content, a second user, and a post of a custom post type that the custom
   plugin registers (`/books/<slug>/`, with a `/books/` archive).
-- **Target ("Plesk") site**: WordPress on MySQL 8.0 behind nginx with TLS
+- **Target (live) site**, set up like a typical Plesk host: WordPress on MySQL 8.0 behind nginx with TLS
   (a throwaway CA generated per run; certificate checks stay on), Plesk-like
   PHP limits (`upload_max_filesize 2M`, `post_max_size 8M`), at
   `https://localhost:8443`, seeded with a production-only post, its own admin
@@ -114,7 +114,7 @@ With `--via-app`, both deploys and both rollbacks are done by the desktop app:
 the suite pastes the connection string into **Add target**, saves it (the
 secret goes to the OS keyring), tests the connection, picks the site and target
 on **Publish**, sets the *Keep production's user accounts* box, presses
-**Publish to Plesk** and **Publish now**, and later **Roll back** on
+**Publish to live site** and **Publish now**, and later **Roll back** on
 **History**. Screenshots are saved in `e2e/work/app-screens/`.
 
 Every check is reported as `pass`, `fail`, `untested` or `known-limitation`.
