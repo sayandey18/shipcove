@@ -15,6 +15,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 [![Downloads](https://img.shields.io/github/downloads/sayanmatrix/WPShip/total)](https://github.com/sayanmatrix/WPShip/releases)
 [![Open issues](https://img.shields.io/github/issues/sayanmatrix/WPShip)](https://github.com/sayanmatrix/WPShip/issues)
 [![Last commit](https://img.shields.io/github/last-commit/sayanmatrix/WPShip/main)](https://github.com/sayanmatrix/WPShip/commits/main)
+[![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
 ![Windows 64-bit](https://img.shields.io/badge/desktop-Windows%2064--bit-0078D6)
 ![WordPress 6.0+](https://img.shields.io/badge/WordPress-6.0%2B-21759B?logo=wordpress&logoColor=white)
@@ -86,7 +87,7 @@ over a signed HTTPS API:
 - **Studio's SQLite databases** (both storage versions of the SQLite Database
   Integration plugin) are converted to MySQL/MariaDB by the engine; the Studio
   CLI is used when it is available.
-- **Large sites on shared hosting.** Uploads go in resumable 8 MiB chunks, and
+- **Large sites on shared hosting.** Uploads go in resumable chunks of up to 8 MiB, and
   server work runs in short time slices, so no request hits PHP or proxy time
   limits.
 - **Keeps the live site's user accounts** by default, so production passwords
@@ -508,12 +509,12 @@ The main ones today (full list in [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITAT
 
 ## License
 
-There is no repository-wide license file yet. The licenses declared today are:
-
-- **WPShip Receiver** (`plugin/`) and the **engine** (`engine/`):
-  GPL-2.0-or-later, as stated in the plugin header, `readme.txt` and the
-  packages' `composer.json` / `package.json`.
-- **The desktop app** (`app/`): marked `UNLICENSED` in `app/package.json`.
+WPShip is free software, released under the
+**[GNU General Public License, version 2 or (at your option) any later version](LICENSE)**
+(GPL-2.0-or-later). This covers the whole repository: the desktop app, the
+engine, the WPShip Receiver plugin, the installer scripts and the tests.
+By contributing, you agree that your contributions are released under the
+same license.
 
 The WPShip logo is original artwork made for WPShip; it is not the WordPress
 logo. WordPress is a trademark of the WordPress Foundation.

@@ -109,7 +109,7 @@ sends logged-out wp-admin visitors to the login page.
 
 ```
 AGENTS.md  CLAUDE.md  DESIGN.md     ← you are here
-README.md  CONTRIBUTING.md          ← project front page and the short guide for contributors
+README.md  CONTRIBUTING.md  LICENSE ← front page, guide for contributors, GPL-2.0-or-later
 brand/                              ← the logo (SVG master) and the script that makes the icons
 .claude/skills/                     ← step-by-step recipes for agents
 .github/workflows/ci.yml            ← every push and PR
