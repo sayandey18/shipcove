@@ -72,7 +72,7 @@ export function PublishScreen() {
     <div>
       <PageHeader
         title="Publish"
-        description="Send a WordPress Studio site to your Plesk-hosted WordPress over HTTPS. Production is backed up before anything is replaced."
+        description="Send a WordPress Studio site to your live WordPress site over HTTPS. Production is backed up before anything is replaced."
       />
       {needsSetup ? (
         <SetupChecklist site={site ?? siteList[0] ?? null} siteCount={siteList.length} targetList={targetList} />
@@ -105,9 +105,9 @@ function useBlocker(site: StudioSite | null, target: TargetPublic | null, setup:
   if (!info.data) return { text: 'Loading…' };
   if (!info.data.engine.wired) return { text: 'Publishing is unavailable without the deployment engine.' };
   if (isRunActive(run.current)) return { text: 'A publish or rollback is already running.', action: { label: 'View progress', run: () => setScreen('history') } };
-  if (setup && targets.data && targets.data.length === 0 && site) return { text: 'Add a Plesk target to publish.' };
+  if (setup && targets.data && targets.data.length === 0 && site) return { text: 'Add a target host to publish.' };
   if (!site) return { text: 'Pick a Studio site to publish.' };
-  if (!target) return { text: 'Pick a Plesk target.' };
+  if (!target) return { text: 'Pick a target host.' };
   if (!target.hasSecret)
     return { text: 'This target has no saved secret. Edit it and add one.', action: { label: 'Edit target', run: () => openTargetForm({ kind: 'edit', id: target.id }) } };
   return null;
@@ -118,7 +118,7 @@ function HeroButton({ site, target, onPublish, setup }: { site: StudioSite | nul
   return (
     <div className={`flex flex-col gap-2 ${setup ? 'mt-6 items-start' : 'mt-6 items-center'}`}>
       <Button variant="primary" size="lg" icon={Rocket} onClick={onPublish} disabled={!!blocker} className={setup ? '' : 'min-w-44'}>
-        Publish to Plesk
+        Publish to live site
       </Button>
       <p className="text-body text-ink-2">{blocker ? blocker.text : 'Production is backed up first. You can roll back from History.'}</p>
       {blocker?.action && (
@@ -158,7 +158,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
     },
     {
       icon: Plug,
-      title: 'Install the receiver plugin on your Plesk site',
+      title: 'Install the receiver plugin on your live site',
       todo: 'Save the plugin ZIP, upload it in WordPress under Plugins › Add New › Upload Plugin, activate it, then create an access key under Settings › WPShip.',
       // Only what WPShip can see: a working connection proves the plugin is installed.
       done: tested ? 'Receiver plugin installed' : targetList.length > 0 ? 'Access key added' : pluginSavedTo ? 'Plugin ZIP saved' : null,
@@ -170,7 +170,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
     },
     {
       icon: Server,
-      title: 'Add a Plesk target',
+      title: 'Add a target host',
       todo: 'Paste the connection string from Settings › WPShip on the production site.',
       done: targetList.length === 0 ? null : targetList.length === 1 ? `${targetList[0]!.name} added` : `${targetList.length} targets added`,
       button: (primary: boolean) => (
@@ -313,15 +313,15 @@ function PublishCard({ site, target, preserveUsers, onPublish }: { site: StudioS
           <RouteEnd
             icon={Server}
             tone="primary"
-            label="To · Plesk target"
+            label="To · Target host"
             picker={
               <PickMenu
-                label="Plesk targets"
+                label="Target hosts"
                 items={targetItems}
                 selectedId={target?.id ?? null}
                 onPick={setSelectedTargetId}
                 width={320}
-                trigger={(p) => <ChangeButton {...p} what="Plesk target" disabled={running} chosen={!!target} />}
+                trigger={(p) => <ChangeButton {...p} what="target host" disabled={running} chosen={!!target} />}
                 footer={(close) => (
                   <MenuFooterButton
                     label="Add a target"
@@ -355,7 +355,7 @@ function PublishCard({ site, target, preserveUsers, onPublish }: { site: StudioS
                 </div>
               </>
             ) : (
-              <Unpicked text={`Choose one of your ${targetItems.length} Plesk targets.`} />
+              <Unpicked text={`Choose one of your ${targetItems.length} target hosts.`} />
             )}
           </RouteEnd>
         </Card>
@@ -564,7 +564,7 @@ function ActionRail({ site, target, preserveUsers, onPublish }: { site: StudioSi
       )}
 
       <Button variant="primary" size="lg" icon={Rocket} onClick={onPublish} disabled={!!blocker} className="mt-4 w-full">
-        Publish to Plesk
+        Publish to live site
       </Button>
       {blocker?.action && (
         <Button variant="link" iconRight={ArrowRight} onClick={blocker.action.run} className="mt-3 self-start">

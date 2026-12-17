@@ -20,7 +20,7 @@
   temporary tables first.
 - **Serialized data is never unserialized.** URL replacement parses PHP
   serialized strings without `unserialize()`, so no PHP objects are created.
-- **Backups outside the web root** where Plesk provides a `private` folder;
+- **Backups outside the web root** where the hosting account has a `private` folder next to the web root (Plesk does);
   otherwise protected and stored as `.php` files that exit immediately.
 
 ## What you are trusting
@@ -40,7 +40,7 @@
 ## Recommendations
 
 - Keep the default HTTPS-only behavior; never set `WPSHIP_ALLOW_INSECURE` on a live site.
-- Keep Plesk's backups (or another off-site backup) as well: WPShip's backups
+- Keep your host's backups (or another off-site backup) as well: WPShip's backups
   live on the same server and are pruned to the 3 most recent.
 - If you publish with production users replaced by Studio's, make sure the
   Studio admin password is a strong one, because it becomes the production password.

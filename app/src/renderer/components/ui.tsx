@@ -10,11 +10,11 @@ import {
 import { Check, CircleAlert, Copy, Eye, EyeOff, Info, LoaderCircle, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { copyText } from '../clipboard';
 import type { AppErrorPayload } from '../../shared/types';
+import { BUTTON_SIZES, type Size } from './button-sizes';
 
 /* ------------------------------------------------------------------ buttons */
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'link';
-type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
@@ -26,11 +26,6 @@ const VARIANTS: Record<Variant, string> = {
   link: 'text-primary hover:text-primary-hover hover:underline disabled:text-ink-4 !px-0 !h-auto',
 };
 
-const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-small gap-1.5 rounded-lg',
-  md: 'h-9 px-3.5 text-body gap-2 rounded-lg',
-  lg: 'h-12 px-6 text-[16px] leading-6 gap-2.5 rounded-lg',
-};
 
 export function Button({
   variant = 'secondary',
@@ -42,13 +37,13 @@ export function Button({
   children,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; busy?: boolean; icon?: LucideIcon; iconRight?: LucideIcon }) {
-  const iconSize = size === 'lg' ? 20 : 16;
+  const iconSize = size === 'lg' ? 18 : 16;
   return (
     <button
       type="button"
       {...rest}
       disabled={rest.disabled || busy}
-      className={`inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed ${BUTTON_SIZES[size]} ${VARIANTS[variant]} ${className}`}
     >
       {busy ? <Spinner size={iconSize} /> : Icon && <Icon size={iconSize} aria-hidden="true" />}
       {children}

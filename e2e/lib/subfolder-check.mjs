@@ -1,5 +1,5 @@
 // WordPress in a subfolder of a domain that holds other sites
-// (https://example.com/projects/<site>/), as on many Plesk servers.
+// (https://example.com/projects/<site>/), as on many Plesk and cPanel servers.
 //
 // The subfolder site starts on Plain permalinks with no .htaccess of its own,
 // so URLs it does not answer itself fall to the parent folder's site or to a

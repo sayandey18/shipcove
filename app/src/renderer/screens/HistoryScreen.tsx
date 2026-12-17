@@ -141,7 +141,7 @@ export function HistoryScreen() {
               )
             }
           >
-            {targetList.length ? 'Choose a Plesk target to view its publish and rollback history.' : 'Add a Plesk target first. Its publish and rollback history will show up here.'}
+            {targetList.length ? 'Choose a target host to view its publish and rollback history.' : 'Add a target host first. Its publish and rollback history will show up here.'}
           </EmptyState>
         ) : !engineWired ? (
           <EmptyState square icon={Clock} title="History isn't available">
@@ -209,7 +209,7 @@ export function HistoryScreen() {
 function TargetPicker({ items, target, onPick, disabled }: { items: PickItem[]; target: TargetPublic | null; onPick: (id: string) => void; disabled: boolean }) {
   return (
     <PickMenu
-      label="Plesk targets"
+      label="Target hosts"
       items={items}
       selectedId={target?.id ?? null}
       onPick={onPick}
@@ -230,11 +230,11 @@ function TargetPicker({ items, target, onPick, disabled }: { items: PickItem[]; 
           <Server size={16} className={target ? 'shrink-0 text-ink-2' : 'shrink-0 text-primary'} aria-hidden="true" />
           {target ? (
             <span className="truncate">
-              <span className="sr-only">Plesk target: </span>
+              <span className="sr-only">Target host: </span>
               <span className="font-semibold">{target.name}</span> · {target.productionUrl}
             </span>
           ) : (
-            <span className="font-medium">Select a Plesk target</span>
+            <span className="font-medium">Select a target host</span>
           )}
           <ChevronDown size={16} className={`shrink-0 text-ink-2 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>

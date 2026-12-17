@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ArrowUp, Check, CircleAlert, Clock, Folder, Moon, Rocket, Server, Sun, X, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, Clock, Folder, Moon, Rocket, Server, Sun, X, type LucideIcon } from 'lucide-react';
 import { EngineBanner } from './components/EngineBanner';
 import { EngineStatusPill } from './components/EngineStatusPill';
 import { useStore, type Screen } from './state/store';
@@ -8,11 +8,12 @@ import { HistoryScreen } from './screens/HistoryScreen';
 import { PublishScreen } from './screens/PublishScreen';
 import { SitesScreen } from './screens/SitesScreen';
 import { TargetsScreen } from './screens/TargetsScreen';
+import logoUrl from './assets/wpship-logo.svg';
 
 const NAV: Array<{ id: Screen; label: string; icon: LucideIcon }> = [
   { id: 'publish', label: 'Publish', icon: Rocket },
   { id: 'sites', label: 'Studio sites', icon: Folder },
-  { id: 'targets', label: 'Plesk targets', icon: Server },
+  { id: 'targets', label: 'Target hosts', icon: Server },
   { id: 'history', label: 'History', icon: Clock },
 ];
 
@@ -30,7 +31,7 @@ export function App() {
             <Logo size={32} />
             <div>
               <p className="text-[15px] leading-5 font-semibold text-ink">WPShip</p>
-              <p className="text-caption font-medium text-ink-2">Studio → Plesk</p>
+              <p className="text-caption font-medium text-ink-2">Studio → Live site</p>
             </div>
           </div>
           <ul className="mt-7 flex-1 space-y-1">
@@ -101,16 +102,9 @@ export function App() {
   );
 }
 
+/** The WPShip logo (brand/wpship-logo.svg). It keeps its own colours in both themes. */
 export function Logo({ size }: { size: number }) {
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center justify-center bg-primary text-on-primary ${size >= 24 ? 'rounded-lg' : 'rounded-[4px]'}`}
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      <ArrowUp size={Math.round(size * 0.6)} strokeWidth={2.25} />
-    </span>
-  );
+  return <img src={logoUrl} width={size} height={size} alt="" draggable={false} className="shrink-0 select-none" />;
 }
 
 /** The 40px strip the window's own title bar would be. Windows and Linux draw their buttons over its right end. */

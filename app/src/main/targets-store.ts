@@ -33,7 +33,7 @@ interface StoreFile {
 }
 
 /**
- * Saved Plesk targets. Secrets are encrypted with the OS keystore through
+ * Saved target hosts. Secrets are encrypted with the OS keystore through
  * Electron safeStorage (DPAPI on Windows) and are only decrypted in the main
  * process when the engine needs them. The renderer only ever gets TargetPublic.
  */

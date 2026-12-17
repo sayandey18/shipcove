@@ -19,7 +19,7 @@ export function EngineBanner() {
       )}
       {storageOff && (
         <Alert tone="warning" title="Secure storage isn't available">
-          Plesk secrets can't be saved on this computer because the operating system's secure storage isn't available
+          Secrets for target hosts can't be saved on this computer because the operating system's secure storage isn't available
           {storage.backend ? (
             <>
               {' '}

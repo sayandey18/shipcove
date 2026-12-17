@@ -104,9 +104,12 @@
 	justify-content: center;
 	width: 36px;
 	height: 36px;
-	border-radius: 8px;
-	background: var(--wps-primary);
-	color: #fff;
+}
+
+.wpship-logo__svg {
+	display: block;
+	width: 36px;
+	height: 36px;
 }
 
 .wpship-admin h1.wpship-title {

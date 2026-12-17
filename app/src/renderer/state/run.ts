@@ -50,7 +50,7 @@ export interface RunView {
 export const STEP_LABELS: Record<string, string> = {
   export: 'Export the Studio site',
   package: 'Build and check the package',
-  upload: 'Upload to Plesk',
+  upload: 'Upload to the server',
   preflight: 'Server checks',
   extract: 'Unpack files on the server',
   db_import: 'Import the database',

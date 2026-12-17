@@ -23,7 +23,7 @@ export interface StudioSite {
   source: 'studio' | 'manual';
 }
 
-/** A saved Plesk target as the renderer sees it: no secret, ever. */
+/** A saved target host as the renderer sees it: no secret, ever. */
 export interface TargetPublic {
   id: string;
   name: string;

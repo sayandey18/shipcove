@@ -4,8 +4,9 @@ This guide is written for someone who doesn't write code. Follow the steps in
 order. You do the setup once per website; after that, publishing is one button.
 
 **What WPShip does:** it copies a website you built in **WordPress Studio** on
-your Windows PC to your live WordPress website on **Plesk**, over a secure
-HTTPS connection. You don't need SSH, FTP or a database tool.
+your Windows PC to your live WordPress website, over a secure HTTPS
+connection. It works with any host: **Plesk**, **cPanel** or another control
+panel. You don't need SSH, FTP or a database tool.
 
 **It has two parts:**
 
@@ -24,9 +25,11 @@ HTTPS connection. You don't need SSH, FTP or a database tool.
 
 ## What you need before you start
 
-- Access to your **Plesk** control panel (the web address and login your host gave you).
-- WordPress already **installed on the Plesk website** (if not, in Plesk click
-  **Websites & Domains → WordPress → Install**).
+- Access to your hosting control panel, such as **Plesk** or **cPanel** (the
+  web address and login your host gave you).
+- WordPress already **installed on the live website** (if not: in Plesk click
+  **Websites & Domains → WordPress → Install**; in cPanel use **WordPress
+  Toolkit** or **Softaculous**).
 - The live website opens with **https://** and a padlock in the browser. If it
   doesn't, see [Part 1, step 4](#step-4--make-sure-the-site-has-https).
 - **WordPress Studio** installed on your Windows PC with your site in it.
@@ -43,9 +46,22 @@ HTTPS connection. You don't need SSH, FTP or a database tool.
 
 ---
 
-## Part 1 – Check your Plesk settings (10 minutes)
+## Part 1 – Check your hosting settings (10 minutes)
 
-### Step 1 – Open the website in Plesk
+The steps below use Plesk's menus. On **cPanel** the same settings are here:
+
+| Step | In cPanel |
+|---|---|
+| 1 – Open the website | Log in to cPanel; the tools below are on its home page |
+| 2 – PHP settings | **MultiPHP Manager** (PHP version) and **MultiPHP INI Editor** (the limits); some hosts call it **Select PHP Version** |
+| 3 – Disk space | **Disk Usage**, or the statistics column on the right of the home page |
+| 4 – HTTPS | **SSL/TLS Status**, then **Run AutoSSL** (free certificate) |
+| 5 – Firewall | **ModSecurity**, switch it off for the domain while you publish |
+
+Other control panels have the same settings under similar names. If you can't
+find one, your host can change it for you.
+
+### Step 1 – Open the website in your control panel
 
 1. Log in to Plesk.
 2. In the left menu click **Websites & Domains**.
@@ -92,7 +108,8 @@ live site. It checks before it starts and tells you if space is short.
 
 ### Step 5 – Only if publishing later fails with "403" or "blocked"
 
-Plesk's **Web Application Firewall** can block uploads. Skip this step unless
+The hosting firewall (Plesk's **Web Application Firewall**, cPanel's
+**ModSecurity**) can block uploads. Skip this step unless
 WPShip shows an error that mentions **403** and the message does **not** start
 with `wpship_`.
 
@@ -106,7 +123,8 @@ with `wpship_`.
 ### Step 1 – Upload the plugin
 
 1. Open your live site's admin: go to `https://your-site.com/wp-admin` and log in.
-   (From Plesk: **Websites & Domains → WordPress → Log in**.) If the site is in
+   (From Plesk: **Websites & Domains → WordPress → Log in**; from cPanel:
+**WordPress Toolkit → Log in**.) If the site is in
    a folder of its domain, include the folder, for example
    `https://example.com/projects/your-site/wp-admin`. Sites in folders work the
    same way; each one needs its own copy of the plugin and its own access key.
@@ -146,6 +164,7 @@ The access key lets your PC (and only your PC) publish to this site.
    because the installer isn't signed with a paid certificate yet. Click
    **More info**, check that the file is the one you downloaded from your own
    GitHub repository, then click **Run anyway**.
+   [CODE-SIGNING.md](CODE-SIGNING.md) explains why and how to remove it.
 3. Choose **Only for me** (no administrator password needed), click **Next**,
    keep the suggested folder, and click **Install**, then **Finish**.
 4. WPShip opens. Next time, open it from the **Start menu** or the desktop icon.
@@ -154,7 +173,7 @@ The access key lets your PC (and only your PC) publish to this site.
 
 ## Part 4 – Connect WPShip to your website (2 minutes)
 
-1. In WPShip, click **Plesk targets** in the left menu.
+1. In WPShip, click **Target hosts** in the left menu.
 2. Click **Add target** (or **Add your first target** if you have none yet).
 3. With the `wpship1.` string copied, click **Paste** in the dashed
    **Paste the connection string** box at the top (or click the box and press
@@ -183,7 +202,7 @@ it again. You can add more websites the same way and pick one each time you publ
 4. Under **To**, click **Choose** (or **Change**) and pick your website.
 5. Look over **Before you publish**. Each line should have a green tick. If
    the connection test is old or failed, click **Test again**. Then click
-   **Publish to Plesk** in the panel on the right and read the summary.
+   **Publish to live site** in the panel on the right and read the summary.
 6. In the summary, **Keep production's user accounts** is **on**
    (recommended). The live site keeps its own logins and passwords, and only
    content, design, plugins and media come from Studio. Every post on the
@@ -232,9 +251,10 @@ up, so you can undo the undo.
 WPShip keeps backups of the **3 most recent** publishes. Those show
 **Backup kept**; for older ones the **Roll back** button is greyed out.
 
-> WPShip's backups are stored on the same server as your site. Keep Plesk's own
-> backups switched on as well (**Websites & Domains → Backup & Restore**), in
-> case the whole server has a problem.
+> WPShip's backups are stored on the same server as your site. Keep your host's own
+> backups switched on as well (Plesk: **Websites & Domains → Backup &
+> Restore**; cPanel: **Backup** or **JetBackup**), in case the whole server has
+> a problem.
 
 ---
 
@@ -258,13 +278,14 @@ laptop's key. Nobody can publish with it after that.
 ## Settings your web developer may want (optional)
 
 Most sites need none of these. They go in `wp-config.php` (Plesk:
-**Files → httpdocs → wp-config.php → Edit**), above the line
+**Files → httpdocs → wp-config.php → Edit**; cPanel: **File Manager →
+public_html → wp-config.php → Edit**), above the line
 `/* That's all, stop editing! */`.
 
 | Line to add | Effect |
 |---|---|
 | `define('WPSHIP_KEEP_BACKUPS', 5);` | Keep 5 backups instead of 3 |
-| `define('WPSHIP_DATA_DIR', '/path/outside/web/root');` | Where uploads and backups are stored (default: Plesk's private folder) |
+| `define('WPSHIP_DATA_DIR', '/path/outside/web/root');` | Where uploads and backups are stored (default: the hosting account's `private` folder when there is one, as on Plesk) |
 | `define('WPSHIP_TRUST_FORWARDED_PROTO', true);` | Only if Test connection says HTTPS is required although the site uses `https://` |
 
 Never add `WPSHIP_ALLOW_INSECURE` on a live site.

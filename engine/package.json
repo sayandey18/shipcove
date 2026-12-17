@@ -1,7 +1,7 @@
 {
   "name": "@wpship/engine",
   "version": "0.1.0",
-  "description": "WPShip deployment engine: detects WordPress Studio sites, exports them with Studio's own tools, builds a signed deployment package and uploads it to the WPShip receiver plugin on Plesk.",
+  "description": "WPShip deployment engine: detects WordPress Studio sites, exports them with Studio's own tools, builds a signed deployment package and uploads it to the WPShip receiver plugin on the live site.",
   "license": "GPL-2.0-or-later",
   "type": "commonjs",
   "main": "dist/index.js",
