@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in WPShip or the WPShip Receiver plugin doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please search [existing issues](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue) first, and check [Troubleshooting](https://github.com/sayanmatrix/WPShip/blob/main/docs/TROUBLESHOOTING.md), which lists many errors with a known fix.
+
+        **This issue is public.** Never paste a connection string (`wpship1.…`), access key, password or private details of your live site. For a security problem, don't describe it here: open an issue that only says you have a security report.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Clicked Publish to live site
+        2. The publish stopped at "Upload to the server"
+        3. I expected it to finish
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message or code
+      description: Copy the error as the app or wp-admin shows it. Codes that start with `wpship_` come from the plugin. Remove any site addresses you don't want to share.
+      render: text
+  - type: input
+    id: app-version
+    attributes:
+      label: WPShip app version
+      description: Shown at the bottom of the app's sidebar ("Version …").
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: WPShip Receiver plugin version
+      description: Shown in wp-admin under Plugins.
+      placeholder: "1.0.5"
+  - type: dropdown
+    id: panel
+    attributes:
+      label: Hosting control panel
+      options:
+        - Plesk
+        - cPanel
+        - Another control panel
+        - No control panel / not sure
+        - Not about the live site
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Live site details
+      description: Whatever you know. For example PHP version, MySQL or MariaDB, WordPress version, and whether WordPress is in a subfolder of its domain.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, what you already tried, or whether it happens every time.
