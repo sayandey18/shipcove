@@ -119,15 +119,19 @@ with `wpship_`.
 
 The access key lets your PC (and only your PC) publish to this site.
 
-1. In the left menu click **Settings → WPShip**.
-2. Scroll down to **Access keys**. In the **Label** box type a name for the
-   key, for example `Arun's laptop`, and click **Create access key**.
-3. A box **New access key – copy it now** appears at the top. Click inside the
-   **Connection string** box (the long line starting with `wpship1.`): the
-   whole text is selected. Press `Ctrl+C` to copy it.
+1. In the left menu click **Settings → WPShip**. Check that the badge at the
+   top says **Ready to receive deployments**. If it says there are problems,
+   the **Server checks** card lists each one with what to do.
+2. On the **Access keys** card click **Create access key**. In the window
+   that opens, type a name for the key, for example `Arun's laptop`, and
+   click **Create access key** again.
+3. A window **New access key – copy it now** opens. Click
+   **Copy connection string** (the long line starting with `wpship1.`). If the
+   button doesn't work, click inside the box to select the whole text and
+   press `Ctrl+C`.
 4. Paste it somewhere safe for the next few minutes, such as a Notepad window.
-   **It is shown only once.** If you lose it, delete the key on this page and
-   create a new one.
+   **It is shown only once.** Tick **I've copied the secret** and click
+   **Done**. If you lose it, revoke the key on this page and create a new one.
 
 > Treat this connection string like a password: anyone who has it can replace
 > your website. Don't email it or put it in a shared document. Once WPShip has

@@ -36,11 +36,16 @@ class WPShip_Maintenance {
 	}
 
 	public static function is_on() {
-		if ( ! is_file( self::flag_file() ) ) {
-			return false;
-		}
-		$t = (int) @file_get_contents( self::flag_file() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$t = self::started_at();
 		return $t > 0 && time() - $t <= 1800;
+	}
+
+	/** When maintenance mode was turned on (Unix time), or 0 when there is no flag. */
+	public static function started_at() {
+		if ( ! is_file( self::flag_file() ) ) {
+			return 0;
+		}
+		return max( 0, (int) @file_get_contents( self::flag_file() ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
 	/** Mark that a job is running, so the guard keeps the receiver loaded. */
