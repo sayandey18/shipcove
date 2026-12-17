@@ -81,14 +81,14 @@ export function Spinner({ size = 16, className = '' }: { size?: number; classNam
 /* ------------------------------------------------------------------ layout */
 
 export function Card({ children, className = '', as: Tag = 'section' }: { children: ReactNode; className?: string; as?: 'section' | 'div' | 'li' }) {
-  return <Tag className={`rounded-xl border border-line bg-surface shadow-card ${className}`}>{children}</Tag>;
+  return <Tag className={`rounded-lg border border-line bg-surface shadow-card ${className}`}>{children}</Tag>;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       <div className="flex min-h-8 items-center justify-between gap-6">
-        <h1 className="text-h1 font-semibold tracking-[-0.01em] text-ink">{title}</h1>
+        <h1 className="text-h2 font-semibold text-ink">{title}</h1>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
       {description && <p className="mt-1 max-w-[880px] text-body text-ink-2">{description}</p>}
@@ -198,7 +198,7 @@ export function Alert({
   const t = ALERT[tone];
   const Icon = icon ?? t.icon;
   return (
-    <div role={role ?? (tone === 'danger' ? 'alert' : 'status')} className={`flex gap-3 rounded-xl border px-4 py-3.5 ${t.box} ${className}`}>
+    <div role={role ?? (tone === 'danger' ? 'alert' : 'status')} className={`flex gap-3 rounded-lg border px-4 py-3.5 ${t.box} ${className}`}>
       <Icon size={18} className={`mt-px shrink-0 ${t.iconCls}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className={`text-body font-semibold ${t.title}`}>{title}</p>
@@ -225,7 +225,7 @@ export function Callout({ tone, children, title }: { tone: AlertTone; children: 
   const Icon = t.icon;
   const text = tone === 'warning' ? 'text-warning-ink' : t.body;
   return (
-    <div role={tone === 'danger' ? 'alert' : undefined} className={`flex gap-3 rounded-xl border px-4 py-3 text-body ${t.box}`}>
+    <div role={tone === 'danger' ? 'alert' : undefined} className={`flex gap-3 rounded-lg border px-4 py-3 text-body ${t.box}`}>
       <Icon size={18} className={`mt-px shrink-0 ${t.iconCls}`} aria-hidden="true" />
       <div className={text}>
         {title && <p className="font-semibold">{title}</p>}
@@ -253,7 +253,7 @@ export function EmptyState({
 }) {
   return (
     <Card className={`flex flex-col items-center px-8 text-center ${square ? 'py-[68px]' : 'py-10'}`}>
-      <IconTile icon={icon} size={square ? 64 : 56} tone="primary" className={square ? '!rounded-2xl' : '!rounded-full'} />
+      <IconTile icon={icon} size={square ? 64 : 56} tone="primary" className={square ? '!rounded-xl' : '!rounded-full'} />
       <p className="mt-4 text-h2 font-semibold text-ink">{title}</p>
       {children && <div className="mt-1.5 max-w-md text-body text-ink-2">{children}</div>}
       {actions && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{actions}</div>}
@@ -487,10 +487,10 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`flex max-h-full w-full animate-pop flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop ${width}`}
+        className={`flex max-h-full w-full animate-pop flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-pop ${width}`}
       >
         <div className="flex items-start gap-4 px-6 pt-6">
-          {icon && <IconTile icon={icon.icon} tone={icon.tone} size={44} className="rounded-xl" />}
+          {icon && <IconTile icon={icon.icon} tone={icon.tone} size={44} className="rounded-lg" />}
           <h2 id={titleId} className={`flex-1 text-h2 font-semibold text-ink ${icon ? 'pt-2.5' : 'pt-1'}`}>
             {title}
           </h2>
@@ -506,7 +506,7 @@ export function Modal({
 /** The grey summary box in the confirm dialogs: label over value, two columns. */
 export function KeyValue({ items }: { items: Array<[string, ReactNode]> }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-surface-2 p-4">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-surface-2 p-4">
       {items.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-small text-ink-2">{k}</dt>
@@ -596,7 +596,7 @@ export function PickMenu({
       {trigger({ open, toggle: () => setOpen((v) => !v), id })}
       {open && (
         <div
-          className={`absolute top-full z-30 mt-1.5 animate-pop rounded-xl border border-line bg-surface p-1.5 shadow-pop ${align === 'end' ? 'right-0' : 'left-0'}`}
+          className={`absolute top-full z-30 mt-1.5 animate-pop rounded-lg border border-line bg-surface p-1.5 shadow-pop ${align === 'end' ? 'right-0' : 'left-0'}`}
           style={{ width }}
         >
           <div role="listbox" aria-label={label} id={id} onKeyDown={onKeyDown}>

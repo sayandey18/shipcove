@@ -82,6 +82,22 @@ export async function runMaintenanceChecks({ execIn, targetUrl, caFile, adminLog
       const after = http('/');
       check('maintenance: visitors see the site again', after.status === 200 && !after.body.includes('We are updating this site.'), `HTTP ${after.status}`);
     }
+
+    // Settings > WPShip has four tabs; each opens as a plain link, and an
+    // unknown tab falls back to Status.
+    const page = '/wp-admin/options-general.php?page=wpship-receiver';
+    const tabs = [
+      ['', 'Status', 'Server checks'],
+      ['&tab=keys', 'Access keys', 'Each computer that publishes to this site'],
+      ['&tab=maintenance', 'Maintenance', 'What visitors see'],
+      ['&tab=deployments', 'Deployments', 'Recent deployments'],
+      ['&tab=nonsense', 'Status', 'Server checks'],
+    ];
+    for (const [query, label, text] of tabs) {
+      const r = http(`${page}${query}`, { cookies: true });
+      const current = new RegExp(`aria-current="page">\\s*${label}\\s*<`).test(r.body);
+      check(`settings page: ${query || 'default'} opens the ${label} tab`, r.status === 200 && current && r.body.includes(text), `HTTP ${r.status}, current tab ${current ? 'right' : 'wrong'}`);
+    }
   } catch (err) {
     check('maintenance mode checks ran', false, String(err && err.message ? err.message : err));
   } finally {

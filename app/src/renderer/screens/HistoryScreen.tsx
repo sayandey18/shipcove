@@ -246,7 +246,7 @@ function TargetPicker({ items, target, onPick, disabled }: { items: PickItem[]; 
 function NoDeployments({ target, onPublish }: { target: TargetPublic; onPublish: () => void }) {
   return (
     <Card className="flex flex-col items-center px-8 py-[68px] text-center">
-      <span className="flex h-[52px] w-[52px] items-center justify-center rounded-xl bg-surface-2 text-ink-2" aria-hidden="true">
+      <span className="flex h-[52px] w-[52px] items-center justify-center rounded-lg bg-surface-2 text-ink-2" aria-hidden="true">
         <Clock size={24} />
       </span>
       <p className="mt-4 text-h2 font-semibold text-ink">No deployments yet</p>

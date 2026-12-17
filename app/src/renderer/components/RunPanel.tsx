@@ -569,7 +569,7 @@ function LogDrawer({ run, open, onToggle }: { run: RunView; open: boolean; onTog
   const dark = open;
   return (
     <section
-      className={`overflow-hidden rounded-xl border ${dark ? 'border-terminal-line bg-terminal text-slate-200' : 'border-line bg-surface shadow-card'}`}
+      className={`overflow-hidden rounded-lg border ${dark ? 'border-terminal-line bg-terminal text-slate-200' : 'border-line bg-surface shadow-card'}`}
       aria-label="Activity log"
     >
       <div className="flex h-12 items-center gap-2 pr-3 pl-2">

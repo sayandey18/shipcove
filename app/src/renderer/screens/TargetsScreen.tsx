@@ -486,7 +486,7 @@ function PasteBox({ error, pasting, onPaste, onPasteText }: { error?: string; pa
         e.preventDefault();
         onPasteText(text);
       }}
-      className={`flex items-start gap-3 rounded-xl border border-dashed p-3 ${error ? 'border-danger/50 bg-danger-tint' : 'border-primary/50 bg-primary-tint/60'}`}
+      className={`flex items-start gap-3 rounded-lg border border-dashed p-3 ${error ? 'border-danger/50 bg-danger-tint' : 'border-primary/50 bg-primary-tint/60'}`}
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary" aria-hidden="true">
         <ClipboardList size={18} />

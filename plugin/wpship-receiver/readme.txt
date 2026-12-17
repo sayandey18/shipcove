@@ -4,7 +4,7 @@ Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ Every deployment:
 
 == Installation ==
 
-1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.5.zip. Activate it.
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.6.zip. Activate it.
 2. Go to Settings, WPShip. Check that "Server checks" shows no problems.
 3. Click "Create access key", give the key a name and click Create access key again. Copy the connection string that starts with wpship1. It is shown only once.
 4. Paste the connection string into the WPShip desktop app when you add this site.
@@ -42,6 +42,11 @@ WordPress Studio uses SQLite. The desktop app converts the database to MySQL sta
 wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
 
 == Changelog ==
+
+= 1.0.6 =
+* Settings, WPShip has a new layout that matches the redesigned WPShip app: a centred header with the logo and status, and four tabs (Status, Access keys, Maintenance and Deployments), like WordPress's own Site Health screen. A dot on a tab shows when a check fails or maintenance mode is on.
+* The Maintenance tab shows what visitors see while WPShip switches the site over.
+* The page visitors see during a deployment is plainer: the WPShip boat, the message and a small "Powered by WPShip" line, in light or dark to match the visitor's device.
 
 = 1.0.5 =
 * Settings, WPShip shows the new WPShip logo.
