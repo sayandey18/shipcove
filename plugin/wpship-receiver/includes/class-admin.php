@@ -1,9 +1,11 @@
 <?php
 /**
  * Settings → WPShip: server checks, how to connect the app, maintenance mode,
- * access keys and recent deployments. The layout follows the Figma frames
- * P1–P3 (docs/design/screens/P*.png). Styles and behaviour live in
- * assets/admin.css and assets/admin.js, loaded on this screen only.
+ * access keys and recent deployments, on four tabs under a centred header
+ * like WordPress's own Site Health screen (the Studio frame redesign,
+ * concept A). The tabs are plain links, so the page works without
+ * JavaScript. Styles and behaviour live in assets/admin.css and
+ * assets/admin.js, loaded on this screen only.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -68,7 +70,8 @@ class WPShip_Admin {
 				'hide'        => __( 'Hide secret', 'wpship-receiver' ),
 				/* translators: %s: the access key's label. */
 				'revokeTitle' => __( 'Revoke %s?', 'wpship-receiver' ),
-				'pageUrl'     => self::page_url(),
+				// Where the address bar goes after a new key is shown, so a reload doesn't post again.
+				'pageUrl'     => self::tab_url( 'keys' ),
 			)
 		);
 	}
@@ -90,6 +93,19 @@ class WPShip_Admin {
 			. '<path d="M242 84Q156 170 132 292H242Z" fill="#fff" fill-opacity=".78"/>'
 			. '<path d="M270 84Q356 170 380 292H270Z" fill="#fff"/>'
 			. '<path d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z" fill="#fff"/>'
+			. '</svg>';
+	}
+
+	/**
+	 * The WPShip boat mark (brand/wpship-mark.svg) in the accent colour, the
+	 * same drawing the maintenance page uses.
+	 */
+	public static function mark( $size = 36 ) {
+		$size = (int) $size;
+		return '<svg class="wpship-mark" viewBox="80 70 352 360" width="' . $size . '" height="' . $size . '" aria-hidden="true" focusable="false">'
+			. '<path fill="currentColor" opacity=".78" d="M242 84Q156 170 132 292H242Z"/>'
+			. '<path fill="currentColor" d="M270 84Q356 170 380 292H270Z"/>'
+			. '<path fill="currentColor" d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z"/>'
 			. '</svg>';
 	}
 
@@ -209,35 +225,64 @@ class WPShip_Admin {
 	/**
 	 * Handle a form post.
 	 *
-	 * @return array array( new key or null, notice or null ). A notice is
-	 *               array( 'success'|'plain', text ).
+	 * @return array array( new key or null, notice or null, tab or null ). A
+	 *               notice is array( 'success'|'plain', text ). The tab is the
+	 *               one to show after the post, when it differs from the URL.
 	 */
 	private static function handle_post() {
 		if ( ! isset( $_POST['wpship_action'] ) ) {
-			return array( null, null );
+			return array( null, null, null );
 		}
 		check_admin_referer( 'wpship_admin' );
 		$new_key = null;
 		$notice  = null;
+		$tab     = null;
 		$action  = sanitize_key( wp_unslash( $_POST['wpship_action'] ) );
 		if ( 'create_key' === $action ) {
 			$label   = isset( $_POST['wpship_label'] ) ? sanitize_text_field( wp_unslash( $_POST['wpship_label'] ) ) : '';
 			$new_key = WPShip_Keys::create( '' !== $label ? $label : 'WPShip app' );
+			$tab     = 'keys';
 		} elseif ( 'revoke_key' === $action && isset( $_POST['wpship_key'] ) ) {
 			$done   = WPShip_Keys::revoke( sanitize_text_field( wp_unslash( $_POST['wpship_key'] ) ) );
 			$notice = array( 'plain', $done ? __( 'Key revoked.', 'wpship-receiver' ) : __( 'That key was already revoked.', 'wpship-receiver' ) );
+			$tab    = 'keys';
 		} elseif ( 'maintenance_off' === $action ) {
 			WPShip_Maintenance::disable();
 			$notice = array( 'success', __( 'Maintenance mode turned off.', 'wpship-receiver' ) );
 		}
-		return array( $new_key, $notice );
+		return array( $new_key, $notice, $tab );
+	}
+
+	/**
+	 * The page's tabs, in order. Each is a plain link, so the page works
+	 * without JavaScript.
+	 *
+	 * @return array Slug => label.
+	 */
+	private static function tabs() {
+		return array(
+			'status'      => __( 'Status', 'wpship-receiver' ),
+			'keys'        => __( 'Access keys', 'wpship-receiver' ),
+			'maintenance' => __( 'Maintenance', 'wpship-receiver' ),
+			'deployments' => __( 'Deployments', 'wpship-receiver' ),
+		);
+	}
+
+	public static function tab_url( $tab ) {
+		return 'status' === $tab ? self::page_url() : add_query_arg( 'tab', $tab, self::page_url() );
+	}
+
+	private static function current_tab() {
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return array_key_exists( $tab, self::tabs() ) ? $tab : 'status';
 	}
 
 	public static function page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'wpship-receiver' ) );
 		}
-		list( $new_key, $notice ) = self::handle_post();
+		list( $new_key, $notice, $after_post ) = self::handle_post();
+		$tab                                    = $after_post ? $after_post : self::current_tab();
 
 		$checks   = self::checks();
 		$problems = 0;
@@ -248,20 +293,13 @@ class WPShip_Admin {
 		}
 		$maint = WPShip_Maintenance::is_on();
 		?>
-		<div class="wrap wpship-admin">
-			<hr class="wp-header-end">
-			<?php
-			if ( $notice ) {
-				self::render_notice( $notice );
-			}
-			if ( $maint ) {
-				self::render_maintenance_banner();
-			}
-			?>
-			<div class="wpship-header">
-				<div class="wpship-title-row">
-					<span class="wpship-logo"><?php echo self::logo( 36 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
+		<div class="wpship-admin">
+			<div class="wpship-band">
+				<div class="wpship-band__title">
+					<span class="wpship-logo"><?php echo self::logo( 32 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 					<h1 class="wpship-title"><?php esc_html_e( 'WPShip Receiver', 'wpship-receiver' ); ?></h1>
+				</div>
+				<div class="wpship-band__status">
 					<?php
 					if ( 0 === $problems ) {
 						echo self::badge( __( 'Ready to receive deployments', 'wpship-receiver' ), 'success', 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput
@@ -271,28 +309,46 @@ class WPShip_Admin {
 					}
 					?>
 				</div>
-				<p class="wpship-lede"><?php esc_html_e( 'This plugin lets the WPShip desktop app publish a WordPress Studio site to this server over HTTPS. Each deployment backs up this site first and can be rolled back from the app.', 'wpship-receiver' ); ?></p>
+				<nav class="wpship-tabs" aria-label="<?php esc_attr_e( 'WPShip settings', 'wpship-receiver' ); ?>">
+					<?php foreach ( self::tabs() as $slug => $label ) : ?>
+						<a class="wpship-tab<?php echo $slug === $tab ? ' is-current' : ''; ?>" href="<?php echo esc_url( self::tab_url( $slug ) ); ?>"<?php echo $slug === $tab ? ' aria-current="page"' : ''; ?>>
+							<?php echo esc_html( $label ); ?>
+							<?php if ( ( 'status' === $slug && $problems ) || ( 'maintenance' === $slug && $maint ) ) : ?>
+								<span class="wpship-tab__dot" aria-hidden="true"></span>
+							<?php endif; ?>
+						</a>
+					<?php endforeach; ?>
+				</nav>
 			</div>
 
-			<div class="wpship-grid">
-				<?php self::render_checks( $checks, count( $checks ) - $problems, $problems ); ?>
-				<div class="wpship-side">
-					<?php self::render_connect(); ?>
-					<?php self::render_maintenance_card( $maint ); ?>
-				</div>
+			<div class="wrap wpship-body">
+				<hr class="wp-header-end">
+				<?php
+				if ( $notice ) {
+					self::render_notice( $notice );
+				}
+				if ( $maint ) {
+					self::render_maintenance_banner();
+				}
+				if ( 'keys' === $tab ) {
+					self::render_keys();
+				} elseif ( 'maintenance' === $tab ) {
+					self::render_maintenance_tab( $maint );
+				} elseif ( 'deployments' === $tab ) {
+					self::render_jobs();
+				} else {
+					self::render_checks( $checks, $problems );
+					self::render_connect();
+				}
+
+				if ( $new_key ) {
+					self::render_new_key( $new_key );
+				}
+				self::render_create_dialog();
+				self::render_revoke_dialog();
+				?>
+				<div class="screen-reader-text" aria-live="polite" data-wpship-live></div>
 			</div>
-
-			<?php self::render_keys(); ?>
-			<?php self::render_jobs(); ?>
-
-			<?php
-			if ( $new_key ) {
-				self::render_new_key( $new_key );
-			}
-			self::render_create_dialog();
-			self::render_revoke_dialog();
-			?>
-			<div class="screen-reader-text" aria-live="polite" data-wpship-live></div>
 		</div>
 		<?php
 	}
@@ -322,22 +378,37 @@ class WPShip_Admin {
 		<?php
 	}
 
-	private static function render_checks( $checks, $passed, $problems ) {
+	private static function render_checks( $checks, $problems ) {
 		try {
 			$dir = WPShip_Storage::data_dir();
 		} catch ( Throwable $e ) {
 			$dir = '';
 		}
 		$api = rest_url( 'wpship/v1/status' );
-		/* translators: 1: checks passed, 2: all checks. */
-		$count = sprintf( __( '%1$d of %2$d checks passed', 'wpship-receiver' ), $passed, $passed + $problems );
+		// Count the rows on screen: the data folder check is only listed when it fails.
+		$shown = 0;
+		foreach ( $checks as $c ) {
+			if ( empty( $c['hidden'] ) ) {
+				$shown++;
+			}
+		}
+		$passed = $shown - $problems;
+		if ( $problems ) {
+			/* translators: 1: checks passed, 2: all checks. */
+			$lead = sprintf( __( '%1$d of %2$d checks passed. Fix what is marked below, then reload this page.', 'wpship-receiver' ), $passed, $shown );
+		} else {
+			/* translators: %d: number of server checks. */
+			$lead = sprintf( __( 'All %d checks passed. This site can receive deployments from the WPShip app.', 'wpship-receiver' ), $passed );
+		}
 		?>
-		<section class="wpship-card wpship-checks" aria-labelledby="wpship-checks-title">
-			<div class="wpship-card__head">
-				<h2 id="wpship-checks-title" class="wpship-card__title"><?php esc_html_e( 'Server checks', 'wpship-receiver' ); ?></h2>
-				<?php echo self::badge( $count, $problems ? 'warning' : 'success' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+		<p class="wpship-lede"><?php esc_html_e( 'This plugin lets the WPShip desktop app publish a WordPress Studio site to this server over HTTPS. Each deployment backs up this site first and can be rolled back from the app.', 'wpship-receiver' ); ?></p>
+
+		<section class="wpship-section" aria-labelledby="wpship-checks-title">
+			<div class="wpship-section__head">
+				<h2 id="wpship-checks-title" class="wpship-section__title"><?php esc_html_e( 'Server checks', 'wpship-receiver' ); ?></h2>
+				<p class="wpship-section__lead"><?php echo esc_html( $lead ); ?></p>
 			</div>
-			<ul class="wpship-checklist">
+			<ul class="wpship-panel wpship-checklist">
 				<?php
 				foreach ( $checks as $c ) {
 					if ( ! empty( $c['hidden'] ) ) {
@@ -352,13 +423,18 @@ class WPShip_Admin {
 				}
 				?>
 			</ul>
-			<h3 class="wpship-subhead"><?php esc_html_e( 'Server limits', 'wpship-receiver' ); ?></h3>
-			<dl class="wpship-limits">
+		</section>
+
+		<section class="wpship-section" aria-labelledby="wpship-limits-title">
+			<div class="wpship-section__head">
+				<h2 id="wpship-limits-title" class="wpship-section__title"><?php esc_html_e( 'Server limits', 'wpship-receiver' ); ?></h2>
+			</div>
+			<dl class="wpship-panel wpship-limits">
 				<?php foreach ( self::limits() as $lim ) : ?>
 					<div class="wpship-limit"><dt><?php echo esc_html( $lim[0] ); ?></dt><dd><?php echo esc_html( $lim[1] ); ?></dd></div>
 				<?php endforeach; ?>
 			</dl>
-			<dl class="wpship-kv">
+			<dl class="wpship-panel wpship-kv">
 				<div class="wpship-kv__row">
 					<dt><?php esc_html_e( 'Data folder', 'wpship-receiver' ); ?></dt>
 					<?php if ( '' !== $dir ) : ?>
@@ -378,39 +454,61 @@ class WPShip_Admin {
 
 	private static function render_connect() {
 		$steps = array(
-			__( 'Create an access key below', 'wpship-receiver' ),
+			__( 'Create an access key on the Access keys tab', 'wpship-receiver' ),
 			__( 'Copy the connection string', 'wpship-receiver' ),
 			__( 'In WPShip, open Target hosts › Add target and paste it', 'wpship-receiver' ),
 		);
 		?>
-		<section class="wpship-card" aria-labelledby="wpship-connect-title">
-			<h2 id="wpship-connect-title" class="wpship-card__title"><?php esc_html_e( 'Connect the WPShip app', 'wpship-receiver' ); ?></h2>
-			<ol class="wpship-steps">
-				<?php foreach ( $steps as $i => $s ) : ?>
-					<li><span class="wpship-step-num" aria-hidden="true"><?php echo (int) ( $i + 1 ); ?></span><span><?php echo esc_html( $s ); ?></span></li>
-				<?php endforeach; ?>
-			</ol>
+		<section class="wpship-section" aria-labelledby="wpship-connect-title">
+			<div class="wpship-section__head">
+				<h2 id="wpship-connect-title" class="wpship-section__title"><?php esc_html_e( 'Connect the WPShip app', 'wpship-receiver' ); ?></h2>
+			</div>
+			<div class="wpship-panel wpship-connect">
+				<ol class="wpship-steps">
+					<?php foreach ( $steps as $i => $s ) : ?>
+						<li><span class="wpship-step-num" aria-hidden="true"><?php echo (int) ( $i + 1 ); ?></span><span><?php echo esc_html( $s ); ?></span></li>
+					<?php endforeach; ?>
+				</ol>
+				<a class="button wpship-button wpship-button-outline" href="<?php echo esc_url( self::tab_url( 'keys' ) ); ?>"><?php echo self::icon( 'key', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php esc_html_e( 'Go to access keys', 'wpship-receiver' ); ?></a>
+			</div>
 		</section>
 		<?php
 	}
 
-	private static function render_maintenance_card( $on ) {
+	private static function render_maintenance_tab( $on ) {
 		?>
-		<section class="wpship-card" aria-labelledby="wpship-maint-title">
-			<div class="wpship-card__head">
-				<h2 id="wpship-maint-title" class="wpship-card__title"><?php esc_html_e( 'Maintenance mode', 'wpship-receiver' ); ?></h2>
-				<?php
-				if ( $on ) {
-					$since = WPShip_Maintenance::started_at();
-					$fmt   = wp_date( 'Y-m-d', $since ) === wp_date( 'Y-m-d' ) ? 'H:i' : 'Y-m-d H:i';
-					/* translators: %s: when maintenance mode was turned on. */
-					echo self::badge( sprintf( __( 'On since %s', 'wpship-receiver' ), wp_date( $fmt, $since ) ), 'warning', '', 'wpship-badge--dot' ); // phpcs:ignore WordPress.Security.EscapeOutput
-				} else {
-					echo self::badge( __( 'Off', 'wpship-receiver' ), 'neutral' ); // phpcs:ignore WordPress.Security.EscapeOutput
-				}
-				?>
+		<section class="wpship-section" aria-labelledby="wpship-maint-title">
+			<div class="wpship-section__head">
+				<div class="wpship-section__title-row">
+					<h2 id="wpship-maint-title" class="wpship-section__title"><?php esc_html_e( 'Maintenance mode', 'wpship-receiver' ); ?></h2>
+					<?php
+					if ( $on ) {
+						$since = WPShip_Maintenance::started_at();
+						$fmt   = wp_date( 'Y-m-d', $since ) === wp_date( 'Y-m-d' ) ? 'H:i' : 'Y-m-d H:i';
+						/* translators: %s: when maintenance mode was turned on. */
+						echo self::badge( sprintf( __( 'On since %s', 'wpship-receiver' ), wp_date( $fmt, $since ) ), 'warning', '', 'wpship-badge--dot' ); // phpcs:ignore WordPress.Security.EscapeOutput
+					} else {
+						echo self::badge( __( 'Off', 'wpship-receiver' ), 'neutral' ); // phpcs:ignore WordPress.Security.EscapeOutput
+					}
+					?>
+				</div>
+				<p class="wpship-section__lead"><?php esc_html_e( 'WPShip turns this on only while it switches the site over, and never for more than 30 minutes.', 'wpship-receiver' ); ?></p>
 			</div>
-			<p class="wpship-card__text"><?php esc_html_e( 'WPShip turns this on only while it switches the site over.', 'wpship-receiver' ); ?></p>
+			<ul class="wpship-panel wpship-rows">
+				<li><?php echo self::icon( 'info', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php esc_html_e( 'Logged-in administrators can still use the site and the dashboard.', 'wpship-receiver' ); ?></span></li>
+				<li><?php echo self::icon( 'info', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput ?><span><?php esc_html_e( 'Visitors get the page below, with a status that tells search engines to come back later.', 'wpship-receiver' ); ?></span></li>
+			</ul>
+		</section>
+
+		<section class="wpship-section" aria-labelledby="wpship-visitor-title">
+			<div class="wpship-section__head">
+				<h2 id="wpship-visitor-title" class="wpship-section__title"><?php esc_html_e( 'What visitors see', 'wpship-receiver' ); ?></h2>
+			</div>
+			<div class="wpship-panel wpship-preview" aria-hidden="true">
+				<?php echo self::mark( 36 ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+				<p class="wpship-preview__title"><?php esc_html_e( 'We are updating this site.', 'wpship-receiver' ); ?></p>
+				<p class="wpship-preview__text"><?php esc_html_e( 'It will be back in a few minutes. Thank you for your patience.', 'wpship-receiver' ); ?></p>
+			</div>
 		</section>
 		<?php
 	}
@@ -419,23 +517,26 @@ class WPShip_Admin {
 		$keys = WPShip_Keys::all();
 		$n    = count( $keys );
 		?>
-		<section class="wpship-card wpship-wide" aria-labelledby="wpship-keys-title">
-			<div class="wpship-card__head">
-				<div class="wpship-card__head-left">
-					<h2 id="wpship-keys-title" class="wpship-card__title"><?php esc_html_e( 'Access keys', 'wpship-receiver' ); ?></h2>
-					<?php
-					if ( $n ) {
-						/* translators: %d: number of access keys. */
-						echo self::badge( sprintf( _n( '%d key', '%d keys', $n, 'wpship-receiver' ), $n ), 'neutral', '', 'wpship-badge--square' ); // phpcs:ignore WordPress.Security.EscapeOutput
-					}
-					?>
+		<section class="wpship-section" aria-labelledby="wpship-keys-title">
+			<div class="wpship-section__head wpship-section__head--row">
+				<div>
+					<div class="wpship-section__title-row">
+						<h2 id="wpship-keys-title" class="wpship-section__title"><?php esc_html_e( 'Access keys', 'wpship-receiver' ); ?></h2>
+						<?php
+						if ( $n ) {
+							/* translators: %d: number of access keys. */
+							echo self::badge( sprintf( _n( '%d key', '%d keys', $n, 'wpship-receiver' ), $n ), 'neutral', '', 'wpship-badge--square' ); // phpcs:ignore WordPress.Security.EscapeOutput
+						}
+						?>
+					</div>
+					<p class="wpship-section__lead"><?php esc_html_e( 'Each computer that publishes to this site with WPShip needs its own key.', 'wpship-receiver' ); ?></p>
 				</div>
 				<?php if ( $n ) : ?>
 					<button type="button" class="button button-primary wpship-button wpship-needs-js" data-wpship-open="wpship-create-dialog"><?php echo self::icon( 'plus', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput ?><?php esc_html_e( 'Create access key', 'wpship-receiver' ); ?></button>
 				<?php endif; ?>
 			</div>
 			<?php if ( $n ) : ?>
-				<div class="wpship-table-wrap">
+				<div class="wpship-panel wpship-table-wrap">
 					<table class="wpship-table">
 						<thead><tr>
 							<th scope="col"><?php esc_html_e( 'Label', 'wpship-receiver' ); ?></th>
@@ -476,7 +577,7 @@ class WPShip_Admin {
 				</div>
 				<noscript><?php self::render_create_form( 'wpship-label-noscript' ); ?></noscript>
 			<?php else : ?>
-				<div class="wpship-empty">
+				<div class="wpship-panel wpship-empty">
 					<span class="wpship-empty__icon"><?php echo self::icon( 'key', 20 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 					<p class="wpship-empty__title"><?php esc_html_e( 'No keys yet.', 'wpship-receiver' ); ?></p>
 					<p class="wpship-empty__text"><?php esc_html_e( 'Create a key to connect the WPShip app to this site.', 'wpship-receiver' ); ?></p>
@@ -512,10 +613,13 @@ class WPShip_Admin {
 		);
 		$keep         = self::keep_backups();
 		?>
-		<section class="wpship-card wpship-wide" aria-labelledby="wpship-jobs-title">
-			<h2 id="wpship-jobs-title" class="wpship-card__title"><?php esc_html_e( 'Recent deployments', 'wpship-receiver' ); ?></h2>
+		<section class="wpship-section" aria-labelledby="wpship-jobs-title">
+			<div class="wpship-section__head">
+				<h2 id="wpship-jobs-title" class="wpship-section__title"><?php esc_html_e( 'Recent deployments', 'wpship-receiver' ); ?></h2>
+				<p class="wpship-section__lead"><?php esc_html_e( 'Publish and rollback jobs the WPShip app ran on this site, newest first, up to 20.', 'wpship-receiver' ); ?></p>
+			</div>
 			<?php if ( $jobs ) : ?>
-				<div class="wpship-table-wrap">
+				<div class="wpship-panel wpship-table-wrap">
 					<table class="wpship-table wpship-table--compact">
 						<thead><tr>
 							<th scope="col"><?php esc_html_e( 'Started', 'wpship-receiver' ); ?></th>
@@ -558,7 +662,7 @@ class WPShip_Admin {
 					<span><?php echo esc_html( sprintf( /* translators: %d: number of backups kept. */ _n( 'Roll back from the WPShip app. The %d most recent backup is kept.', 'Roll back from the WPShip app. The %d most recent backups are kept.', $keep, 'wpship-receiver' ), $keep ) ); ?></span>
 				</p>
 			<?php else : ?>
-				<div class="wpship-empty wpship-empty--boxed">
+				<div class="wpship-panel wpship-empty">
 					<span class="wpship-empty__icon"><?php echo self::icon( 'upload', 20 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 					<p class="wpship-empty__title"><?php esc_html_e( 'No deployments yet.', 'wpship-receiver' ); ?></p>
 					<p class="wpship-empty__text"><?php esc_html_e( 'Publish from the WPShip app and each job will show up here.', 'wpship-receiver' ); ?></p>
@@ -606,7 +710,7 @@ class WPShip_Admin {
 				</dl>
 				<div class="wpship-modal__foot wpship-modal__foot--split">
 					<label class="wpship-check-label"><input type="checkbox" data-wpship-ack> <?php esc_html_e( 'I’ve copied the secret', 'wpship-receiver' ); ?></label>
-					<a class="button wpship-button" href="<?php echo esc_url( self::page_url() ); ?>" data-wpship-done><?php esc_html_e( 'Done', 'wpship-receiver' ); ?></a>
+					<a class="button wpship-button" href="<?php echo esc_url( self::tab_url( 'keys' ) ); ?>" data-wpship-done><?php esc_html_e( 'Done', 'wpship-receiver' ); ?></a>
 				</div>
 			</div>
 		</div>

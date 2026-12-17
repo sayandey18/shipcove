@@ -45,7 +45,14 @@
   --c-terminal-line: #262b36;
   --c-tooltip: #1d2433;
   --c-scrim: rgb(16 24 40 / 0.45);
-  --c-shadow-card: 0 1px 2px rgb(16 24 40 / 0.04);
+  /* The dark frame around the content, as in WordPress Studio. Dark in both themes. */
+  --c-chrome: #1e1e1e;
+  --c-chrome-2: #2f2f2f;
+  --c-chrome-line: #3a3a3a;
+  --c-chrome-ink: #f0f0f0;
+  --c-chrome-ink-2: #a7aaad;
+  /* Flat cards: borders do the separating inside the frame. */
+  --c-shadow-card: none;
   --c-shadow-pop: 0 12px 24px -6px rgb(16 24 40 / 0.16), 0 4px 8px -4px rgb(16 24 40 / 0.08);
 }
 
@@ -85,7 +92,12 @@
   --c-terminal-line: #262b36;
   --c-tooltip: #2b3140;
   --c-scrim: rgb(0 0 0 / 0.6);
-  --c-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --c-chrome: #08090c;
+  --c-chrome-2: #1d2029;
+  --c-chrome-line: #22262e;
+  --c-chrome-ink: #f2f4f7;
+  --c-chrome-ink-2: #a4acb9;
+  --c-shadow-card: none;
   --c-shadow-pop: 0 12px 24px -6px rgb(0 0 0 / 0.5);
 }
 
@@ -127,6 +139,11 @@
   --color-terminal-line: var(--c-terminal-line);
   --color-tooltip: var(--c-tooltip);
   --color-scrim: var(--c-scrim);
+  --color-chrome: var(--c-chrome);
+  --color-chrome-2: var(--c-chrome-2);
+  --color-chrome-line: var(--c-chrome-line);
+  --color-chrome-ink: var(--c-chrome-ink);
+  --color-chrome-ink-2: var(--c-chrome-ink-2);
 
   --shadow-card: var(--c-shadow-card);
   --shadow-pop: var(--c-shadow-pop);

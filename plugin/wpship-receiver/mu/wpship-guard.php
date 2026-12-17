@@ -123,21 +123,23 @@ if ( ! defined( 'WPSHIP_GUARD_LOADED' ) ) {
 		}
 		// Self-contained: no WordPress functions, fonts or files from the site,
 		// because files are being swapped while this page is shown.
+		// The boat is the WPShip mark (brand/wpship-mark.svg), drawn inline.
 		echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Updating</title>'
 			. '<style>'
 			. '*{box-sizing:border-box}'
-			. 'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f7f8fa;color:#0b1220;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}'
-			. 'main{width:100%;max-width:488px;padding:40px 24px 32px;background:#fff;border:1px solid #e4e7ec;border-radius:12px;box-shadow:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);text-align:center}'
-			. '.ring{width:56px;height:56px;margin:0 auto 24px;border-radius:50%;background:#eef2ff;display:flex;align-items:center;justify-content:center}'
-			. '.ring span{width:24px;height:24px;border-radius:50%;border:2.5px solid #c7d2fe;border-top-color:#4f46e5;animation:spin 1s linear infinite}'
-			. '@keyframes spin{to{transform:rotate(360deg)}}'
-			. '@media (prefers-reduced-motion:reduce){.ring span{animation:none}}'
-			. 'h1{margin:0;font-size:24px;line-height:32px;font-weight:600}'
-			. 'p{margin:8px 0 0;font-size:14px;line-height:20px;color:#475467}'
-			. 'footer{margin:24px auto 0;padding-top:16px;border-top:1px solid #e4e7ec;max-width:360px;font-size:12px;line-height:16px;color:#667085}'
-			. '@media (max-width:480px){main{padding:32px 20px 28px}h1{font-size:22px;line-height:30px}footer{max-width:none}}'
+			. 'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;color:#1e1e1e;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}'
+			. 'main{width:100%;max-width:440px;text-align:center}'
+			. '.mark{display:block;width:40px;height:40px;margin:0 auto 28px;color:#4f46e5}'
+			. 'h1{margin:0;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.01em}'
+			. 'p{margin:12px 0 0;font-size:16px;line-height:24px;color:#50575e}'
+			. 'footer{margin-top:32px;font-size:13px;line-height:18px;color:#757575}'
+			. '@media (prefers-color-scheme:dark){body{background:#1e1e1e;color:#f0f0f0}.mark{color:#a5b4fc}p{color:#a7aaad}footer{color:#8c8f94}}'
+			. '@media (max-width:480px){h1{font-size:24px;line-height:32px}}'
 			. '</style>'
-			. '</head><body><main><div class="ring" aria-hidden="true"><span></span></div><h1>We are updating this site.</h1><p>Please check back in a minute.</p><footer>Powered by WPShip</footer></main></body></html>';
+			. '</head><body><main>'
+			. '<svg class="mark" viewBox="80 70 352 360" aria-hidden="true" focusable="false"><path fill="currentColor" opacity=".78" d="M242 84Q156 170 132 292H242Z"/><path fill="currentColor" d="M270 84Q356 170 380 292H270Z"/><path fill="currentColor" d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z"/></svg>'
+			. '<h1>We are updating this site.</h1><p>It will be back in a few minutes. Thank you for your patience.</p><footer>Powered by WPShip</footer>'
+			. '</main></body></html>';
 		exit;
 	}
 
