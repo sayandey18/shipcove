@@ -79,6 +79,21 @@ class WPShip_Admin {
 	}
 
 	/**
+	 * The WPShip logo (brand/wpship-logo.svg in the repository) as inline SVG,
+	 * so the page needs no image file.
+	 */
+	public static function logo( $size = 36 ) {
+		$size = (int) $size;
+		return '<svg class="wpship-logo__svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="' . $size . '" height="' . $size . '" aria-hidden="true" focusable="false">'
+			. '<defs><linearGradient id="wpship-logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>'
+			. '<rect width="512" height="512" rx="116" fill="url(#wpship-logo-bg)"/>'
+			. '<path d="M242 84Q156 170 132 292H242Z" fill="#fff" fill-opacity=".78"/>'
+			. '<path d="M270 84Q356 170 380 292H270Z" fill="#fff"/>'
+			. '<path d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z" fill="#fff"/>'
+			. '</svg>';
+	}
+
+	/**
 	 * A Lucide icon (ISC licence, lucide.dev) as inline SVG. Only the shapes
 	 * this page uses.
 	 */
@@ -95,7 +110,6 @@ class WPShip_Admin {
 			'eye'      => '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
 			'eye-off'  => '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
 			'wrench'   => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-			'arrow-up' => '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
 		);
 		if ( ! isset( $shapes[ $name ] ) ) {
 			return '';
@@ -117,14 +131,14 @@ class WPShip_Admin {
 			'id'   => 'https',
 			'ok'   => $https,
 			'text' => $https ? __( 'The site address uses HTTPS.', 'wpship-receiver' ) : __( 'The site address does not use HTTPS.', 'wpship-receiver' ),
-			'hint' => __( 'WPShip refuses to publish without HTTPS. Turn on a certificate in Plesk › SSL/TLS Certificates, then change both addresses under Settings › General to https://.', 'wpship-receiver' ),
+			'hint' => __( 'WPShip refuses to publish without HTTPS. Turn on a certificate in your hosting control panel (Plesk: SSL/TLS Certificates, cPanel: SSL/TLS Status), then change both addresses under Settings › General to https://.', 'wpship-receiver' ),
 		);
 		$zip   = class_exists( 'ZipArchive' );
 		$out[] = array(
 			'id'   => 'zip',
 			'ok'   => $zip,
 			'text' => $zip ? __( 'PHP zip extension is available.', 'wpship-receiver' ) : __( 'PHP zip extension is missing.', 'wpship-receiver' ),
-			'hint' => __( 'Ask your host to enable the PHP zip extension in Plesk › PHP Settings.', 'wpship-receiver' ),
+			'hint' => __( 'Turn on the PHP zip extension in your hosting control panel’s PHP settings, or ask your host to enable it.', 'wpship-receiver' ),
 		);
 		$single = ! is_multisite();
 		$out[]  = array(
@@ -138,7 +152,7 @@ class WPShip_Admin {
 			'id'   => 'writable',
 			'ok'   => $writable,
 			'text' => $writable ? __( 'wp-content is writable.', 'wpship-receiver' ) : __( 'wp-content is not writable.', 'wpship-receiver' ),
-			'hint' => __( 'PHP must be able to write to wp-content. In Plesk, check the folder’s permissions or ask your host.', 'wpship-receiver' ),
+			'hint' => __( 'PHP must be able to write to wp-content. Check the folder’s permissions in your hosting control panel’s file manager, or ask your host.', 'wpship-receiver' ),
 		);
 		$guard = is_file( WPMU_PLUGIN_DIR . '/' . WPShip_Maintenance::GUARD );
 		$out[] = array(
@@ -246,7 +260,7 @@ class WPShip_Admin {
 			?>
 			<div class="wpship-header">
 				<div class="wpship-title-row">
-					<span class="wpship-logo"><?php echo self::icon( 'arrow-up', 20 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
+					<span class="wpship-logo"><?php echo self::logo( 36 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 					<h1 class="wpship-title"><?php esc_html_e( 'WPShip Receiver', 'wpship-receiver' ); ?></h1>
 					<?php
 					if ( 0 === $problems ) {
@@ -366,7 +380,7 @@ class WPShip_Admin {
 		$steps = array(
 			__( 'Create an access key below', 'wpship-receiver' ),
 			__( 'Copy the connection string', 'wpship-receiver' ),
-			__( 'In WPShip, open Plesk targets › Add target and paste it', 'wpship-receiver' ),
+			__( 'In WPShip, open Target hosts › Add target and paste it', 'wpship-receiver' ),
 		);
 		?>
 		<section class="wpship-card" aria-labelledby="wpship-connect-title">

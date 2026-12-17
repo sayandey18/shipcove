@@ -68,10 +68,10 @@ const HINTS: Record<string, string> = {
   AUTH_FAILED: 'The key ID or secret does not match. Copy the connection string again from Settings → WPShip on the live site.',
   SERVER_ERROR: 'The live site reported an error. The log has the details; the PHP error log on the server may have more.',
   PROTOCOL_MISMATCH: 'Update the WPShip Receiver plugin on the live site and this app to matching versions.',
-  PLUGIN_NOT_FOUND: 'Install and activate the WPShip Receiver plugin on the live site (Plesk targets → Save plugin ZIP).',
+  PLUGIN_NOT_FOUND: 'Install and activate the WPShip Receiver plugin on the live site (Target hosts → Save plugin ZIP).',
   BUSY: 'Another publish or rollback is running on the live site. Wait for it to finish, then try again.',
   BACKUP_GONE: 'The backup for this deployment has been removed from the server, so it cannot be rolled back.',
-  DISK_FULL: 'The live server is out of disk space. Free some space in Plesk, then try again.',
+  DISK_FULL: 'The live server is out of disk space. Free some space in your hosting control panel, then try again.',
 };
 
 export class RealEngine implements EngineAdapter {

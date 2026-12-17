@@ -71,7 +71,7 @@ export interface SaveProfileInput {
   preserveUsers?: boolean;
 }
 
-/** Saved Plesk/WordPress sites, with secrets encrypted by the given cipher. */
+/** Saved WordPress target sites, with secrets encrypted by the given cipher. */
 export class ProfileStore {
   private readonly lock = new FileLock();
 

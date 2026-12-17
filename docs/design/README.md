@@ -18,7 +18,7 @@ go with them are in [`DESIGN.md`](../../DESIGN.md).
 | A3.1–A3.3 | Publishing: steps on this computer, steps on the server with the log open, cancel confirm |
 | A4.1–A4.4 | Result: published, failed (server unreachable), failed (secret can't be read), cancelled |
 | A5.1–A5.4 | Studio sites: list, path not found, empty, loading |
-| A6.1–A6.8 | Plesk targets: list, testing, add dialog, filled from connection string, field errors, edit, remove, empty |
+| A6.1–A6.8 | Target hosts ("Plesk targets" in the Figma frames): list, testing, add dialog, filled from connection string, field errors, edit, remove, empty |
 | A7.1–A7.5 | History: list, no target picked, roll back dialog, rolling back, rolled back |
 | A8.1–A8.3 | Dark mode: publishing, targets, published |
 | P1.1–P1.3 | Receiver plugin, Settings → WPShip: healthy, a server check fails; the Plugins list row |

@@ -1,9 +1,9 @@
 {
   "name": "@wpship/app",
   "productName": "WPShip",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
-  "description": "WPShip desktop app: publish WordPress Studio sites to Plesk-hosted WordPress over HTTPS.",
+  "description": "WPShip desktop app: publish WordPress Studio sites to live WordPress sites on any host over HTTPS.",
   "main": "dist/main/main.cjs",
   "license": "UNLICENSED",
   "scripts": {

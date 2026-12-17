@@ -32,7 +32,7 @@ const app = await electron.launch({ executablePath: exe, args: [`--user-data-dir
 try {
   const win = await app.firstWindow();
   win.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
-  await win.waitForSelector('text=Publish to Plesk', { timeout: 30000 });
+  await win.waitForSelector('text=Publish to live site', { timeout: 30000 });
   const info = await win.evaluate(() => window.wpship.appInfo());
   console.log('appInfo:', JSON.stringify(info));
   if (!info.ok) problems.push(`appInfo failed: ${JSON.stringify(info)}`);
