@@ -39,8 +39,8 @@ component**, and never use Tailwind's default palette (`gray-500`, `blue-600`).
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `canvas` | `#f7f8fa` | `#0b0d12` | App background, workspace |
-| `surface` | `#ffffff` | `#12151c` | Cards, sidebar, title bar, dialogs |
+| `canvas` | `#f7f8fa` | `#0b0d12` | Inset areas inside the content frame, such as the folder drop zone |
+| `surface` | `#ffffff` | `#12151c` | The content frame, cards, dialogs |
 | `surface-2` | `#f2f4f7` | `#1a1e27` | Wells, key-value panels, hover, disabled |
 | `line` | `#e4e7ec` | `#262b36` | Borders and dividers |
 | `ink` | `#0b1220` | `#f2f4f7` | Main text |
@@ -59,6 +59,8 @@ component**, and never use Tailwind's default palette (`gray-500`, `blue-600`).
 | `terminal` / `terminal-line` | `#0b0d12` / `#262b36` | `#07090d` / `#262b36` | Activity log panel (dark in both themes) |
 | `tooltip` | `#1d2433` | `#2b3140` | Tooltip background |
 | `scrim` | `rgb(16 24 40 / .45)` | `rgb(0 0 0 / .6)` | Behind dialogs |
+| `chrome` / `chrome-2` / `chrome-line` | `#1e1e1e` `#2f2f2f` `#3a3a3a` | `#08090c` `#1d2029` `#22262e` | The dark frame (title strip and sidebar), its hover and selected rows, its dividers. Dark in both themes, as in WordPress Studio |
+| `chrome-ink` / `chrome-ink-2` | `#f0f0f0` `#a7aaad` | `#f2f4f7` `#a4acb9` | Text on the frame |
 
 Each state colour has four roles: the strong colour (icons, dots, fills), `-tint`
 (background), `-ink` (text on the tint, passes contrast) and `-line` (border).
@@ -73,7 +75,7 @@ from the web.
 | Utility | Size / line | Weight in use | Use |
 |---|---|---|---|
 | `text-display` | 30 / 36 | semibold | Big moments (result headline) |
-| `text-h1` | 24 / 32 | semibold | Page title (`PageHeader`) |
+| `text-h1` | 24 / 32 | semibold | Big headings outside the frame header (`PageHeader` uses `text-h2`) |
 | `text-h2` | 18 / 26 | semibold | Card and section titles, dialog titles |
 | `text-body` | 14 / 20 | regular, medium for labels, semibold for emphasis | Default text |
 | `text-small` | 13 / 18 | regular | Secondary lines, step details, small buttons |
@@ -88,11 +90,12 @@ Uppercase is used only for small `text-caption` section labels ("CURRENT STEP",
 - Spacing follows Tailwind's 4 px scale. Common values: page padding `px-8 pt-8
   pb-10`; card padding `p-5`/`p-6`; gaps `gap-2`/`gap-3` inside rows,
   `space-y-4` between cards.
-- Radius: `rounded-md` badges and code chips, `rounded-lg` buttons, inputs and
-  nav items, `rounded-xl` cards, alerts and menus, `rounded-2xl` dialogs,
-  `rounded-full` dots, avatars and round empty-state tiles.
-- Shadows: `shadow-card` on cards, `shadow-pop` on menus, dialogs, tooltips and
-  toasts. Nothing else gets a shadow.
+- Radius: `rounded-md` badges, code chips, site avatars and sidebar rows,
+  `rounded-lg` buttons, inputs, cards, alerts, menus and the content frame,
+  `rounded-xl` dialogs, `rounded-full` dots and round empty-state tiles.
+- Shadows: cards are flat (`shadow-card` is `none`; borders separate them).
+  `shadow-pop` on menus, dialogs, tooltips and toasts. Nothing else gets a
+  shadow.
 - Motion: `animate-halo` (running dot), `animate-toast`, `animate-pop` (menus,
   dialogs), `animate-shimmer` (skeletons). All motion is turned off under
   `prefers-reduced-motion`.
@@ -118,7 +121,7 @@ rounded indigo tile.
 - The logo keeps its own colours in light and dark; it is the one place where
   fixed brand colours are allowed. Do not recolour, outline, stretch or add
   effects to it.
-- Sizes in use: 16 px (title strip), 32 px (sidebar), 36 px (plugin admin page),
+- Sizes in use: 16 px (title strip), 32 px (sidebar and the plugin admin page's header),
   the Windows icon (16–256 px in `installer/resources/icon.ico`) and the window
   icon (`app/src/renderer/public/icon.png`).
 - In the app use `<Logo size={…} />` from `App.tsx`; it loads
@@ -131,18 +134,34 @@ rounded indigo tile.
 
 ## Layout shell
 
+The shell follows WordPress Studio, so the two apps feel like one tool: a
+dark frame with the content inset in a light panel ("Studio frame", concept A
+of the December 2026 redesign).
+
 - Window 1280 × 800 by default, minimum 960 × 640. Hidden native title bar with
-  a 40 px custom strip (`app-drag`; anything clickable inside it needs
-  `app-no-drag`).
-- **Sidebar** 240 px (`w-60`), `bg-surface`, right border. The 32 px WPShip
-  logo (see [Logo](#logo)), "WPShip" and "Studio → Live site". Nav items
-  are 40 px high, 20 px icons, `rounded-lg`: Publish (Rocket), Studio sites
-  (Folder), Target hosts (Server), History (Clock). Active item:
-  `bg-primary-tint text-primary-ink` plus a 3 px indigo bar on the left. A
-  pulsing dot on History means a run is in progress. Footer: engine status
-  pill, "Version x.y.z" and a Sun/Moon theme switch.
-- **Workspace** `bg-canvas`, content column `max-w-[944px]` with `px-8 pt-8 pb-10`.
-  An engine banner sits above the screen when the engine is not connected.
+  a 40 px custom strip in `bg-chrome` (`app-drag`; anything clickable inside it
+  needs `app-no-drag`). `main.ts` paints the native title bar buttons in the
+  same colour (`TITLE_BAR`); a unit test keeps the two in step.
+- **Sidebar** 240 px (`w-60`), `bg-chrome`, no border. Top: the 32 px WPShip
+  logo (see [Logo](#logo)), "WPShip" and "Studio → Live site". Then
+  **Studio sites**: a small heading with a `+` button ("Add a site folder",
+  opens the folder picker) and one row per site: a two-letter avatar
+  (`SiteAvatar`), the name, and "SQLite · WordPress x.y" or "Publishing…" with
+  a pulsing dot while it publishes. The selected row is `bg-chrome-2`.
+  Clicking a site selects it and opens Publish. Bottom: **Target hosts** (Server
+  icon, count on the right; its accessible name is exactly "Target hosts"),
+  then the engine status, "Version x.y.z" and the Sun/Moon theme switch.
+- **Content frame**: `bg-surface`, `rounded-lg`, inset 8 px from the right and
+  bottom edges of the window. Its header shows the chosen site (44 px avatar,
+  name, path in mono, WordPress and PHP versions), or "Choose a Studio site"
+  / "Get started" when none is chosen, and the tabs **Publish**, **History**
+  and **Studio sites** (buttons with `aria-current="page"`, a 2 px indigo bar
+  under the active one, a pulsing dot on History after a run). Target hosts is
+  opened from the sidebar; no tab is active there.
+- Below the header the screen scrolls: content column `max-w-[1080px]`,
+  `px-7 pt-6 pb-10`. Each screen still starts with its `PageHeader`, whose
+  title is `text-h2` now that the frame header carries the site. An engine
+  banner sits above the screen when the engine is not connected.
 - **Toasts** bottom right, auto-dismiss after 6 s, good or bad tone.
 
 ## Components
@@ -154,8 +173,9 @@ a one-off element in a screen.
 |---|---|
 | `Button` | Variants `primary`, `secondary`, `danger`, `ghost`, `link`; sizes `sm` (32 px), `md` (36 px), `lg` (48 px, the hero "Publish to live site"). All sizes use `text-body` (14 px) except `sm` (`text-small`); `lg` is taller, not bigger text. `busy` shows a spinner and disables. Optional leading `icon`. One primary button per view. |
 | `IconButton` | Icon-only; `label` is required and becomes `aria-label` and the tooltip. |
-| `Card` | `rounded-xl border-line bg-surface shadow-card`. The basic container. |
-| `PageHeader` | Page `h1`, a one-sentence description (max 880 px), optional actions on the right. Every screen starts with one. |
+| `Card` | `rounded-lg border-line bg-surface`, flat. The basic container. |
+| `PageHeader` | Page `h1` at `text-h2` size, a one-sentence description (max 880 px), optional actions on the right. Every screen starts with one. |
+| `SiteAvatar` | Two letters of the site's name on a coloured square (`site-avatar.ts` picks the letters and a steady colour; warning colour when the database is unknown). Sidebar 28 px, frame header 44 px, Studio sites list 32 px. |
 | `IconTile` | Rounded square icon in a tone (`neutral`, `good`, `bad`, `warn`, `info`, `primary`). |
 | `Badge` | 24 px pill, optional dot, optional outline. Status words in lower case ("connected", "completed"). |
 | `CodeChip` | Monospace error or ID chip, danger or neutral. |
@@ -305,7 +325,7 @@ Every view that loads or acts handles all of these:
 `app/scripts/smoke.mjs` and `e2e/lib/app-driver.mjs` find controls by role and
 accessible name. If you change any of these, update both files in the same PR:
 
-- Nav buttons: "Publish", "Studio sites", "Target hosts", "History" (exact).
+- Nav buttons: "Publish", "Studio sites", "History" (frame tabs) and "Target hosts" (sidebar), exact. Each must stay a `button` and appear once.
 - "Publish to live site"; `/^Publish (now|and replace users)$/`; "Roll back",
   "Roll back now".
 - `/^Add (your first )?target$/`, group "Paste the connection string",
@@ -342,5 +362,30 @@ Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" (now
    the owner asks for a design change in Figma itself. If you do update Figma,
    export the changed frames into `docs/design/screens/` in the same PR.
 
-The WordPress plugin's own admin page (`plugin/wpship-receiver/includes/class-admin.php`)
-uses plain WordPress admin styles and has not been redesigned to match the app.
+## Plugin admin page and visitor page
+
+The plugin's Settings › WPShip page (`plugin/wpship-receiver/includes/class-admin.php`,
+`assets/admin.css`) follows the same Studio frame direction, translated into
+wp-admin:
+
+- A white header band, centred like WordPress's Site Health screen: the logo
+  at 32 px, "WPShip Receiver" at 23 px regular, the status badge ("Ready to
+  receive deployments" or "N problems to fix"), and four tabs: Status, Access
+  keys, Maintenance and Deployments. The tabs are plain links
+  (`?page=wpship-receiver&tab=keys`), so the page works without JavaScript.
+  The current tab has a 3 px indigo underline; a small warning dot marks
+  Status when a check fails and Maintenance while maintenance mode is on.
+- Below it, one centred column (860 px) of sections: a 16 px semibold title,
+  a one-line lead in grey, then flat white panels with a 1 px `#dcdcde`
+  border and 4 px corners, rows split by `#f0f0f1`. No shadows.
+- Buttons keep WordPress's own blue so the page feels part of wp-admin.
+  Indigo is only for the logo, the boat mark and the current tab.
+- The maintenance banner with "Turn off maintenance mode now" shows above
+  every tab while maintenance mode is on. The end-to-end suite looks for that
+  button and for "Maintenance mode turned off." after pressing it.
+
+The page visitors see during a deployment (`mu/wpship-guard.php`) is a plain
+white page (`#1e1e1e` in dark mode) with the boat mark in indigo, "We are
+updating this site.", one line under it, and "Powered by WPShip". It is
+self-contained: no WordPress functions, fonts or files. Tests look for the
+exact sentence "We are updating this site."

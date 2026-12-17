@@ -1,14 +1,17 @@
 /*
- * WPShip Receiver: Settings › WPShip. Follows the Figma frames P1–P3 and the
- * colour tokens in DESIGN.md. Buttons keep WordPress's own blue so the page
- * feels part of wp-admin; the indigo accent is only the logo tile.
+ * WPShip Receiver: Settings › WPShip. The Studio frame redesign (concept A):
+ * a centred header with tabs, like WordPress's own Site Health screen, then
+ * one column of flat panels. Colour tokens follow DESIGN.md. Buttons keep
+ * WordPress's own blue so the page feels part of wp-admin; the indigo accent
+ * is the logo, the boat mark and the current tab.
  * Everything is scoped to .wpship-admin.
  */
 
 .wpship-admin {
 	--wps-surface: #fff;
 	--wps-surface-2: #f2f4f7;
-	--wps-line: #e4e7ec;
+	--wps-line: #dcdcde;
+	--wps-line-soft: #f0f0f1;
 	--wps-ink: #0b1220;
 	--wps-ink-2: #475467;
 	--wps-ink-3: #667085;
@@ -35,8 +38,7 @@
 	--wps-wp-red: #d63638;
 	--wps-wp-red-hover: #b32d2e;
 	--wps-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-	max-width: 1100px;
-	margin: 16px 20px 40px 14px;
+	margin: 0 0 0 -20px;
 	color: var(--wps-ink);
 	font-size: 14px;
 	line-height: 1.5;
@@ -85,16 +87,18 @@
 	white-space: nowrap;
 }
 
-/* Header ---------------------------------------------------------------- */
+/* Header band and tabs ------------------------------------------------- */
 
-.wpship-header {
-	margin: 8px 0 24px;
+.wpship-band {
+	background: var(--wps-surface);
+	border-bottom: 1px solid var(--wps-line);
+	text-align: center;
+	padding-top: 22px;
 }
 
-.wpship-title-row {
-	display: flex;
+.wpship-band__title {
+	display: inline-flex;
 	align-items: center;
-	flex-wrap: wrap;
 	gap: 12px;
 }
 
@@ -102,28 +106,86 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 36px;
-	height: 36px;
+	width: 32px;
+	height: 32px;
 }
 
 .wpship-logo__svg {
 	display: block;
-	width: 36px;
-	height: 36px;
+	width: 32px;
+	height: 32px;
 }
 
 .wpship-admin h1.wpship-title {
-	margin: 0 6px 0 0;
+	margin: 0;
 	padding: 0;
-	font-size: 32px;
-	line-height: 40px;
+	font-size: 23px;
+	line-height: 32px;
+	font-weight: 400;
+	color: #1d2327;
+}
+
+.wpship-band__status {
+	display: flex;
+	justify-content: center;
+	margin: 10px 0 4px;
+}
+
+.wpship-tabs {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.wpship-admin .wpship-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 14px 14px 11px;
+	border-bottom: 3px solid transparent;
+	color: #3c434a;
+	font-size: 14px;
+	line-height: 20px;
+	text-decoration: none;
+}
+
+.wpship-admin .wpship-tab:hover {
+	color: var(--wps-primary-ink);
+}
+
+.wpship-admin .wpship-tab.is-current {
+	border-bottom-color: var(--wps-primary);
+	color: #1d2327;
 	font-weight: 600;
-	color: var(--wps-ink);
+}
+
+.wpship-admin .wpship-tab:focus {
+	box-shadow: none;
+}
+
+.wpship-admin .wpship-tab:focus-visible {
+	outline: 2px solid var(--wps-wp-blue);
+	outline-offset: -2px;
+}
+
+.wpship-tab__dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--wps-warning);
+}
+
+/* Body ------------------------------------------------------------------ */
+
+.wpship-admin .wrap.wpship-body {
+	max-width: 860px;
+	margin: 0 auto;
+	padding: 24px 20px 40px;
 }
 
 .wpship-lede {
-	margin-top: 12px !important;
-	max-width: 780px;
+	margin-bottom: 24px !important;
 	color: var(--wps-ink-2);
 	line-height: 21px !important;
 }
@@ -219,73 +281,111 @@
 	flex: none;
 }
 
-/* Cards and layout ------------------------------------------------------ */
+/* Sections and panels -------------------------------------------------- */
 
-.wpship-grid {
-	display: grid;
-	grid-template-columns: minmax(0, 648fr) minmax(0, 428fr);
-	gap: 24px;
-	align-items: start;
-	margin-bottom: 24px;
-}
-
-.wpship-side {
-	display: grid;
-	gap: 24px;
-}
-
-.wpship-card {
-	background: var(--wps-surface);
-	border: 1px solid var(--wps-line);
-	border-radius: 8px;
-	padding: 22px 24px 24px;
+.wpship-section {
+	margin: 0 0 32px;
 	min-width: 0;
 }
 
-.wpship-wide {
-	margin-bottom: 24px;
+.wpship-section__head {
+	margin: 0 0 12px;
 }
 
-.wpship-card__head {
+.wpship-section__head--row {
 	display: flex;
-	align-items: center;
+	align-items: flex-end;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 16px;
 	flex-wrap: wrap;
-	margin-bottom: 12px;
 }
 
-.wpship-card__head-left {
+.wpship-section__title-row {
 	display: flex;
 	align-items: center;
 	gap: 10px;
 }
 
-.wpship-admin h2.wpship-card__title {
+.wpship-admin h2.wpship-section__title {
 	margin: 0;
 	padding: 0;
+	font-size: 16px;
+	line-height: 24px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.wpship-admin .wpship-section__lead {
+	margin-top: 2px;
+	color: #50575e;
+}
+
+.wpship-panel {
+	margin: 0 0 12px;
+	background: var(--wps-surface);
+	border: 1px solid var(--wps-line);
+	border-radius: 4px;
+	min-width: 0;
+}
+
+.wpship-panel:last-child {
+	margin-bottom: 0;
+}
+
+.wpship-rows {
+	padding: 0;
+	list-style: none;
+}
+
+.wpship-rows li {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0;
+	padding: 11px 16px;
+	border-top: 1px solid var(--wps-line-soft);
+	line-height: 20px;
+}
+
+.wpship-rows li:first-child {
+	border-top: 0;
+}
+
+.wpship-rows .wpship-icon {
+	margin-top: 2px;
+	color: var(--wps-ink-3);
+}
+
+/* What visitors see ------------------------------------------------------ */
+
+.wpship-preview {
+	padding: 36px 24px;
+	text-align: center;
+}
+
+.wpship-mark {
+	display: block;
+	margin: 0 auto 12px;
+	color: var(--wps-primary);
+}
+
+.wpship-admin .wpship-preview__title {
 	font-size: 18px;
 	line-height: 26px;
 	font-weight: 600;
-	color: var(--wps-ink);
-	white-space: nowrap;
+	color: #1d2327;
 }
 
-.wpship-card > h2.wpship-card__title {
-	margin-bottom: 12px;
-}
-
-.wpship-card__text {
-	color: var(--wps-ink-2);
+.wpship-admin .wpship-preview__text {
+	margin-top: 4px;
+	color: #646970;
 }
 
 /* Server checks --------------------------------------------------------- */
 
 .wpship-checklist {
-	margin: 0 0 16px;
-	padding: 0 0 16px;
+	padding: 0;
 	list-style: none;
-	border-bottom: 1px solid var(--wps-line);
 }
 
 .wpship-check {
@@ -293,8 +393,14 @@
 	align-items: flex-start;
 	gap: 11px;
 	margin: 0;
+	padding: 10px 16px;
+	border-top: 1px solid var(--wps-line-soft);
 	line-height: 22px;
 	color: var(--wps-ink);
+}
+
+.wpship-check:first-child {
+	border-top: 0;
 }
 
 .wpship-check > .wpship-icon {
@@ -303,16 +409,13 @@
 }
 
 .wpship-check--fail {
-	margin: 2px 0;
-	padding: 5px 8px 6px;
-	border-radius: 4px;
 	background: var(--wps-danger-tint);
 	color: var(--wps-danger-ink);
 	line-height: 20px;
 }
 
 .wpship-check--fail > .wpship-icon {
-	margin-top: 2px;
+	margin-top: 3px;
 	color: var(--wps-danger-ink);
 }
 
@@ -326,34 +429,28 @@
 	line-height: 18px;
 }
 
-.wpship-admin h3.wpship-subhead {
-	margin: 0 0 8px;
-	font-size: 14px;
-	line-height: 20px;
-	font-weight: 600;
-	color: var(--wps-ink);
-}
-
 .wpship-limits {
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 8px;
-	margin: 0 0 8px;
-	padding: 0 0 8px;
-	border-bottom: 1px solid var(--wps-line);
 }
 
 .wpship-limit {
-	padding: 6px 8px 5px;
-	border: 1px solid var(--wps-line);
-	border-radius: 4px;
+	padding: 10px 14px;
+	border-left: 1px solid var(--wps-line-soft);
 	min-width: 0;
 }
 
+.wpship-limit:first-child {
+	border-left: 0;
+}
+
 .wpship-limit dt {
-	font-size: 11px;
+	font-size: 12px;
 	line-height: 16px;
-	color: var(--wps-ink-2);
+	color: #646970;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .wpship-limit dd {
@@ -365,18 +462,18 @@
 }
 
 .wpship-kv {
-	margin: 0;
+	padding: 6px 16px;
 }
 
 .wpship-kv__row {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 28px;
+	min-height: 34px;
 }
 
 .wpship-kv__row dt {
-	flex: 0 0 80px;
+	flex: 0 0 96px;
 	font-size: 13px;
 	font-weight: 600;
 }
@@ -420,8 +517,17 @@
 
 /* Connect steps --------------------------------------------------------- */
 
+.wpship-connect {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	padding: 16px;
+}
+
 .wpship-steps {
-	margin: 4px 0 0;
+	margin: 0;
 	padding: 0;
 	list-style: none;
 	display: grid;
@@ -524,8 +630,8 @@
 }
 
 .wpship-table th {
-	padding: 7px 12px;
-	background: #f6f7f7;
+	padding: 9px 12px;
+	background: var(--wps-surface);
 	border-bottom: 1px solid var(--wps-line);
 	font-size: 13px;
 	font-weight: 500;
@@ -549,15 +655,19 @@
 	border-bottom: 0;
 }
 
+.wpship-table tbody tr:nth-child(even) td {
+	background: #f6f7f7;
+}
+
+.wpship-table td {
+	border-bottom-color: var(--wps-line-soft);
+}
+
 .wpship-table--compact td {
 	height: 30px;
 	padding-top: 3px;
 	padding-bottom: 3px;
 	font-size: 13px;
-}
-
-.wpship-table--compact tbody tr:last-child td {
-	border-bottom: 1px solid var(--wps-line);
 }
 
 .wpship-message {
@@ -624,14 +734,7 @@
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	padding: 8px 16px 2px;
-}
-
-.wpship-empty--boxed {
-	padding: 26px 16px 28px;
-	border: 1px solid var(--wps-line);
-	border-radius: 4px;
-	background: #fbfbfc;
+	padding: 28px 16px 30px;
 }
 
 .wpship-empty__icon {
@@ -937,36 +1040,33 @@ body.wpship-modal-open {
 
 /* Narrow screens -------------------------------------------------------- */
 
-@media (max-width: 1180px) {
-	.wpship-grid {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.wpship-side {
-		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-	}
-}
-
 @media (max-width: 782px) {
 	.wpship-admin {
-		margin: 12px 12px 32px 0;
+		margin-left: -10px;
 	}
 
-	.wpship-admin h1.wpship-title {
-		font-size: 26px;
-		line-height: 32px;
+	.wpship-admin .wrap.wpship-body {
+		padding: 16px 12px 32px;
+	}
+
+	.wpship-admin .wpship-tab {
+		padding: 12px 10px 9px;
 	}
 
 	.wpship-limits {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
-	.wpship-banner {
-		flex-wrap: wrap;
+	.wpship-limit:nth-child(odd) {
+		border-left: 0;
 	}
 
-	.wpship-card {
-		padding: 18px 16px 20px;
+	.wpship-limit:nth-child(n + 3) {
+		border-top: 1px solid var(--wps-line-soft);
+	}
+
+	.wpship-banner {
+		flex-wrap: wrap;
 	}
 
 	.wpship-modal {

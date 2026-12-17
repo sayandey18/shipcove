@@ -461,7 +461,7 @@ and publishes the release (a pre-release by default), then downloads every file
 again to verify it.
 
 - The tag is `v` + the app version in `app/package.json` (for example `v0.3.0`).
-- The plugin has its own version (currently 1.0.5), set in the plugin header,
+- The plugin has its own version (currently 1.0.6), set in the plugin header,
   `WPSHIP_RECEIVER_VERSION` and `readme.txt`.
 - The release text comes from `docs/release-notes/<tag>.md`, which must exist.
 - Every release so far is a pre-release while WPShip is being tested.

@@ -346,8 +346,7 @@ See `docs/KNOWN-LIMITATIONS.md`. The big ones: Windows only, installer not
 code-signed, single-site WordPress only (multisite is refused on activation),
 a full publish has been tested end to end on Linux only, and real control
 panels (Plesk, cPanel) and Studio themselves are not run in tests (the owner
-has checked a real Plesk server by hand). The plugin's admin page in wp-admin has
-not been redesigned to match the app yet.
+has checked a real Plesk server by hand).
 
 ## Gotchas learned the hard way
 

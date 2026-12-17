@@ -3,6 +3,7 @@ import { ChevronDown, CircleAlert, Download, ExternalLink, Folder, RefreshCw, Tr
 import { call, errorPayload, getApi } from '../api';
 import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, PageHeader, Skeleton } from '../components/ui';
 import { useStore } from '../state/store';
+import { SiteAvatar } from '../components/SiteAvatar';
 import type { AppErrorPayload, StudioSite } from '../../shared/types';
 
 const STUDIO_URL = 'https://developer.wordpress.com/studio/';
@@ -137,22 +138,11 @@ export function SitesScreen() {
 
 /* ------------------------------------------------------------------ rows */
 
-const AVATAR_TONES = ['bg-primary-tint text-primary-ink', 'bg-success-tint text-success-ink', 'bg-warning-tint text-warning-ink', 'bg-info-tint text-info-ink'];
-
-function avatarTone(site: StudioSite): string {
-  if (site.database === 'unknown') return 'bg-warning-tint text-warning-ink';
-  let h = 0;
-  for (const c of site.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return AVATAR_TONES[h % 2]!;
-}
-
 function SiteRow({ site, onPublish, onRemove, busy }: { site: StudioSite; onPublish: () => void; onRemove?: () => void; busy: boolean }) {
   const meta = [site.localUrl, site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ');
   return (
     <li className="flex items-center gap-3 px-4 py-2">
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-body font-semibold ${avatarTone(site)}`} aria-hidden="true">
-        {(site.name.trim()[0] ?? '?').toUpperCase()}
-      </span>
+      <SiteAvatar site={site} size={32} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className="truncate text-body font-semibold text-ink">{site.name}</p>
@@ -210,7 +200,7 @@ function WhereWeLooked({ searched, warnings }: { searched: string[]; warnings: s
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 w-full items-center gap-2.5 rounded-xl px-4 text-left text-body font-semibold text-ink hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary"
+        className="flex h-11 w-full items-center gap-2.5 rounded-lg px-4 text-left text-body font-semibold text-ink hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <Folder size={16} className="text-ink-2" aria-hidden="true" />
         Where WPShip looked
