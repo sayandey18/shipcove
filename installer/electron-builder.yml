@@ -34,8 +34,10 @@ win:
     - target: nsis
       arch: [x64]
   artifactName: WPShip-Setup-${version}.${ext}
-  # Not code-signed yet (see docs/KNOWN-LIMITATIONS.md). Without a certificate,
-  # electron-builder still edits the exe resources (icon, version info).
+  # Not code-signed by default. build-win.mjs adds signing only when
+  # WPSHIP_SIGN_COMMAND is set (docs/CODE-SIGNING.md); the anchor line below is
+  # where it goes. Without a certificate, electron-builder still edits the exe
+  # resources (icon from ../installer/resources/icon.ico, version info).
   signAndEditExecutable: true
 
 nsis:

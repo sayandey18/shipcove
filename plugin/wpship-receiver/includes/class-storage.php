@@ -72,7 +72,7 @@ class WPShip_Storage {
 
 	/**
 	 * Where WPShip's data goes inside the hosting account's "private" folder,
-	 * which Plesk creates next to the domain's document root (httpdocs) and the
+	 * which Plesk (and some other panels) create next to the domain's document root (httpdocs) and the
 	 * web server never serves.
 	 *
 	 * WordPress at the top of the domain (site address with no path): the

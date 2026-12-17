@@ -19,7 +19,9 @@ values; this file explains them and says how to use them.
 2. **Safe by default, and say so.** Production is backed up first and can be
    rolled back. Say this near every action that replaces production.
 3. **Plain words.** The user is not a developer. Name things by what they
-   mean ("Upload to Plesk", "Switch production over"), never by internal names.
+   mean ("Upload to the server", "Switch production over"), never by internal names.
+   WPShip works with any host, so never name a hosting control panel (Plesk,
+   cPanel) in the app: say "target host", "live site" or "the server".
 4. **Always show the way forward.** Every blocked, empty or failed state says
    what to do next and offers the button to do it.
 5. **Quiet until it matters.** Neutral surfaces and one indigo accent. Colour
@@ -103,15 +105,39 @@ system setting, and tells the main process so the title bar matches. Dark
 styles use the `dark:` variant (`@custom-variant dark`). Check every change in
 both themes.
 
+## Logo
+
+The WPShip logo is a sailboat whose two sails meet in a point like an up
+arrow: a site setting off from your computer to the live server. It sits on a
+rounded indigo tile.
+
+- Master: [`brand/wpship-logo.svg`](brand/wpship-logo.svg) (512 × 512 tile,
+  gradient `#6366f1` → `#4338ca`, white sails and hull, the left sail at 78 %).
+  [`brand/wpship-mark.svg`](brand/wpship-mark.svg) is the boat alone in
+  `currentColor`, for one-colour uses.
+- The logo keeps its own colours in light and dark; it is the one place where
+  fixed brand colours are allowed. Do not recolour, outline, stretch or add
+  effects to it.
+- Sizes in use: 16 px (title strip), 32 px (sidebar), 36 px (plugin admin page),
+  the Windows icon (16–256 px in `installer/resources/icon.ico`) and the window
+  icon (`app/src/renderer/public/icon.png`).
+- In the app use `<Logo size={…} />` from `App.tsx`; it loads
+  `app/src/renderer/assets/wpship-logo.svg` as a file (the CSP allows images
+  from the app itself). The plugin draws the same shapes inline
+  (`WPShip_Admin::logo()`).
+- To change it, edit the master and run `python3 brand/build-icons.py`, which
+  redraws every size from the vector and copies the SVG into the app. Update
+  the inline copy in `class-admin.php` by hand (and bump the plugin).
+
 ## Layout shell
 
 - Window 1280 × 800 by default, minimum 960 × 640. Hidden native title bar with
   a 40 px custom strip (`app-drag`; anything clickable inside it needs
   `app-no-drag`).
-- **Sidebar** 240 px (`w-60`), `bg-surface`, right border. Logo tile (32 px
-  indigo square with an up arrow), "WPShip" and "Studio → Plesk". Nav items
+- **Sidebar** 240 px (`w-60`), `bg-surface`, right border. The 32 px WPShip
+  logo (see [Logo](#logo)), "WPShip" and "Studio → Live site". Nav items
   are 40 px high, 20 px icons, `rounded-lg`: Publish (Rocket), Studio sites
-  (Folder), Plesk targets (Server), History (Clock). Active item:
+  (Folder), Target hosts (Server), History (Clock). Active item:
   `bg-primary-tint text-primary-ink` plus a 3 px indigo bar on the left. A
   pulsing dot on History means a run is in progress. Footer: engine status
   pill, "Version x.y.z" and a Sun/Moon theme switch.
@@ -126,7 +152,7 @@ a one-off element in a screen.
 
 | Component | Notes |
 |---|---|
-| `Button` | Variants `primary`, `secondary`, `danger`, `ghost`, `link`; sizes `sm` (32 px), `md` (36 px), `lg` (48 px, the hero "Publish to Plesk"). `busy` shows a spinner and disables. Optional leading `icon`. One primary button per view. |
+| `Button` | Variants `primary`, `secondary`, `danger`, `ghost`, `link`; sizes `sm` (32 px), `md` (36 px), `lg` (48 px, the hero "Publish to live site"). All sizes use `text-body` (14 px) except `sm` (`text-small`); `lg` is taller, not bigger text. `busy` shows a spinner and disables. Optional leading `icon`. One primary button per view. |
 | `IconButton` | Icon-only; `label` is required and becomes `aria-label` and the tooltip. |
 | `Card` | `rounded-xl border-line bg-surface shadow-card`. The basic container. |
 | `PageHeader` | Page `h1`, a one-sentence description (max 880 px), optional actions on the right. Every screen starts with one. |
@@ -162,7 +188,7 @@ The Figma frames for each are in `docs/design/screens/` (names in brackets).
 - **Ready** (built as "option B", which replaced the single-column A2.1 frame):
   two columns at ≥ 1100 px window width, one below that.
   - Left: the **route card**, "From · Studio site on this computer" → "To ·
-    Plesk target", each with a `Change` picker, database and WordPress/PHP
+    Target host", each with a `Change` picker, database and WordPress/PHP
     badges, "Sent over HTTPS" between them; then **Before you publish**, a
     checklist of engine, saved key, connection test, plugin version and
     version comparison, with "Test again".
@@ -171,7 +197,7 @@ The Figma frames for each are in `docs/design/screens/` (names in brackets).
     checks out" (success) or a note that the connection is untested or its
     last test failed (info), the sentence "<site> will
     replace the live site at <host>", the full-width `lg` primary button
-    "Publish to Plesk", three safety lines (backed up first, can roll back,
+    "Publish to live site", three safety lines (backed up first, can roll back,
     users kept), and the last publish with a link to History.
 - **Blocked** [A2.5]: the button stays visible but disabled, and the status
   tile says the one thing to fix with a button for it.
@@ -189,7 +215,7 @@ The run takes over the screen (`RunPanel`):
 - Progress card: big percentage, "CURRENT STEP" and its text in `primary-ink`,
   "n of m steps complete", 6 px progress track, then the stepper grouped by
   phase: **On this computer** (Export the Studio site, Build and check the
-  package), **Transfer** (Upload to Plesk), **On the server** (Server checks …
+  package), **Transfer** (Upload to the server), **On the server** (Server checks …
   Clean up). Step labels come from `STEP_LABELS` in `state/run.ts`.
 - Step markers: done = green check on `success-tint`; running = indigo dot and
   the row on `primary-tint`; failed = red cross; skipped = dash; pending =
@@ -207,7 +233,7 @@ List of detected sites with path (mono, truncated with a `title`), database
 badge and WordPress/PHP versions; "Add a site folder" for sites Studio does not
 list; path-not-found warning per row; empty and loading (skeleton rows) states.
 
-### Plesk targets [A6.1–A6.8]
+### Target hosts [A6.1–A6.8]
 
 List of targets with connection badge and last check, "Test", and a menu with
 Edit and Remove. First-time tip to install the plugin, with "Save plugin ZIP…".
@@ -243,10 +269,10 @@ Every view that loads or acts handles all of these:
 
 - Write for someone who is not technical. Short sentences, everyday words,
   sentence case for everything (titles, buttons, labels).
-- Buttons start with a verb and say exactly what happens: "Publish to Plesk",
+- Buttons start with a verb and say exactly what happens: "Publish to live site",
   "Add target", "Roll back now", "Save plugin ZIP…" (an ellipsis means a
   file or folder picker opens next). Avoid "OK", "Submit", "Yes".
-- Name things the way the user sees them: "Studio site", "Plesk target",
+- Name things the way the user sees them: "Studio site", "target host",
   "production", "live site", "History". Do not show internal words like
   "job", "chunk", "nonce", "HMAC" outside the log and error codes.
 - Errors say what happened, then what to do. Titles start with "Couldn't …"
@@ -279,18 +305,19 @@ Every view that loads or acts handles all of these:
 `app/scripts/smoke.mjs` and `e2e/lib/app-driver.mjs` find controls by role and
 accessible name. If you change any of these, update both files in the same PR:
 
-- Nav buttons: "Publish", "Studio sites", "Plesk targets", "History" (exact).
-- "Publish to Plesk"; `/^Publish (now|and replace users)$/`; "Roll back",
+- Nav buttons: "Publish", "Studio sites", "Target hosts", "History" (exact).
+- "Publish to live site"; `/^Publish (now|and replace users)$/`; "Roll back",
   "Roll back now".
 - `/^Add (your first )?target$/`, group "Paste the connection string",
   "Filled from connection string", labels "Name", "Production URL", "Key ID",
   "Shared secret", "Save target", "Give this target a name."
-- `/^(Change|Choose) Studio site$/`, `/^(Change|Choose) Plesk target$/`, picker
+- `/^(Change|Choose) Studio site$/`, `/^(Change|Choose) target host$/`, History picker
+  `/^(Target host: |Select a target host$)/`, picker
   options named `<name> (<production URL>)`.
 - The secure-storage warning text "operating system's secure storage isn't available".
 
-Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" when it
-looked for "Plesk target".
+Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" (now
+"Target hosts") when it looked for "Plesk target".
 
 ## Security constraints on the UI
 

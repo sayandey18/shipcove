@@ -12,6 +12,8 @@ import type { IpcResult, RunMessage } from '../shared/types';
 
 const RENDERER_INDEX = path.join(__dirname, '..', 'renderer', 'index.html');
 const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.cjs');
+// Window icon for Linux and unpackaged runs; the packaged Windows app takes the icon from its .exe.
+const WINDOW_ICON = path.join(__dirname, '..', 'renderer', 'icon.png');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -45,6 +47,7 @@ function createWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 640,
     title: 'WPShip',
+    ...(isMac ? {} : { icon: WINDOW_ICON }),
     backgroundColor: TITLE_BAR.light.background,
     show: false,
     autoHideMenuBar: true,

@@ -1,13 +1,14 @@
 # WPShip Receiver (WordPress plugin)
 
-The part of WPShip that runs on your Plesk WordPress site. The WPShip desktop app
+The part of WPShip that runs on your live WordPress site, on any host:
+Plesk, cPanel or another control panel. The WPShip desktop app
 sends it a package (your WordPress Studio site's files and database); the plugin
 checks it, backs up the live site, switches the new version in, and can roll it
 back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
-## Install it on your Plesk site
+## Install it on your live site
 
-1. Download `dist/wpship-receiver-1.0.4.zip` from this repository.
+1. Download `dist/wpship-receiver-1.0.5.zip` from this repository.
 2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
    the ZIP, then **Activate**.
 3. Open **Settings → WPShip**. Under **Server checks** there should be no
@@ -17,13 +18,19 @@ back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 To stop the desktop app from deploying, revoke its key on the same page.
 
-### Plesk notes
+### Hosting notes
 
-- **HTTPS is required.** Turn on the free Let's Encrypt certificate in Plesk
-  (SSL/TLS Certificates) before connecting. Plain HTTP requests are refused.
-- **Where backups go.** Plesk gives every domain a `private` folder next to
-  `httpdocs`. The plugin uses `private/wpship` automatically, which the web
-  server cannot serve. To choose another place add
+WPShip needs only WordPress, PHP and HTTPS, so it works the same under any
+control panel. The notes below name where things are in Plesk and cPanel.
+
+- **HTTPS is required.** Turn on a free certificate before connecting (Plesk:
+  SSL/TLS Certificates, Let's Encrypt; cPanel: SSL/TLS Status, AutoSSL).
+  Plain HTTP requests are refused.
+- **Where backups go.** When the domain has a `private` folder next to its web
+  root (Plesk makes one next to `httpdocs`), the plugin uses `private/wpship`
+  automatically, which the web server cannot serve. Otherwise (cPanel's
+  `public_html` has none) it uses a protected folder inside `wp-content`. To
+  choose another place add
   `define( 'WPSHIP_DATA_DIR', '/path/outside/the/web/root' );` to `wp-config.php`.
 - **WordPress in a subfolder** (for example `https://example.com/projects/site`,
   with other sites in folders beside it) works the same way. Use the full
@@ -32,7 +39,7 @@ To stop the desktop app from deploying, revoke its key on the same page.
   `private` folder, such as `private/wpship-projects-site-1a2b3c`. Each site
   needs its own copy of the plugin and its own access key.
 - **Upload size.** Packages are sent in pieces of half of PHP's `post_max_size`
-  (at most 8 MB), so the PHP upload limits in Plesk do not need changing.
+  (at most 8 MB), so the PHP upload limits in your control panel do not need changing.
 - **Web application firewall.** If ModSecurity or a security plugin blocks the
   requests, the desktop app shows an error that does not start with `wpship_`.
   Allow `/wp-json/wpship/v1/` (or `?rest_route=/wpship/v1/`) for the site.
@@ -103,8 +110,8 @@ each time for the same source).
 ## Known limits
 
 - Tested on WordPress 6.8.3 and 7.2, PHP 8.3 and MariaDB 10.11 with PHP's built-in web
-  server. **Not yet tested on a real Plesk server** (Apache or nginx, PHP-FPM,
-  ModSecurity) or on MySQL 8.
+  server, and by the project's owner on a real Plesk server. Not yet run by the
+  test suite on a real control panel (Apache or nginx, PHP-FPM, ModSecurity).
 - Single sites only; WordPress multisite is not supported.
 - `wp-content` must be in the standard place; custom `WP_CONTENT_DIR`,
   `UPLOADS` or plugin folders are not supported.

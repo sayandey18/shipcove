@@ -22,8 +22,8 @@ On a branch `wpship/release-v<version>`:
 3. If the plugin changed since the last release and has not been bumped yet,
    follow `.claude/skills/build-plugin-zip/SKILL.md` first.
 4. Write `docs/release-notes/v<version>.md`. Copy the shape of the latest one:
-   - the bold test-release banner (keep it while WPShip is untested on a real
-     Plesk server),
+   - the bold test-release banner (keep it while WPShip is still a test
+     release; see the latest notes for its current wording),
    - `## What's fixed` / `## What's new`, in plain words, what a user notices,
    - `## Updating from v<previous>` (reinstall the app; upload the new plugin
      ZIP if the plugin changed, and its version),

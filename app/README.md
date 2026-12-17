@@ -1,6 +1,6 @@
 # WPShip desktop app (`/app`)
 
-The Windows app you use to publish a WordPress Studio site to a Plesk-hosted
+The Windows app you use to publish a WordPress Studio site to a live
 WordPress site that runs the WPShip receiver plugin.
 
 ## What it does
@@ -8,13 +8,13 @@ WordPress site that runs the WPShip receiver plugin.
 - **Studio sites**: lists the WordPress Studio sites the engine finds on this
   computer, plus any folders you add by hand. Studio sites use SQLite; the app
   never assumes MySQL.
-- **Plesk targets**: saves any number of production sites (name, https URL,
+- **Target hosts**: saves any number of production sites (name, https URL,
   key ID, secret). Paste the plugin's `wpship1.…` connection string to fill
   the form. Secrets are encrypted with Electron `safeStorage` (Windows DPAPI,
   tied to your Windows account) and never sent back to the window after save.
   "Test connection" calls the plugin's `GET /status`. "Save plugin ZIP…" hands
   you the receiver plugin bundled with the installer.
-- **Publish**: pick a site and a target, press **Publish to Plesk**, confirm
+- **Publish**: pick a site and a target, press **Publish to live site**, confirm
   the source and the production URL, and choose whether to keep production's
   users. Progress shows each step (export, package, upload, then the server's
   steps from `docs/PROTOCOL.md`), a progress bar, a live log and any error with

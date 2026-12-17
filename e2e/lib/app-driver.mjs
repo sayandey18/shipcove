@@ -1,6 +1,6 @@
 // Drives the real WPShip desktop app (app/, built with `npm run build`) the way
-// a person would: add the Plesk target by pasting the connection string, pick
-// the Studio site, press "Publish to Plesk", confirm, and later roll back from
+// a person would: add the target host by pasting the connection string, pick
+// the Studio site, press "Publish to live site", confirm, and later roll back from
 // History. Used by `node e2e/run.mjs --via-app`, so every check in checks.mjs
 // runs against a deployment the app made. Tampered-package checks still use
 // the engine directly (the app has no way to send a tampered package, by design).
@@ -72,7 +72,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       }
       if (!win) throw new Error('the app opened no window');
       win.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
-      await win.waitForSelector('text=Publish to Plesk', { timeout: 20000 });
+      await win.waitForSelector('text=Publish to live site', { timeout: 20000 });
       const snap = async (name) => win.screenshot({ path: path.join(shots, `${String(++shot).padStart(2, '0')}-${name}.png`) }).catch(() => undefined);
       const result = await fn(win, snap);
       if (problems.length) throw new Error(problems.join('; '));
@@ -115,7 +115,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     let targets = await win.evaluate(() => window.wpship.listTargets());
     if (!targets.ok) throw new Error(`listTargets: ${JSON.stringify(targets)}`);
     if (targets.value.length === 0) {
-      await win.getByRole('button', { name: 'Plesk targets', exact: true }).click();
+      await win.getByRole('button', { name: 'Target hosts', exact: true }).click();
       await win.getByRole('button', { name: /^Add (your first )?target$/ }).first().click();
       // Paste the connection string the way Ctrl+V does on the paste box.
       await win.getByRole('group', { name: 'Paste the connection string' }).evaluate((el, text) => {
@@ -158,9 +158,9 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
         const target = await ensureTarget(win, snap, credentials);
         await win.getByRole('button', { name: 'Publish', exact: true }).click();
         await pick(win, /^(Change|Choose) Studio site$/, SITE_NAME);
-        await pick(win, /^(Change|Choose) Plesk target$/, `${target.name} (${target.productionUrl})`);
+        await pick(win, /^(Change|Choose) target host$/, `${target.name} (${target.productionUrl})`);
         await snap('publish-ready');
-        await win.getByRole('button', { name: 'Publish to Plesk' }).click();
+        await win.getByRole('button', { name: 'Publish to live site' }).click();
         await armOutcome(win, 15 * 60 * 1000);
         // "Keep production's user accounts" (on by default in the app).
         const keepUsers = win.getByRole('dialog').getByRole('switch');
@@ -180,7 +180,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       return withApp(async (win, snap) => {
         const target = await ensureTarget(win, snap, credentials);
         await win.getByRole('button', { name: 'History', exact: true }).click();
-        await pick(win, /^(Plesk target: |Select a Plesk target$)/, `${target.name} (${target.productionUrl})`);
+        await pick(win, /^(Target host: |Select a target host$)/, `${target.name} (${target.productionUrl})`);
         const row = win.locator('li', { hasText: deployment.id });
         await row.waitFor({ timeout: 30000 });
         await snap('history');

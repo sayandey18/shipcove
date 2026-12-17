@@ -12,16 +12,17 @@ words. Nobody else will catch what you leave out.
 ## What WPShip is
 
 WPShip publishes a WordPress site from **WordPress Studio** (local, SQLite) to a
-**Plesk-hosted WordPress** site (MySQL or MariaDB) in one click, over HTTPS,
+**live WordPress site** on any host (Plesk, cPanel or another control panel;
+MySQL or MariaDB) in one click, over HTTPS,
 with no SSH or FTP. Production is backed up before anything is replaced, and a
 publish can be rolled back from History.
 
 | Package | What it is | Language |
 |---|---|---|
-| `plugin/` | WPShip Receiver, the WordPress plugin installed on the Plesk site. Signed REST API under `wpship/v1`. | PHP 7.4+ |
+| `plugin/` | WPShip Receiver, the WordPress plugin installed on the live site. Signed REST API under `wpship/v1`. | PHP 7.4+ |
 | `engine/` | `@wpship/engine`: finds Studio sites, exports them, builds and verifies packages, uploads and drives a deploy. Also a CLI. | TypeScript, Node 22.5+ (`node:sqlite`) |
 | `app/` | The Windows desktop app (Electron 45 + React 19 + Tailwind v4 + Vite). Uses the engine in the main process. | TypeScript |
-| `installer/` | Windows NSIS installer (electron-builder). Bundles the plugin ZIP. Not code-signed. | Node scripts |
+| `installer/` | Windows NSIS installer (electron-builder). Bundles the plugin ZIP. Not code-signed (signing can be switched on, see `docs/CODE-SIGNING.md`). | Node scripts |
 | `e2e/` | Docker end-to-end suite: real Studio-style SQLite source, real Apache/PHP/MySQL target behind TLS. | Node + PHP |
 | `docs/` | User and protocol docs, release notes. | Markdown |
 
@@ -108,6 +109,7 @@ sends logged-out wp-admin visitors to the login page.
 
 ```
 AGENTS.md  CLAUDE.md  DESIGN.md     ← you are here
+brand/                              ← the logo (SVG master) and the script that makes the icons
 .claude/skills/                     ← step-by-step recipes for agents
 .github/workflows/ci.yml            ← every push and PR
 .github/workflows/release.yml       ← manual release from main
@@ -340,8 +342,9 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 
 See `docs/KNOWN-LIMITATIONS.md`. The big ones: Windows only, installer not
 code-signed, single-site WordPress only (multisite is refused on activation),
-a full publish has been tested end to end on Linux only, and Plesk and Studio
-themselves have not been run in tests. The plugin's admin page in wp-admin has
+a full publish has been tested end to end on Linux only, and real control
+panels (Plesk, cPanel) and Studio themselves are not run in tests (the owner
+has checked a real Plesk server by hand). The plugin's admin page in wp-admin has
 not been redesigned to match the app yet.
 
 ## Gotchas learned the hard way
@@ -360,7 +363,7 @@ not been redesigned to match the app yet.
   answer per request so a nonce is not burnt twice
   (`plugin/tests/wp/auth-check-twice.php`).
 - **E2E selectors.** The app driver once matched the sidebar's "Plesk targets"
-  button when looking for "Plesk target". Anchor regexes (`^…$`) and match full
+  button (now "Target hosts") when looking for "Plesk target". Anchor regexes (`^…$`) and match full
   accessible names.
 - **Studio is not MySQL.** Studio sites use SQLite through the SQLite Database
   Integration plugin, in two storage versions. Test both.
