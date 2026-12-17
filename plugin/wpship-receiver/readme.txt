@@ -4,7 +4,7 @@ Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,9 +24,9 @@ Every deployment:
 
 == Installation ==
 
-1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.3.zip. Activate it.
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload wpship-receiver-1.0.4.zip. Activate it.
 2. Go to Settings, WPShip. Check that "Server checks" shows no problems.
-3. Click "Create access key". Copy the connection string that starts with wpship1. It is shown only once.
+3. Click "Create access key", give the key a name and click Create access key again. Copy the connection string that starts with wpship1. It is shown only once.
 4. Paste the connection string into the WPShip desktop app when you add this site.
 
 The site must use HTTPS. Backups are stored outside the web root when the hosting has a private folder (Plesk does), otherwise in a protected folder inside wp-content. WordPress may be at the top of its domain or in a subfolder (https://example.com/projects/site); several sites side by side in one domain each keep their own backups.
@@ -42,6 +42,13 @@ WordPress Studio uses SQLite. The desktop app converts the database to MySQL sta
 wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
 
 == Changelog ==
+
+= 1.0.4 =
+* A new look for Settings, WPShip: server checks and server limits on one card, how to connect the WPShip app, maintenance mode, access keys and recent deployments, each on its own card.
+* A new access key opens in a window with a Copy button for the connection string, the site address, key ID and secret. The secret is hidden until you click Show, and the window stays open until you tick that you have copied it.
+* Revoking a key asks first, in a window that names the key.
+* When maintenance mode is on, a banner at the top of the page says since when and has the button to turn it off.
+* The page visitors see during a deployment has a cleaner design that also fits phones.
 
 = 1.0.3 =
 * Pages work right after a deployment or rollback, with no need to save Settings, Permalinks by hand. The plugin now rebuilds the permalinks the way that button does, with the new site's plugins and theme loaded, and writes WordPress's block in .htaccess (lines outside that block are kept). This fixes sites that were on Plain permalinks before, and WordPress in a subfolder of its domain, where pretty links went to the parent folder's site.

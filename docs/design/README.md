@@ -21,10 +21,28 @@ go with them are in [`DESIGN.md`](../../DESIGN.md).
 | A6.1–A6.8 | Plesk targets: list, testing, add dialog, filled from connection string, field errors, edit, remove, empty |
 | A7.1–A7.5 | History: list, no target picked, roll back dialog, rolling back, rolled back |
 | A8.1–A8.3 | Dark mode: publishing, targets, published |
+| P1.1–P1.3 | Receiver plugin, Settings → WPShip: healthy, a server check fails; the Plugins list row |
+| P2.1–P2.4 | Receiver plugin access keys: new key created, revoke confirm, key revoked, no keys yet |
+| P3.1–P3.5 | Receiver plugin maintenance mode and history: on (admin banner), turned off, visitor holding page (desktop and mobile), no deployments yet |
 
 Where the app and a frame differ, the app is the newer decision unless an
 issue says otherwise. The Publish "ready" screen is the known case: the app
 uses a route card and a right-hand action rail instead of frame A2.1.
+
+The plugin page (P frames, exported 2026-12-17) is built in
+`plugin/wpship-receiver/includes/class-admin.php` with `assets/admin.css` and
+`assets/admin.js`. Where it differs from the frames on purpose:
+
+- The connection string keeps its real `wpship1.` format; the frame shows a
+  placeholder `wpship://connect?...` link.
+- The server checks count is the real number of checks (six), not "10 of 10".
+- Text uses WordPress admin's system fonts, not Inter.
+- States the frames don't draw: a small dialog to name a new key, the data
+  folder check failing, every job status (running, uploading, failed,
+  cancelled), "That key was already revoked.", and plain forms when
+  JavaScript is off.
+- The maintenance banner also says that the site leaves maintenance mode by
+  itself after 30 minutes at most.
 
 When the Figma file changes, export the changed frames here in the same pull
 request.
