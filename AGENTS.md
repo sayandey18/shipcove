@@ -109,10 +109,12 @@ sends logged-out wp-admin visitors to the login page.
 
 ```
 AGENTS.md  CLAUDE.md  DESIGN.md     ← you are here
+README.md  CONTRIBUTING.md          ← project front page and the short guide for contributors
 brand/                              ← the logo (SVG master) and the script that makes the icons
 .claude/skills/                     ← step-by-step recipes for agents
 .github/workflows/ci.yml            ← every push and PR
 .github/workflows/release.yml       ← manual release from main
+.github/ISSUE_TEMPLATE/             ← bug report and feature request forms
 app/
   src/main/        Electron main process: handlers.ts (IPC), run-manager.ts,
                    targets-store.ts (encrypted secrets), security.ts, engine/
