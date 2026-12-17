@@ -23,10 +23,10 @@ hardenApp(RENDERER_INDEX);
 
 let mainWindow: BrowserWindow | null = null;
 
-/** Title bar colours per theme; they match the page's own title strip (see App.tsx). */
+/** Title bar colours per theme; they match the dark frame (--c-chrome in styles.css) the page draws around its content. */
 const TITLE_BAR = {
-  light: { color: '#ffffff', symbolColor: '#475467', background: '#f7f8fa' },
-  dark: { color: '#12151c', symbolColor: '#a4acb9', background: '#0b0d12' },
+  light: { color: '#1e1e1e', symbolColor: '#a7aaad', background: '#1e1e1e' },
+  dark: { color: '#08090c', symbolColor: '#a4acb9', background: '#08090c' },
 } as const;
 const TITLE_BAR_HEIGHT = 40;
 const isMac = process.platform === 'darwin';

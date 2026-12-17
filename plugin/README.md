@@ -8,15 +8,16 @@ back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 ## Install it on your live site
 
-1. Download `dist/wpship-receiver-1.0.5.zip` from this repository.
+1. Download `dist/wpship-receiver-1.0.6.zip` from this repository.
 2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
    the ZIP, then **Activate**.
-3. Open **Settings → WPShip**. Under **Server checks** there should be no
-   problems listed. If there are, each one says what to change.
-4. Click **Create access key** and copy the connection string (it starts with
+3. Open **Settings → WPShip**. Under **Server checks** on the **Status** tab
+   there should be no problems listed. If there are, each one says what to
+   change.
+4. On the **Access keys** tab click **Create access key** and copy the connection string (it starts with
    `wpship1.`). It is shown only once. Paste it into the desktop app.
 
-To stop the desktop app from deploying, revoke its key on the same page.
+To stop the desktop app from deploying, revoke its key on the **Access keys** tab.
 
 ### Hosting notes
 

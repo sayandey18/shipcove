@@ -139,10 +139,10 @@ The access key lets your PC (and only your PC) publish to this site.
 
 1. In the left menu click **Settings → WPShip**. Check that the badge at the
    top says **Ready to receive deployments**. If it says there are problems,
-   the **Server checks** card lists each one with what to do.
-2. On the **Access keys** card click **Create access key**. In the window
-   that opens, type a name for the key, for example `Arun's laptop`, and
-   click **Create access key** again.
+   **Server checks** on the **Status** tab lists each one with what to do.
+2. Open the **Access keys** tab. Type a name for the key, for example
+   `Arun's laptop`, and click **Create access key**. (If the site already has
+   keys, click **Create access key** first; a window asks for the name.)
 3. A window **New access key – copy it now** opens. Click
    **Copy connection string** (the long line starting with `wpship1.`). If the
    button doesn't work, click inside the box to select the whole text and

@@ -205,7 +205,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
           return (
             <li
               key={s.title}
-              className={`flex items-center gap-4 rounded-xl border px-3 py-5 ${isNext ? 'border-primary/40 bg-primary-tint' : 'border-line bg-surface'}`}
+              className={`flex items-center gap-4 rounded-lg border px-3 py-5 ${isNext ? 'border-primary/40 bg-primary-tint' : 'border-line bg-surface'}`}
             >
               <span
                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-caption font-semibold ${
