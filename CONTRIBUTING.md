@@ -143,3 +143,9 @@ next version in [`docs/release-notes/`](docs/release-notes/), or describe it in
 your pull request so it can be added. How releases work is in the
 [README](README.md#release-process) and in
 [`.claude/skills/cut-release`](.claude/skills/cut-release/SKILL.md).
+
+## License
+
+WPShip is released under the [GNU General Public License, version 2 or later](LICENSE)
+(GPL-2.0-or-later). By opening a pull request, you agree that your
+contribution is released under the same license.
