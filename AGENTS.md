@@ -189,7 +189,7 @@ cd app
 npm ci
 npm run typecheck   # renderer + main/preload tsconfigs
 npm run lint        # eslint
-npm test            # vitest, about 59 tests
+npm test            # vitest, about 75 tests
 npm run build       # vite (renderer) + esbuild (main, preload)
 npm run dev         # live development
 # Launch the built app, visit every screen, save screenshots to app/screenshots/

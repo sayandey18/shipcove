@@ -281,7 +281,7 @@ Run the checks for every package you touch before you open a pull request.
 | Package | Command (from the repository root) | What it runs |
 |---|---|---|
 | Engine | `cd engine && npm run typecheck && npm test` | Type-check and vitest unit tests (86) |
-| App | `cd app && npm run typecheck && npm run lint && npm test` | Type-check, ESLint and vitest unit tests (64) |
+| App | `cd app && npm run typecheck && npm run lint && npm test` | Type-check, ESLint and vitest unit tests (75) |
 | App smoke | `cd app && npm run build && npm run smoke` | Launches the built app, visits every screen, saves screenshots to `app/screenshots/` |
 | Plugin | `php plugin/tests/unit/run.php` | Plain-PHP unit tests, no WordPress needed (229) |
 | Plugin (Composer) | `cd plugin && composer test && composer lint` | The same unit tests, and `php -l` on every file |
