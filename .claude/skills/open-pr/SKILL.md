@@ -62,8 +62,9 @@ Fill in `.github/pull_request_template.md`:
 
 Every job must be green: Engine and App on Ubuntu and Windows, Plugin on PHP
 7.4/8.1/8.3 (including "Committed plugin ZIP matches the source"), the four
-End-to-end jobs and the Windows installer. If a job fails, read its log or
-uploaded report, fix the cause in the same branch and push again. Never skip,
+End-to-end jobs, the Windows installer and the Linux packages. If a job fails,
+read its log or uploaded report, fix the cause in the same branch and push
+again. Never skip,
 weaken or delete a test to get green.
 
 ## 6. Review

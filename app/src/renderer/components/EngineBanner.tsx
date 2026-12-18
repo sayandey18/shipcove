@@ -1,3 +1,4 @@
+import { secureStorageFix } from '../../shared/platform-copy';
 import { useStore } from '../state/store';
 import { Alert } from './ui';
 
@@ -26,7 +27,7 @@ export function EngineBanner() {
               (backend: <code className="font-mono text-small">{storage.backend}</code>)
             </>
           ) : null}
-          .
+          .{secureStorageFix(info.data?.platform) ? ` ${secureStorageFix(info.data?.platform)}` : ''}
         </Alert>
       )}
     </div>

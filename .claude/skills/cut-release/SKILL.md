@@ -1,11 +1,12 @@
 ---
 name: cut-release
-description: Prepare and publish a new WPShip version (desktop app installer + receiver plugin ZIP) through the Release workflow. Use only when the project owner asks for a release.
+description: Prepare and publish a new WPShip version (Windows installer, Linux .deb and AppImage, receiver plugin ZIP) through the Release workflow. Use only when the project owner asks for a release.
 ---
 
 # Cut a WPShip release
 
 A release is a GitHub release with `WPShip-Setup-<version>.exe`,
+`WPShip-<version>-amd64.deb`, `WPShip-<version>-x86_64.AppImage`,
 `wpship-receiver-<plugin version>.zip` and `SHA256SUMS`. It is built from the
 artifacts of a green CI run on `main`, never on a laptop. Only release when the
 owner asks.
@@ -27,7 +28,8 @@ On a branch `wpship/release-v<version>`:
    - `## What's fixed` / `## What's new`, in plain words, what a user notices,
    - `## Updating from v<previous>` (reinstall the app; upload the new plugin
      ZIP if the plugin changed, and its version),
-   - `## What to download`,
+   - `## What to download` (the Windows `.exe`, the Linux `.deb` and AppImage,
+     the plugin ZIP and `SHA256SUMS`),
    - `## What was tested` (the CI and e2e runs on the release commit),
    - `## Known limits` (link `docs/KNOWN-LIMITATIONS.md`).
 5. Update `docs/TESTING.md`, `docs/TROUBLESHOOTING.md` or
@@ -48,7 +50,8 @@ gh api -X POST repos/sayanmatrix/WPShip/actions/workflows/release.yml/dispatches
 The workflow refuses to run if the tag does not match `app/package.json`, the
 plugin's `.sha256` or the release notes are missing, the tag or release
 already exists, or there is no successful CI push run on that commit. It then
-checks the plugin ZIP against the committed checksum, writes `SHA256SUMS`,
+takes the Windows installer, the Linux packages and the plugin ZIP from that
+CI run, checks the plugin ZIP against the committed checksum, writes `SHA256SUMS`,
 publishes (pre-release by default) and downloads the files again to verify
 them.
 
@@ -63,4 +66,4 @@ them.
    `sha256sum -c SHA256SUMS`.
 4. Confirm the plugin ZIP's checksum equals `plugin/dist/wpship-receiver-<plugin version>.zip.sha256`.
 
-Report the release link, the two file names and that the checksums matched.
+Report the release link, the file names and that the checksums matched.

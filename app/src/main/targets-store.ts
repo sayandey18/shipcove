@@ -147,7 +147,7 @@ export class TargetsStore {
       throw new AppError(
         'SECRET_UNREADABLE',
         "The saved secret for this target can't be decrypted.",
-        'This happens after moving the app to another Windows user or PC. Edit the target and paste the secret again.',
+        'This happens after moving the app to another user account or computer, or after the desktop keyring was reset. Edit the target and paste the secret again.',
       );
     }
     return { productionUrl: t.productionUrl, keyId: t.keyId, secret };

@@ -156,7 +156,7 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
         throw new AppError(
           'PLUGIN_ZIP_MISSING',
           "This build doesn't include the receiver plugin ZIP.",
-          'The Windows installer bundles it. In a development build, make it with installer/scripts/build-plugin-zip.sh.',
+          'The installed app bundles it (Windows installer, Linux .deb or AppImage). In a development build, make it with installer/scripts/build-plugin-zip.sh.',
         );
       const dest = await deps.pickSaveFile('wpship-receiver.zip');
       if (!dest) return null;
