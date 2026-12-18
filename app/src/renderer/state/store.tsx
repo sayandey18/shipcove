@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { call, errorPayload, getApi } from '../api';
 import type { AppInfo, DetectResult } from '../../shared/ipc';
 import type { AppErrorPayload, TargetPublic } from '../../shared/types';
-import { initialRunState, runReducer, type RunAction, type RunState } from './run';
+import { canChooseSite, initialRunState, runReducer, type RunAction, type RunState } from './run';
 
 export type Screen = 'publish' | 'sites' | 'targets' | 'history';
 
@@ -82,7 +82,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dispatchRunRaw(action);
   }, []);
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
-  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
+  const [selectedSiteId, setSelectedSiteIdRaw] = useState<string | null>(null);
+  // The chosen site cannot change while a publish or rollback is running.
+  const runNow = run.current;
+  const setSelectedSiteId = useCallback(
+    (id: string | null) => setSelectedSiteIdRaw((prev) => (canChooseSite(runNow, prev, id) ? id : prev)),
+    [runNow],
+  );
 
   const refreshSites = useCallback(async () => {
     setSitesState((s) => ({ ...s, loading: true, error: null }));
@@ -146,8 +152,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [targets.data, selectedTargetId]);
   useEffect(() => {
     const list = sites.data?.sites ?? [];
-    if (selectedSiteId && !list.some((s) => s.id === selectedSiteId)) setSelectedSiteId(null);
-    if (!selectedSiteId && list.length === 1) setSelectedSiteId(list[0]!.id);
+    if (selectedSiteId && !list.some((s) => s.id === selectedSiteId)) setSelectedSiteIdRaw(null);
+    if (!selectedSiteId && list.length === 1) setSelectedSiteIdRaw(list[0]!.id);
   }, [sites.data, selectedSiteId]);
 
   const value = useMemo<Store>(
@@ -189,6 +195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dispatchRun,
       selectedTargetId,
       selectedSiteId,
+      setSelectedSiteId,
       historyDot,
       targetsIntent,
       openTargetForm,
