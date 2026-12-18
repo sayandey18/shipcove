@@ -1,7 +1,7 @@
 {
   "name": "@wpship/app",
   "productName": "WPShip",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "WPShip desktop app: publish WordPress Studio sites to live WordPress sites on any host over HTTPS.",
   "homepage": "https://github.com/sayanmatrix/WPShip",
