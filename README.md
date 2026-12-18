@@ -18,6 +18,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
 ![Windows 64-bit](https://img.shields.io/badge/desktop-Windows%2064--bit-0078D6)
+![Linux 64-bit](https://img.shields.io/badge/desktop-Linux%2064--bit-FCC624?logo=linux&logoColor=black)
 ![WordPress 6.0+](https://img.shields.io/badge/WordPress-6.0%2B-21759B?logo=wordpress&logoColor=white)
 ![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white)
 ![Node.js 22.5+](https://img.shields.io/badge/Node.js-22.5%2B-5FA04E?logo=nodedotjs&logoColor=white)
@@ -68,7 +69,7 @@ over a signed HTTPS API:
 
 | Part | Where it runs | What it does |
 |---|---|---|
-| **WPShip** (desktop app) | Your Windows PC | Finds your Studio sites, packages one up, uploads it and drives the publish. |
+| **WPShip** (desktop app) | Your Windows or Linux computer | Finds your Studio sites, packages one up, uploads it and drives the publish. |
 | **WPShip Receiver** (WordPress plugin) | Your live site | Checks the package, backs up the live site, swaps the new version in, and can roll it back. |
 
 ### Key features
@@ -99,7 +100,8 @@ over a signed HTTPS API:
   administrators keep access to wp-admin.
 - **Permalinks keep working** after a publish: rewrite rules are rebuilt
   automatically, including for sites in a subfolder of their domain.
-- **Secrets stay on your PC,** encrypted with Windows' own secure storage.
+- **Secrets stay on your computer,** encrypted with the operating system's own
+  secure storage (your Windows account, or your desktop keyring on Linux).
 - **Light and dark themes** in the desktop app.
 
 ## Supported hosts and requirements
@@ -113,8 +115,8 @@ cPanel.
 
 | | Supported |
 |---|---|
-| Desktop app | Windows, 64-bit installer (no macOS or Linux packages) |
-| Source site | A WordPress Studio site on the same PC (SQLite) |
+| Desktop app | Windows 64-bit (installer); Linux 64-bit (`.deb` for Debian and Ubuntu, AppImage for other distributions). No macOS package |
+| Source site | A WordPress Studio site on the same computer (SQLite) |
 | Live site | Single-site WordPress 6.0 or newer (tested up to 7.2), PHP 7.4 or newer (8.1+ recommended), MySQL or MariaDB, HTTPS with a valid certificate |
 | Not supported | WordPress multisite, plain HTTP |
 
@@ -125,25 +127,35 @@ The full, step-by-step guide (with host settings for Plesk and cPanel) is in
 
 1. **Download** the newest release from the
    [Releases page](https://github.com/sayanmatrix/WPShip/releases). Each release
-   has three files:
+   has these files:
    - `WPShip-Setup-<version>.exe`: the desktop app for Windows.
+   - `WPShip-<version>-amd64.deb`: the desktop app for Debian, Ubuntu and
+     their derivatives (releases after v0.4.0).
+   - `WPShip-<version>-x86_64.AppImage`: the desktop app for other Linux
+     distributions, no install needed (releases after v0.4.0).
    - `wpship-receiver-<plugin version>.zip`: the WordPress plugin.
-   - `SHA256SUMS`: checksums that confirm both files arrived intact.
+   - `SHA256SUMS`: checksums that confirm the files arrived intact.
 2. **Install the plugin** on your live site: in wp-admin, **Plugins → Add New
    Plugin → Upload Plugin**, choose the ZIP, then **Activate**.
 3. **Create an access key** under **Settings → WPShip** and copy the
    connection string (it starts with `wpship1.`).
-4. **Install the app** by running the `.exe`. The installer is not code-signed
-   yet, so Windows SmartScreen shows "Windows protected your PC" the first
-   time: click **More info**, then **Run anyway**
-   ([why, and how to remove it](docs/CODE-SIGNING.md)).
+4. **Install the app.** On Windows, run the `.exe`. The installer is not
+   code-signed yet, so Windows SmartScreen shows "Windows protected your PC"
+   the first time: click **More info**, then **Run anyway**
+   ([why, and how to remove it](docs/CODE-SIGNING.md)). On Debian or Ubuntu,
+   run `sudo apt install ./WPShip-<version>-amd64.deb`, then open **WPShip**
+   from your applications. On other distributions, make the AppImage
+   executable (`chmod +x WPShip-<version>-x86_64.AppImage`) and run it. On
+   Linux the app keeps secrets in your desktop keyring (GNOME Keyring or
+   KWallet), so one must be installed and unlocked.
 5. In the app, open **Target hosts**, click **Add target**, paste the
    connection string and click **Test connection**.
 6. On **Publish**, pick your Studio site and target host and click
    **Publish to live site**. To undo a publish, use **Roll back** on
    **History**.
 
-To update, install the new `.exe` over the old one, and upload the new plugin
+To update, install the new `.exe` or `.deb` over the old one (or replace the
+AppImage), and upload the new plugin
 ZIP with **Replace current with uploaded**. Your target hosts, keys and backups
 are kept. Each release's notes say exactly what changed.
 
@@ -159,6 +171,7 @@ are kept. Each release's notes say exactly what changed.
 | [Docker](https://docs.docker.com/) with Compose v2 | | End-to-end suite |
 | Python 3, `git`, `openssl`, `curl`, `unzip` | | End-to-end suite |
 | Windows | | Building the NSIS installer |
+| Linux | | Building the `.deb` and AppImage |
 
 ### 1. Clone the repository
 
@@ -269,6 +282,23 @@ Options:
   also works on Linux and macOS, which is handy for checking packaging.
 - `WPSHIP_PLUGIN_ZIP=<path>` bundles a prebuilt plugin ZIP instead of building one.
 
+**Linux packages** (run on Linux)
+
+```bash
+node installer/build-linux.mjs        # → dist-installer/WPShip-<version>-amd64.deb
+                                      #   and dist-installer/WPShip-<version>-x86_64.AppImage
+```
+
+Same steps and options as the Windows script (`--dir` gives
+`dist-installer/linux-unpacked/`). To launch a package the way CI does, with a
+throwaway keyring and a stand-in Studio site:
+
+```bash
+sudo apt install ./dist-installer/WPShip-<version>-amd64.deb
+XDG_CURRENT_DESKTOP=GNOME WPSHIP_SMOKE_REQUIRE_STORAGE=1 \
+  e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs /usr/bin/wpship
+```
+
 Code signing is off by default. It turns on when `WPSHIP_SIGN_COMMAND` and
 `WPSHIP_SIGN_PUBLISHER` are set. [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)
 explains the options for removing the SmartScreen warning, what they cost,
@@ -280,8 +310,8 @@ Run the checks for every package you touch before you open a pull request.
 
 | Package | Command (from the repository root) | What it runs |
 |---|---|---|
-| Engine | `cd engine && npm run typecheck && npm test` | Type-check and vitest unit tests (86) |
-| App | `cd app && npm run typecheck && npm run lint && npm test` | Type-check, ESLint and vitest unit tests (75) |
+| Engine | `cd engine && npm run typecheck && npm test` | Type-check and vitest unit tests (92) |
+| App | `cd app && npm run typecheck && npm run lint && npm test` | Type-check, ESLint and vitest unit tests (77) |
 | App smoke | `cd app && npm run build && npm run smoke` | Launches the built app, visits every screen, saves screenshots to `app/screenshots/` |
 | Plugin | `php plugin/tests/unit/run.php` | Plain-PHP unit tests, no WordPress needed (229) |
 | Plugin (Composer) | `cd plugin && composer test && composer lint` | The same unit tests, and `php -l` on every file |
@@ -327,6 +357,7 @@ request and on pushes to `main` and `wpship/**` branches:
 | Plugin: syntax check, unit tests, committed ZIP matches the source | PHP 7.4, 8.1, 8.3 |
 | End-to-end: SQLite v3 → MySQL 8, SQLite v2 → MySQL 8, SQLite v3 → MariaDB 10.11, and SQLite v3 → MySQL 8 through the desktop app | Ubuntu |
 | Windows installer: build, silent install, launch, uninstall | Windows |
+| Linux packages: build the `.deb` and AppImage, install the `.deb`, launch both (engine, keyring, a Studio site in `~/Studio`), remove the `.deb` | Ubuntu |
 
 A pull request is ready to merge only when every check is green.
 
@@ -334,7 +365,7 @@ A pull request is ready to merge only when every check is green.
 
 ```
 WPShip/
-├── app/                  Windows desktop app (Electron + React + Tailwind + Vite)
+├── app/                  Desktop app for Windows and Linux (Electron + React + Tailwind + Vite)
 │   ├── src/main/         Electron main process: IPC handlers, publish runs, encrypted target store
 │   ├── src/preload/      The only bridge to the window (exposes window.wpship)
 │   ├── src/renderer/     React UI: screens/, components/, state/, styles.css (design tokens)
@@ -356,7 +387,7 @@ WPShip/
 │   ├── scripts/          build-zip.sh (deterministic ZIP build)
 │   ├── tests/            Plain-PHP unit tests and tests that run inside WordPress
 │   └── tools/            Test helpers (package maker, protocol client)
-├── installer/            Windows NSIS installer (electron-builder) and its scripts
+├── installer/            Windows installer and Linux packages (electron-builder) and their scripts
 ├── e2e/                  Docker end-to-end suite (Studio-style source, HTTPS target)
 ├── brand/                Logo master (SVG) and the script that makes every icon
 ├── docs/                 User guides, protocol, security, release notes, design reference
@@ -378,7 +409,7 @@ how a publish works, from Studio detection to the server's swap.
 | Engine | TypeScript on Node.js 22.5+ (`node:sqlite`), `yazl` / `yauzl` for ZIPs, `ignore` for `.deployignore` |
 | Receiver plugin | PHP 7.4+ WordPress plugin, REST API under `wpship/v1` |
 | Protocol | HTTPS with HMAC-SHA256 signed requests ([docs/PROTOCOL.md](docs/PROTOCOL.md)) |
-| Installer | electron-builder (NSIS, Windows x64) |
+| Installer | electron-builder (NSIS for Windows x64; `.deb` and AppImage for Linux x64) |
 | Tests | vitest, a plain-PHP test runner, a Docker Compose end-to-end suite, ESLint |
 | CI and releases | GitHub Actions |
 
@@ -455,7 +486,8 @@ protects a publish is described in [docs/SECURITY.md](docs/SECURITY.md).
 Releases are published by the
 [Release workflow](.github/workflows/release.yml), started by hand on `main`
 by the maintainer. It does not build anything itself: it takes the Windows
-installer and plugin ZIP from the green CI run on the same commit, checks the
+installer, the Linux `.deb` and AppImage, and the plugin ZIP from the green CI
+run on the same commit, checks the
 plugin ZIP against its committed checksum, writes `SHA256SUMS`, creates the tag
 and publishes the release (a pre-release by default), then downloads every file
 again to verify it.
@@ -499,7 +531,8 @@ The main ones today (full list in [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITAT
 - **Publishing replaces the live site's content.** Anything added on the live
   site since the last publish (orders, comments, form entries, new users) is
   overwritten. There is no merge or selective sync.
-- **Windows only** for the desktop app, and the installer is not code-signed yet.
+- **Windows and Linux (64-bit) only** for the desktop app, no macOS. The Windows
+  installer and the Linux packages are not signed yet.
 - **Single-site WordPress only;** multisite is refused.
 - WordPress core and `wp-config.php` on the live site are not updated.
 - Only `wp-content/{themes,plugins,mu-plugins,uploads,languages,fonts}` are published.

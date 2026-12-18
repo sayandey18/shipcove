@@ -21,8 +21,8 @@ publish can be rolled back from History.
 |---|---|---|
 | `plugin/` | WPShip Receiver, the WordPress plugin installed on the live site. Signed REST API under `wpship/v1`. | PHP 7.4+ |
 | `engine/` | `@wpship/engine`: finds Studio sites, exports them, builds and verifies packages, uploads and drives a deploy. Also a CLI. | TypeScript, Node 22.5+ (`node:sqlite`) |
-| `app/` | The Windows desktop app (Electron 45 + React 19 + Tailwind v4 + Vite). Uses the engine in the main process. | TypeScript |
-| `installer/` | Windows NSIS installer (electron-builder). Bundles the plugin ZIP. Not code-signed (signing can be switched on, see `docs/CODE-SIGNING.md`). | Node scripts |
+| `app/` | The desktop app for Windows and Linux (Electron 45 + React 19 + Tailwind v4 + Vite). Uses the engine in the main process. | TypeScript |
+| `installer/` | Windows NSIS installer and Linux `.deb` + AppImage (electron-builder). Bundle the plugin ZIP. Not signed (Windows signing can be switched on, see `docs/CODE-SIGNING.md`). | Node scripts |
 | `e2e/` | Docker end-to-end suite: real Studio-style SQLite source, real Apache/PHP/MySQL target behind TLS. | Node + PHP |
 | `docs/` | User and protocol docs, release notes. | Markdown |
 
@@ -32,7 +32,8 @@ change behaviour on either side of the wire, change PROTOCOL.md in the same PR.
 ## How a publish works
 
 1. **Detect.** The engine reads Studio's `~/.studio/config.json` (or the
-   older `cli.json` / `appdata-v1.json`) to list sites
+   older `cli.json` / `appdata-v1.json`; the same `~/.studio` on Windows, macOS
+  and Linux) to list sites
    (`engine/src/studio/detect.ts`). Users can also add a site folder by hand.
 2. **Export the database.** `exportDatabase` tries the Studio CLI
    (`studio export <file> --mode db --path <site>`), then falls back to the
@@ -82,7 +83,8 @@ change behaviour on either side of the wire, change PROTOCOL.md in the same PR.
   requests per key per minute.
 - HTTPS is required unless `WPSHIP_ALLOW_INSECURE` is defined (tests only).
 - The connection string (`wpship1.…`) holds the site URL, key id and secret. The
-  app stores secrets with Electron `safeStorage` and refuses to save one when
+  app stores secrets with Electron `safeStorage` (DPAPI on Windows, the desktop
+  keyring on Linux) and refuses to save one when
   only `basic_text` is available. A secret is never sent back to the renderer.
 - Plugin error codes start with `wpship_`. A 401/403 without one comes from a
   firewall or security plugin, not from WPShip.
@@ -142,7 +144,8 @@ plugin/
   tests/wp/*.php         tests that run inside a real WordPress (via e2e)
   tests/e2e/             older shell-driven e2e against a local WordPress
   tools/           make-package.php, wpship-client.php (test helpers)
-installer/         build-win.mjs, electron-builder.yml, scripts/build-plugin-zip.sh
+installer/         build-win.mjs, build-linux.mjs, lib/stage.mjs (shared steps),
+                   electron-builder.yml, scripts/ (plugin ZIP, packaged smoke test)
 e2e/               run.mjs, docker-compose.yml, docker/, lib/, php/, scripts/
 docs/              PROTOCOL, SETUP, TESTING, TROUBLESHOOTING, SECURITY,
                    KNOWN-LIMITATIONS, release-notes/, design/
@@ -227,6 +230,15 @@ bash e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app   # drive the real a
 node installer/build-win.mjs          # → dist-installer/WPShip-Setup-<version>.exe
 ```
 
+**Linux packages** (Linux only)
+
+```bash
+node installer/build-linux.mjs        # → dist-installer/WPShip-<version>-amd64.deb and -x86_64.AppImage
+# launch a package with a throwaway keyring and a stand-in Studio site in ~/Studio
+XDG_CURRENT_DESKTOP=GNOME WPSHIP_SMOKE_REQUIRE_STORAGE=1 \
+  e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs <path to wpship or the AppImage>
+```
+
 ## CI
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`
@@ -244,6 +256,10 @@ and `wpship/**` branches:
   real desktop app.
 - **Windows installer**: builds it, installs silently, launches the packaged
   app, uninstalls, uploads `wpship-windows-installer`.
+- **Linux packages**: builds the `.deb` and AppImage, installs the `.deb` with
+  Ubuntu's AppArmor restriction on (so its profile is tested), launches both
+  (engine wired, GNOME keyring working, a Studio site in `~/Studio` listed),
+  removes the `.deb`, uploads `wpship-linux-packages`.
 
 A PR is ready only when every check is green.
 
@@ -342,8 +358,9 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 
 ## Known limitations
 
-See `docs/KNOWN-LIMITATIONS.md`. The big ones: Windows only, installer not
-code-signed, single-site WordPress only (multisite is refused on activation),
+See `docs/KNOWN-LIMITATIONS.md`. The big ones: Windows and Linux only (no
+macOS), packages not signed, Linux needs a desktop keyring and the AppImage
+won't run on Ubuntu 23.10+ (use the `.deb`), single-site WordPress only (multisite is refused on activation),
 a full publish has been tested end to end on Linux only, and real control
 panels (Plesk, cPanel) and Studio themselves are not run in tests (the owner
 has checked a real Plesk server by hand).
@@ -368,5 +385,12 @@ has checked a real Plesk server by hand).
   accessible names.
 - **Studio is not MySQL.** Studio sites use SQLite through the SQLite Database
   Integration plugin, in two storage versions. Test both.
+- **Linux sandbox.** Ubuntu 23.10+ blocks unprivileged user namespaces, which
+  Chromium's sandbox needs. The `.deb` installs an AppArmor profile for
+  `/opt/WPShip/wpship` (electron-builder's default postinst); the AppImage
+  can't, so it is for other distributions. Never ship `--no-sandbox`.
+- **Linux keyring in headless runs.** With no desktop session Electron picks
+  `basic_text`. Tests run under `e2e/scripts/with-desktop.sh` with
+  `XDG_CURRENT_DESKTOP=GNOME` (or `--password-store=gnome-libsecret`).
 - **Electron binary in CI-like sandboxes.** If `npm ci` cannot download
   Electron, run `node node_modules/electron/install.js` before the smoke test.
