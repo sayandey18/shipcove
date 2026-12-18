@@ -1,6 +1,6 @@
 ---
 name: implement-screen
-description: Build or change a screen, dialog or state in the WPShip desktop app so it matches DESIGN.md and the current design, works in light and dark, is accessible, and keeps the smoke and e2e tests working. Use for any visible UI change in app/src/renderer.
+description: Build or change a screen, dialog or state in the Shipcove desktop app so it matches DESIGN.md and the current design, works in light and dark, is accessible, and keeps the smoke and e2e tests working. Use for any visible UI change in app/src/renderer.
 ---
 
 # Implement or change a screen
@@ -33,7 +33,7 @@ description: Build or change a screen, dialog or state in the WPShip desktop app
 - Accessibility: every control has a name (`IconButton` needs `label`),
   focus stays visible, dialogs use `Modal`, menus use `PickMenu`, colour is
   never the only signal.
-- Data comes from `useStore()` (`state/store.tsx`) and `window.wpship` through
+- Data comes from `useStore()` (`state/store.tsx`) and `window.shipcove` through
   `call(getApi()….)`. New main-process abilities need
   `.claude/skills/add-ipc-channel/`.
 - Layout must work from the minimum window (960 × 640) to wide screens; the
@@ -51,7 +51,7 @@ regexes.
 ```bash
 cd engine && npm run build && cd ../app
 npm run typecheck && npm run lint && npm test && npm run build
-WPSHIP_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # screenshots in app/screenshots/
+SHIPCOVE_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # screenshots in app/screenshots/
 ```
 
 Look at the screenshots in light and dark (the theme switch is in the

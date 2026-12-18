@@ -6,7 +6,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens from the WPShip Figma file (Foundations frame).
+ * Design tokens from the Shipcove Figma file (Foundations frame).
  * Every colour the app uses is one of these, so light and dark stay in step.
  */
 :root {

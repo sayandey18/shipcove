@@ -11,8 +11,8 @@ Rules for the Electron desktop app. Read the root `AGENTS.md` and `DESIGN.md` fi
   `settings-store.ts`, `security.ts` (hardening, trusted sender check),
   `errors.ts` (`AppError`, `toErrorPayload`, `registerSecret`,
   `redactSecrets`), `engine/` (adapter interface, real engine wiring).
-- `src/preload/preload.ts` is the only bridge. It exposes `window.wpship`
-  (the `WPShipApi` interface) and nothing else.
+- `src/preload/preload.ts` is the only bridge. It exposes `window.shipcove`
+  (the `ShipcoveApi` interface) and nothing else.
 - `src/renderer/` is a sandboxed React app. It may import only from
   `renderer/` and `shared/`, never `electron`, `node:*` or `main/` (ESLint
   `no-restricted-imports` enforces this).
@@ -21,7 +21,7 @@ Rules for the Electron desktop app. Read the root `AGENTS.md` and `DESIGN.md` fi
 ## Adding something the renderer can ask for
 
 Follow `.claude/skills/add-ipc-channel/SKILL.md`. In short: add the channel to
-`IPC` and the method to `WPShipApi` in `shared/ipc.ts`, map it in
+`IPC` and the method to `ShipcoveApi` in `shared/ipc.ts`, map it in
 `preload.ts`, implement it in `handlers.ts` (validate every argument with
 `shared/validation.ts`; never trust a path or id from the renderer), and test
 it in `test/handlers.test.ts` with the fakes in `test/fakes.ts`. `main.ts`
@@ -45,7 +45,7 @@ other than the app's own page.
 - UI: build with `components/ui.tsx` and the tokens in `styles.css`. See
   `DESIGN.md`. Check light and dark.
 - TypeScript is strict with `noUncheckedIndexedAccess`. No `any`.
-- The app depends on `@wpship/engine` through `file:../engine`: build the
+- The app depends on `@shipcove/engine` through `file:../engine`: build the
   engine before installing or building the app.
 
 ## Checks
@@ -53,7 +53,7 @@ other than the app's own page.
 ```bash
 cd ../engine && npm ci && npm run build && cd ../app
 npm ci && npm run typecheck && npm run lint && npm test && npm run build
-WPSHIP_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # Linux; `npm run smoke` on Windows
+SHIPCOVE_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # Linux; `npm run smoke` on Windows
 ```
 
 The smoke test and `e2e/lib/app-driver.mjs` click through the app by

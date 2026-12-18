@@ -1,9 +1,9 @@
 /**
- * Every error the engine throws on purpose is a WPShipError with a stable
+ * Every error the engine throws on purpose is a ShipcoveError with a stable
  * `code`, so the UI can show a helpful message and decide whether a retry
  * makes sense without parsing English text.
  */
-export type WPShipErrorCode =
+export type ShipcoveErrorCode =
   | 'STUDIO_NOT_FOUND'
   | 'STUDIO_CONFIG_INVALID'
   | 'SITE_NOT_FOUND'
@@ -30,8 +30,8 @@ export type WPShipErrorCode =
   | 'ROLLBACK_FAILED'
   | 'CANCELLED';
 
-export class WPShipError extends Error {
-  readonly code: WPShipErrorCode;
+export class ShipcoveError extends Error {
+  readonly code: ShipcoveErrorCode;
   /** True when trying the same step again might succeed (network blips, 5xx, 429). */
   readonly retryable: boolean;
   /** HTTP status, when the error came from the receiver. */
@@ -40,7 +40,7 @@ export class WPShipError extends Error {
   readonly details?: Record<string, unknown>;
 
   constructor(
-    code: WPShipErrorCode,
+    code: ShipcoveErrorCode,
     message: string,
     options: {
       cause?: unknown;
@@ -50,7 +50,7 @@ export class WPShipError extends Error {
     } = {},
   ) {
     super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
-    this.name = 'WPShipError';
+    this.name = 'ShipcoveError';
     this.code = code;
     this.retryable = options.retryable ?? false;
     if (options.status !== undefined) this.status = options.status;
@@ -58,18 +58,18 @@ export class WPShipError extends Error {
   }
 }
 
-export function isWPShipError(error: unknown): error is WPShipError {
-  return error instanceof WPShipError;
+export function isShipcoveError(error: unknown): error is ShipcoveError {
+  return error instanceof ShipcoveError;
 }
 
-/** Turns anything thrown into a WPShipError, keeping the original as `cause`. */
-export function toWPShipError(error: unknown, fallback: WPShipErrorCode, message?: string): WPShipError {
-  if (error instanceof WPShipError) return error;
+/** Turns anything thrown into a ShipcoveError, keeping the original as `cause`. */
+export function toShipcoveError(error: unknown, fallback: ShipcoveErrorCode, message?: string): ShipcoveError {
+  if (error instanceof ShipcoveError) return error;
   if (isAbortError(error)) {
-    return new WPShipError('CANCELLED', 'The operation was cancelled.', { cause: error });
+    return new ShipcoveError('CANCELLED', 'The operation was cancelled.', { cause: error });
   }
   const text = error instanceof Error ? error.message : String(error);
-  return new WPShipError(fallback, message ? `${message}: ${text}` : text, { cause: error });
+  return new ShipcoveError(fallback, message ? `${message}: ${text}` : text, { cause: error });
 }
 
 export function isAbortError(error: unknown): boolean {
@@ -83,6 +83,6 @@ export function isAbortError(error: unknown): boolean {
 
 export function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) {
-    throw new WPShipError('CANCELLED', 'The operation was cancelled.', { cause: signal.reason });
+    throw new ShipcoveError('CANCELLED', 'The operation was cancelled.', { cause: signal.reason });
   }
 }

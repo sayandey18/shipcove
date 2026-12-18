@@ -7,7 +7,7 @@ if ( PHP_SAPI !== 'cli' ) {
 	exit( 1 );
 }
 $site_url = rtrim( $argv[1] ?? '', '/' );
-$title    = $argv[2] ?? 'WPShip E2E';
+$title    = $argv[2] ?? 'Shipcove E2E';
 if ( '' === $site_url ) {
 	fwrite( STDERR, "site url required\n" );
 	exit( 2 );

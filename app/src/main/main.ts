@@ -4,6 +4,7 @@ import { createEngine } from './engine';
 import { toErrorPayload } from './errors';
 import { createHandlers } from './handlers';
 import { RunManager } from './run-manager';
+import { migrateLegacyUserData } from './legacy-migration';
 import { hardenApp, isTrustedSender } from './security';
 import { SettingsStore } from './settings-store';
 import { TargetsStore } from './targets-store';
@@ -17,6 +18,12 @@ const WINDOW_ICON = path.join(__dirname, '..', 'renderer', 'icon.png');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
+} else {
+  // First start after the rename from WPShip: copy its saved targets and
+  // settings. Must run before the app is ready (see legacy-migration.ts).
+  const moved = migrateLegacyUserData(app.getPath('userData'));
+  if (moved.migrated) console.log(`Copied ${moved.copied.join(', ')} from WPShip's data folder.`);
+  else if (moved.reason === 'error') console.warn(`Could not copy WPShip's saved data: ${moved.error}`);
 }
 
 hardenApp(RENDERER_INDEX);
@@ -46,7 +53,7 @@ function createWindow(): BrowserWindow {
     height: 800,
     minWidth: 960,
     minHeight: 640,
-    title: 'WPShip',
+    title: 'Shipcove',
     ...(isMac ? {} : { icon: WINDOW_ICON }),
     backgroundColor: TITLE_BAR.light.background,
     show: false,
@@ -94,10 +101,10 @@ void app.whenReady().then(() => {
     runs: new RunManager(send),
     appVersion: app.getVersion(),
     platform: process.platform,
-    workDir: path.join(app.getPath('temp'), 'wpship-work'),
-    receiverZip: app.isPackaged ? path.join(process.resourcesPath, 'wpship-receiver.zip') : (process.env.WPSHIP_RECEIVER_ZIP ?? null),
+    workDir: path.join(app.getPath('temp'), 'shipcove-work'),
+    receiverZip: app.isPackaged ? path.join(process.resourcesPath, 'shipcove-receiver.zip') : (process.env.SHIPCOVE_RECEIVER_ZIP ?? process.env.WPSHIP_RECEIVER_ZIP ?? null),
     pickSaveFile: async (defaultName) => {
-      const options = { title: 'Save the WPShip receiver plugin', defaultPath: defaultName, filters: [{ name: 'ZIP', extensions: ['zip'] }] };
+      const options = { title: 'Save the Shipcove receiver plugin', defaultPath: defaultName, filters: [{ name: 'ZIP', extensions: ['zip'] }] };
       const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
       return result.canceled || !result.filePath ? null : result.filePath;
     },

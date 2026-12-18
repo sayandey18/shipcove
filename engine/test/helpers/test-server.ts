@@ -42,10 +42,10 @@ export function routeOf(url: string): string | undefined {
 }
 
 function verify(req: Omit<SeenRequest, 'signatureOk'>): boolean {
-  const key = req.headers['x-wpship-key'];
-  const ts = req.headers['x-wpship-timestamp'];
-  const nonce = req.headers['x-wpship-nonce'];
-  const sig = req.headers['x-wpship-signature'];
+  const key = req.headers['x-shipcove-key'];
+  const ts = req.headers['x-shipcove-timestamp'];
+  const nonce = req.headers['x-shipcove-nonce'];
+  const sig = req.headers['x-shipcove-signature'];
   if (key !== TEST_KEY || typeof ts !== 'string' || typeof nonce !== 'string' || typeof sig !== 'string' || !req.route) return false;
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) return false;
   const bodyHash = createHash('sha256').update(req.body).digest('hex');

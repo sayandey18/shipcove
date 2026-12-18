@@ -68,14 +68,14 @@ describe('liveTargetErrors (the add/edit target form)', () => {
 });
 
 describe('parseConnectionString', () => {
-  const encode = (o: unknown) => 'wpship1.' + Buffer.from(JSON.stringify(o)).toString('base64url');
+  const encode = (o: unknown) => 'shipcove1.' + Buffer.from(JSON.stringify(o)).toString('base64url');
   it('decodes the plugin connection string', () => {
     const s = encode({ v: 1, url: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: SECRET });
     expect(parseConnectionString(s)).toEqual({ productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: SECRET });
   });
   it('rejects other versions and garbage', () => {
     expect(parseConnectionString(encode({ v: 2, url: 'https://a', keyId: 'k', secret: 's' }))).toBeNull();
-    expect(parseConnectionString('wpship1.!!!')).toBeNull();
+    expect(parseConnectionString('shipcove1.!!!')).toBeNull();
     expect(parseConnectionString('hello')).toBeNull();
     expect(parseConnectionString(encode({ v: 1, url: 5 }))).toBeNull();
   });

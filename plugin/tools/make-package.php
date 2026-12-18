@@ -1,6 +1,6 @@
 <?php
 /**
- * Reference package builder for the WPShip protocol (docs/PROTOCOL.md §4).
+ * Reference package builder for the Shipcove protocol (docs/PROTOCOL.md §4).
  *
  * The desktop app's engine builds packages itself. This script exists so the
  * receiver plugin can be tested on its own, and as a readable example of the
@@ -33,7 +33,7 @@ $wp_dir  = rtrim( $opts['wp-dir'], '/' );
 $content = $wp_dir . '/wp-content';
 $dirs    = isset( $opts['dirs'] ) ? explode( ',', $opts['dirs'] ) : array( 'themes', 'plugins', 'mu-plugins', 'uploads', 'languages', 'fonts' );
 $prefix  = isset( $opts['prefix'] ) ? $opts['prefix'] : 'wp_';
-$skip    = array( 'plugins/wpship-receiver' );
+$skip    = array( 'plugins/shipcove-receiver' );
 
 $files = array(); // zip path => local path.
 foreach ( $dirs as $d ) {
@@ -88,7 +88,7 @@ if ( is_file( $wp_dir . '/wp-includes/version.php' ) ) {
 
 $manifest = array(
 	'schemaVersion' => 1,
-	'generator'     => isset( $opts['generator'] ) ? $opts['generator'] : 'wpship-make-package/1.0.0',
+	'generator'     => isset( $opts['generator'] ) ? $opts['generator'] : 'shipcove-make-package/1.0.0',
 	'createdAt'     => gmdate( 'Y-m-d\TH:i:s\Z' ),
 	'sourceUrl'     => $opts['source-url'],
 	'wpVersion'     => $wp_version,

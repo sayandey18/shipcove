@@ -1,8 +1,8 @@
-# @wpship/engine
+# @shipcove/engine
 
-The deployment engine of WPShip. It finds WordPress Studio sites on the
+The deployment engine of Shipcove. It finds WordPress Studio sites on the
 computer, turns one into a deployment package, uploads it to a WordPress site
-running the **WPShip Receiver** plugin over signed HTTPS, and drives the
+running the **Shipcove Receiver** plugin over signed HTTPS, and drives the
 deployment, rollback and history on that server.
 
 It is a Node.js library (the Electron app in `/app` imports it) with a small
@@ -15,10 +15,10 @@ Requires Node.js 22.5 or newer (it uses the built-in `node:sqlite`). Electron
 ## Using it from code
 
 ```ts
-import { detectStudioSites, parseConnectionString, deploy, rollback, history } from '@wpship/engine';
+import { detectStudioSites, parseConnectionString, deploy, rollback, history } from '@shipcove/engine';
 
 const { sites } = await detectStudioSites();            // ~/.studio/config.json
-const connection = parseConnectionString(pasted);       // "wpship1.…" from the plugin's settings page
+const connection = parseConnectionString(pasted);       // "shipcove1.…" from the plugin's settings page
 
 const result = await deploy({
   connection,
@@ -37,11 +37,11 @@ Main exports:
 |---|---|
 | Studio | `detectStudioSites`, `findSite`, `inspectSite`, `locateStudioCli`, `exportDatabase` |
 | Package | `buildPackage`, `verifyPackage`, `convertSqliteToMysql` |
-| Server | `connect`, `deploy`, `rollback`, `resume`, `history`, `cancelDeployment`, `WPShipClient` |
+| Server | `connect`, `deploy`, `rollback`, `resume`, `history`, `cancelDeployment`, `ShipcoveClient` |
 | Settings | `ProfileStore` (saved sites, secret encrypted by a `SecretCipher`), `HistoryStore` |
 | Connection | `parseConnectionString`, `formatConnectionString`, `checkConnection` |
 
-Every error is a `WPShipError` with a stable `code` (for example
+Every error is a `ShipcoveError` with a stable `code` (for example
 `AUTH_FAILED`, `PLUGIN_NOT_FOUND`, `BUSY`, `PACKAGE_INVALID`, `DEPLOY_FAILED`)
 and a message written for the person using the app. Errors from a deployment
 carry `details.deploymentId`, and `DEPLOY_FAILED` says whether the live site
@@ -79,12 +79,12 @@ const store = new ProfileStore(path.join(app.getPath('userData'), 'sites.json'),
 ```
 node dist/cli.js sites
 node dist/cli.js build "My Site" --out my-site.zip
-WPSHIP_CONNECTION=wpship1.… node dist/cli.js deploy "My Site"
-WPSHIP_CONNECTION=wpship1.… node dist/cli.js rollback <deployment-id>
+SHIPCOVE_CONNECTION=shipcove1.… node dist/cli.js deploy "My Site"
+SHIPCOVE_CONNECTION=shipcove1.… node dist/cli.js rollback <deployment-id>
 ```
 
 Run `node dist/cli.js --help` for every command. The connection string is
-only read from `WPSHIP_CONNECTION` or standard input (`--connection-stdin`),
+only read from `SHIPCOVE_CONNECTION` or standard input (`--connection-stdin`),
 never from a command-line argument, so it does not end up in shell history.
 Ctrl+C cancels safely: before the live site is switched the job is cancelled
 on the server; once switching has started the engine lets it finish.
@@ -166,10 +166,10 @@ reason, when not configured:
 
 | Variable | What |
 |---|---|
-| `WPSHIP_TEST_STUDIO_SITE` | A Studio site (id, name or folder) |
-| `WPSHIP_TEST_STUDIO_CONFIG`, `WPSHIP_TEST_STUDIO_CLI` | Optional paths to Studio's config.json and CLI |
-| `WPSHIP_TEST_MYSQL` | `host:port:user:password` of a MySQL/MariaDB where `wpship_it_*` databases may be created |
-| `WPSHIP_TEST_CONNECTION` | Connection string of a **throwaway** WordPress site with the plugin. The test deploys to it and rolls back. |
+| `SHIPCOVE_TEST_STUDIO_SITE` | A Studio site (id, name or folder) |
+| `SHIPCOVE_TEST_STUDIO_CONFIG`, `SHIPCOVE_TEST_STUDIO_CLI` | Optional paths to Studio's config.json and CLI |
+| `SHIPCOVE_TEST_MYSQL` | `host:port:user:password` of a MySQL/MariaDB where `shipcove_it_*` databases may be created |
+| `SHIPCOVE_TEST_CONNECTION` | Connection string of a **throwaway** WordPress site with the plugin. The test deploys to it and rolls back. |
 
 For a test server with a self-signed certificate, run with
 `NODE_EXTRA_CA_CERTS=<cert.pem>`.

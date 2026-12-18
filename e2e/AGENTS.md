@@ -10,7 +10,7 @@ for how to run it.
   front of Apache with PHP 8.2 for the target, MySQL 8 or MariaDB 10.11
   (`E2E_DB_IMAGE`), and a source WordPress on SQLite (`http://localhost:8881`).
 - `run.mjs` drives everything: builds the plugin ZIP (or uses
-  `WPSHIP_PLUGIN_ZIP`), fetches the SQLite Database Integration plugin
+  `SHIPCOVE_PLUGIN_ZIP`), fetches the SQLite Database Integration plugin
   (`SQLITE_PLUGIN_VERSION`, default `v3.2.1`; CI also runs `v2.2.23`), makes
   certificates, starts containers, installs both sites, uploads the receiver
   through WordPress's own uploader, then publishes, checks, rolls back and

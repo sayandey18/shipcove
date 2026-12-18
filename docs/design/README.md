@@ -1,6 +1,6 @@
 # Design reference
 
-Pictures of the current WPShip design, so agents and contributors can see it
+Pictures of the current Shipcove design, so agents and contributors can see it
 without running the app. The rules are in [`DESIGN.md`](../../DESIGN.md), and
 the code is the source of truth for every value.
 

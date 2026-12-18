@@ -51,9 +51,10 @@ export function stageApp({ skipInstall = false } = {}) {
   // 1. Receiver plugin ZIP, bundled as an extra resource.
   fs.rmSync(STAGING, { recursive: true, force: true });
   fs.mkdirSync(STAGING, { recursive: true });
-  const stagedZip = path.join(STAGING, 'wpship-receiver.zip');
-  if (process.env.WPSHIP_PLUGIN_ZIP) {
-    fs.copyFileSync(process.env.WPSHIP_PLUGIN_ZIP, stagedZip);
+  const stagedZip = path.join(STAGING, 'shipcove-receiver.zip');
+  const pluginZip = process.env.SHIPCOVE_PLUGIN_ZIP ?? process.env.WPSHIP_PLUGIN_ZIP; // WPSHIP_: the name before the rename.
+  if (pluginZip) {
+    fs.copyFileSync(pluginZip, stagedZip);
   } else {
     sh('bash', [path.join(ROOT, 'installer/scripts/build-plugin-zip.sh'), STAGING], ROOT);
   }

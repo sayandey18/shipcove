@@ -77,11 +77,11 @@ export function isValidId(id: unknown): id is string {
   return typeof id === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(id);
 }
 
-const CONNECTION_PREFIX = 'wpship1.';
+const CONNECTION_PREFIX = 'shipcove1.';
 
 /**
  * Parses the connection string the receiver plugin shows when a key is created:
- * "wpship1." + base64url(JSON {v:1,url,keyId,secret}). Returns null if it isn't one.
+ * "shipcove1." + base64url(JSON {v:1,url,keyId,secret}). Returns null if it isn't one.
  */
 export function parseConnectionString(raw: string): Required<Pick<TargetInput, 'productionUrl' | 'keyId' | 'secret'>> | null {
   const text = raw.trim();

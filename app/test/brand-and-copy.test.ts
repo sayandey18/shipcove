@@ -24,7 +24,7 @@ describe('buttons', () => {
 
 describe('host-neutral wording', () => {
   it('never names a hosting control panel in the app', () => {
-    // WPShip works with Plesk, cPanel and other hosts, so the app says
+    // Shipcove works with Plesk, cPanel and other hosts, so the app says
     // "target host", "live site" or "the server" (DESIGN.md, Principles).
     const offenders = filesUnder(path.join(APP, 'src')).filter((f) => /\b(plesk|cpanel)\b/i.test(fs.readFileSync(f, 'utf8')));
     expect(offenders.map((f) => path.relative(APP, f))).toEqual([]);
@@ -37,8 +37,8 @@ describe('host-neutral wording', () => {
 
 describe('logo', () => {
   it('ships the same logo in the app as the brand master', () => {
-    const master = fs.readFileSync(path.join(ROOT, 'brand', 'wpship-logo.svg'), 'utf8');
-    expect(fs.readFileSync(path.join(APP, 'src', 'renderer', 'assets', 'wpship-logo.svg'), 'utf8')).toBe(master);
+    const master = fs.readFileSync(path.join(ROOT, 'brand', 'shipcove-logo.svg'), 'utf8');
+    expect(fs.readFileSync(path.join(APP, 'src', 'renderer', 'assets', 'shipcove-logo.svg'), 'utf8')).toBe(master);
   });
 
   it('has the Windows icon and the window icon in place', () => {

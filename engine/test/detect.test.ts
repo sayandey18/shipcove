@@ -11,7 +11,7 @@ afterEach(async () => {
   for (const dir of cleanup.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 async function tmp(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-detect-'));
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-detect-'));
   cleanup.push(dir);
   return dir;
 }

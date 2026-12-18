@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="brand/wpship-logo.svg" width="96" height="96" alt="WPShip logo">
+<img src="brand/shipcove-logo.svg" width="96" height="96" alt="Shipcove logo">
 
-# WPShip
+# Shipcove
 
 **Publish a WordPress Studio site to your live WordPress site in one click.**<br>
 Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host.
 
-[![CI](https://github.com/sayanmatrix/WPShip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sayanmatrix/WPShip/actions/workflows/ci.yml)
-[![End-to-end tests](https://img.shields.io/github/check-runs/sayanmatrix/WPShip/main?nameFilter=End-to-end%20%28sqlite-v3-mysql8-app%29&label=end-to-end%20tests)](https://github.com/sayanmatrix/WPShip/actions/workflows/ci.yml)
-[![Plugin tests](https://img.shields.io/github/check-runs/sayanmatrix/WPShip/main?nameFilter=Plugin%20%28PHP%208.3%29&label=plugin%20tests)](https://github.com/sayanmatrix/WPShip/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/sayanmatrix/WPShip?include_prereleases&sort=semver&label=latest%20release)](https://github.com/sayanmatrix/WPShip/releases)
-[![App version](https://img.shields.io/github/package-json/v/sayanmatrix/WPShip/main?filename=app%2Fpackage.json&label=app)](app/package.json)
-[![Downloads](https://img.shields.io/github/downloads/sayanmatrix/WPShip/total)](https://github.com/sayanmatrix/WPShip/releases)
-[![Open issues](https://img.shields.io/github/issues/sayanmatrix/WPShip)](https://github.com/sayanmatrix/WPShip/issues)
-[![Last commit](https://img.shields.io/github/last-commit/sayanmatrix/WPShip/main)](https://github.com/sayanmatrix/WPShip/commits/main)
+[![CI](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml)
+[![End-to-end tests](https://img.shields.io/github/check-runs/sayandey18/shipcove/main?nameFilter=End-to-end%20%28sqlite-v3-mysql8-app%29&label=end-to-end%20tests)](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml)
+[![Plugin tests](https://img.shields.io/github/check-runs/sayandey18/shipcove/main?nameFilter=Plugin%20%28PHP%208.3%29&label=plugin%20tests)](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/sayandey18/shipcove?include_prereleases&sort=semver&label=latest%20release)](https://github.com/sayandey18/shipcove/releases)
+[![App version](https://img.shields.io/github/package-json/v/sayandey18/shipcove/main?filename=app%2Fpackage.json&label=app)](app/package.json)
+[![Downloads](https://img.shields.io/github/downloads/sayandey18/shipcove/total)](https://github.com/sayandey18/shipcove/releases)
+[![Open issues](https://img.shields.io/github/issues/sayandey18/shipcove)](https://github.com/sayandey18/shipcove/issues)
+[![Last commit](https://img.shields.io/github/last-commit/sayandey18/shipcove/main)](https://github.com/sayandey18/shipcove/commits/main)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 
 ![Windows 64-bit](https://img.shields.io/badge/desktop-Windows%2064--bit-0078D6)
@@ -25,16 +25,16 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 ![Electron 45](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
-[Download](https://github.com/sayanmatrix/WPShip/releases) ·
+[Download](https://github.com/sayandey18/shipcove/releases) ·
 [Setup guide](docs/SETUP.md) ·
 [Troubleshooting](docs/TROUBLESHOOTING.md) ·
-[Report a bug](https://github.com/sayanmatrix/WPShip/issues/new/choose) ·
+[Report a bug](https://github.com/sayandey18/shipcove/issues/new/choose) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
 
 > [!IMPORTANT]
-> WPShip is in **test releases** (every release so far is a GitHub
+> Shipcove is in **test releases** (every release so far is a GitHub
 > pre-release). It has published to a real Plesk server, but it has not been
 > tried yet on cPanel or other control panels, or with a real WordPress Studio
 > install. Try your first publish on a test site, not your live one. Publishing
@@ -44,7 +44,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 
 - [Overview](#overview)
 - [Supported hosts and requirements](#supported-hosts-and-requirements)
-- [Install and use WPShip](#install-and-use-wpship)
+- [Install and use Shipcove](#install-and-use-shipcove)
 - [Development setup](#development-setup)
 - [Building for production](#building-for-production)
 - [Testing](#testing)
@@ -56,6 +56,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 - [Documentation](#documentation)
 - [Known limitations](#known-limitations)
 - [License](#license)
+- [Trademarks](#trademarks)
 
 ## Overview
 
@@ -64,13 +65,13 @@ build a WordPress site on your own computer. Getting that site onto a real
 server usually means exporting files and a database, uploading them over FTP
 or SSH, importing the database and fixing every URL by hand.
 
-WPShip does all of that in one click. It has two parts that talk to each other
+Shipcove does all of that in one click. It has two parts that talk to each other
 over a signed HTTPS API:
 
 | Part | Where it runs | What it does |
 |---|---|---|
-| **WPShip** (desktop app) | Your Windows or Linux computer | Finds your Studio sites, packages one up, uploads it and drives the publish. |
-| **WPShip Receiver** (WordPress plugin) | Your live site | Checks the package, backs up the live site, swaps the new version in, and can roll it back. |
+| **Shipcove** (desktop app) | Your Windows or Linux computer | Finds your Studio sites, packages one up, uploads it and drives the publish. |
+| **Shipcove Receiver** (WordPress plugin) | Your live site | Checks the package, backs up the live site, swaps the new version in, and can roll it back. |
 
 ### Key features
 
@@ -106,8 +107,8 @@ over a signed HTTPS API:
 
 ## Supported hosts and requirements
 
-WPShip works with any WordPress host that runs PHP and HTTPS, whatever control
-panel it uses: **Plesk**, **cPanel** or another panel. Nothing in WPShip
+Shipcove works with any WordPress host that runs PHP and HTTPS, whatever control
+panel it uses: **Plesk**, **cPanel** or another panel. Nothing in Shipcove
 depends on a particular panel. It has been checked by hand on a real Plesk
 server, and the automated tests run against a Plesk-like server in Docker. The
 [setup guide](docs/SETUP.md) shows where each setting lives in Plesk and in
@@ -120,32 +121,32 @@ cPanel.
 | Live site | Single-site WordPress 6.0 or newer (tested up to 7.2), PHP 7.4 or newer (8.1+ recommended), MySQL or MariaDB, HTTPS with a valid certificate |
 | Not supported | WordPress multisite, plain HTTP |
 
-## Install and use WPShip
+## Install and use Shipcove
 
 The full, step-by-step guide (with host settings for Plesk and cPanel) is in
 **[docs/SETUP.md](docs/SETUP.md)**. In short:
 
 1. **Download** the newest release from the
-   [Releases page](https://github.com/sayanmatrix/WPShip/releases). Each release
+   [Releases page](https://github.com/sayandey18/shipcove/releases). Each release
    has these files:
-   - `WPShip-Setup-<version>.exe`: the desktop app for Windows.
-   - `WPShip-<version>-amd64.deb`: the desktop app for Debian, Ubuntu and
+   - `Shipcove-Setup-<version>.exe`: the desktop app for Windows.
+   - `Shipcove-<version>-amd64.deb`: the desktop app for Debian, Ubuntu and
      their derivatives (from v0.5.0 on).
-   - `WPShip-<version>-x86_64.AppImage`: the desktop app for other Linux
+   - `Shipcove-<version>-x86_64.AppImage`: the desktop app for other Linux
      distributions, no install needed (from v0.5.0 on).
-   - `wpship-receiver-<plugin version>.zip`: the WordPress plugin.
+   - `shipcove-receiver-<plugin version>.zip`: the WordPress plugin.
    - `SHA256SUMS`: checksums that confirm the files arrived intact.
 2. **Install the plugin** on your live site: in wp-admin, **Plugins → Add New
    Plugin → Upload Plugin**, choose the ZIP, then **Activate**.
-3. **Create an access key** under **Settings → WPShip** and copy the
-   connection string (it starts with `wpship1.`).
+3. **Create an access key** under **Settings → Shipcove** and copy the
+   connection string (it starts with `shipcove1.`).
 4. **Install the app.** On Windows, run the `.exe`. The installer is not
    code-signed yet, so Windows SmartScreen shows "Windows protected your PC"
    the first time: click **More info**, then **Run anyway**
    ([why, and how to remove it](docs/CODE-SIGNING.md)). On Debian or Ubuntu,
-   run `sudo apt install ./WPShip-<version>-amd64.deb`, then open **WPShip**
+   run `sudo apt install ./Shipcove-<version>-amd64.deb`, then open **Shipcove**
    from your applications. On other distributions, make the AppImage
-   executable (`chmod +x WPShip-<version>-x86_64.AppImage`) and run it. On
+   executable (`chmod +x Shipcove-<version>-x86_64.AppImage`) and run it. On
    Linux the app keeps secrets in your desktop keyring (GNOME Keyring or
    KWallet), so one must be installed and unlocked.
 5. In the app, open **Target hosts**, click **Add target**, paste the
@@ -158,6 +159,28 @@ To update, install the new `.exe` or `.deb` over the old one (or replace the
 AppImage), and upload the new plugin
 ZIP with **Replace current with uploaded**. Your target hosts, keys and backups
 are kept. Each release's notes say exactly what changed.
+
+### Moving from WPShip (0.5.0 and older)
+
+Shipcove was called **WPShip** up to app 0.5.0 and plugin 1.0.6. The new
+names mean Windows, Linux and WordPress see Shipcove as a new program, so it
+does not update WPShip in place:
+
+1. **Uninstall WPShip first.** On Windows, remove **WPShip** under
+   **Settings → Apps**, then install `Shipcove-Setup-<version>.exe`. On Debian
+   or Ubuntu, the Shipcove `.deb` replaces the `wpship` package by itself.
+   Uninstalling keeps WPShip's saved data, and Shipcove copies your target
+   hosts and settings from it the first time it starts. On Linux you may need
+   to paste each target's secret again (the app says so when it needs it).
+2. **Install Shipcove Receiver** on each live site, next to WPShip Receiver
+   (upload `shipcove-receiver-<version>.zip` and activate it). It deactivates
+   WPShip Receiver and copies its access keys, publish history and backups, so
+   your connection strings and rollbacks keep working. WPShip Receiver's own
+   data is left as it was; delete that plugin once you no longer need it.
+
+Until you have done both, nothing breaks: Shipcove Receiver still answers the
+old WPShip app, and the Shipcove app still accepts `wpship1.` connection
+strings. Details are in [docs/SETUP.md](docs/SETUP.md#moving-from-wpship).
 
 ## Development setup
 
@@ -176,8 +199,8 @@ are kept. Each release's notes say exactly what changed.
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/sayanmatrix/WPShip.git
-cd WPShip
+git clone https://github.com/sayandey18/shipcove.git
+cd Shipcove
 ```
 
 ### 2. Build the engine
@@ -233,13 +256,13 @@ The engine also has a CLI, useful for debugging without the app:
 
 ```bash
 node engine/dist/cli.js sites                    # list Studio sites on this computer
-node engine/dist/cli.js inspect <site>           # what WPShip sees in one site
+node engine/dist/cli.js inspect <site>           # what Shipcove sees in one site
 node engine/dist/cli.js build <site> --out site.zip
 node engine/dist/cli.js verify site.zip          # check a package the way the server will
 ```
 
 Commands that talk to a live site (`status`, `deploy`, `history`, `rollback`,
-`resume`, `cancel`) read the connection string from the `WPSHIP_CONNECTION`
+`resume`, `cancel`) read the connection string from the `SHIPCOVE_CONNECTION`
 environment variable, or from standard input with `--connection-stdin`. Run
 `node engine/dist/cli.js` with no arguments to see every option.
 
@@ -258,7 +281,7 @@ To build the same things yourself:
 **Receiver plugin ZIP**
 
 ```bash
-bash plugin/scripts/build-zip.sh      # → plugin/dist/wpship-receiver-<version>.zip and .sha256
+bash plugin/scripts/build-zip.sh      # → plugin/dist/shipcove-receiver-<version>.zip and .sha256
 git diff --exit-code plugin/dist      # empty unless you changed the plugin
 ```
 
@@ -270,7 +293,7 @@ to the plugin's PHP, bump its version and rebuild the ZIP
 **Windows installer** (run on Windows)
 
 ```bash
-node installer/build-win.mjs          # → dist-installer/WPShip-Setup-<version>.exe
+node installer/build-win.mjs          # → dist-installer/Shipcove-Setup-<version>.exe
 ```
 
 The script installs and builds the engine and app, builds the plugin ZIP
@@ -280,13 +303,13 @@ Options:
 - `--skip-install` reuses the existing `node_modules` in `engine/` and `app/`.
 - `--dir` builds only the unpacked app (`dist-installer/win-unpacked/`). This
   also works on Linux and macOS, which is handy for checking packaging.
-- `WPSHIP_PLUGIN_ZIP=<path>` bundles a prebuilt plugin ZIP instead of building one.
+- `SHIPCOVE_PLUGIN_ZIP=<path>` bundles a prebuilt plugin ZIP instead of building one.
 
 **Linux packages** (run on Linux)
 
 ```bash
-node installer/build-linux.mjs        # → dist-installer/WPShip-<version>-amd64.deb
-                                      #   and dist-installer/WPShip-<version>-x86_64.AppImage
+node installer/build-linux.mjs        # → dist-installer/Shipcove-<version>-amd64.deb
+                                      #   and dist-installer/Shipcove-<version>-x86_64.AppImage
 ```
 
 Same steps and options as the Windows script (`--dir` gives
@@ -294,13 +317,13 @@ Same steps and options as the Windows script (`--dir` gives
 throwaway keyring and a stand-in Studio site:
 
 ```bash
-sudo apt install ./dist-installer/WPShip-<version>-amd64.deb
-XDG_CURRENT_DESKTOP=GNOME WPSHIP_SMOKE_REQUIRE_STORAGE=1 \
-  e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs /usr/bin/wpship
+sudo apt install ./dist-installer/Shipcove-<version>-amd64.deb
+XDG_CURRENT_DESKTOP=GNOME SHIPCOVE_SMOKE_REQUIRE_STORAGE=1 \
+  e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs /usr/bin/shipcove
 ```
 
-Code signing is off by default. It turns on when `WPSHIP_SIGN_COMMAND` and
-`WPSHIP_SIGN_PUBLISHER` are set. [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)
+Code signing is off by default. It turns on when `SHIPCOVE_SIGN_COMMAND` and
+`SHIPCOVE_SIGN_PUBLISHER` are set. [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)
 explains the options for removing the SmartScreen warning, what they cost,
 and how to switch signing on.
 
@@ -321,7 +344,7 @@ The counts are from `main` at the time of writing. On Linux, run the smoke test
 under a virtual display:
 
 ```bash
-cd app && WPSHIP_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke
+cd app && SHIPCOVE_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke
 ```
 
 The engine also has opt-in integration tests: `cd engine && npm run test:integration`.
@@ -348,7 +371,7 @@ Every check is reported as `pass`, `fail`, `untested` or `known-limitation`.
 ### Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull
-request and on pushes to `main` and `wpship/**` branches:
+request and on pushes to `main` and `shipcove/**` branches:
 
 | Job | Runs on |
 |---|---|
@@ -364,24 +387,24 @@ A pull request is ready to merge only when every check is green.
 ## Project structure
 
 ```
-WPShip/
+Shipcove/
 ├── app/                  Desktop app for Windows and Linux (Electron + React + Tailwind + Vite)
 │   ├── src/main/         Electron main process: IPC handlers, publish runs, encrypted target store
-│   ├── src/preload/      The only bridge to the window (exposes window.wpship)
+│   ├── src/preload/      The only bridge to the window (exposes window.shipcove)
 │   ├── src/renderer/     React UI: screens/, components/, state/, styles.css (design tokens)
 │   ├── src/shared/       IPC channel names, types and validation shared by both sides
 │   ├── scripts/          build-main.mjs (esbuild) and smoke.mjs (launches the app)
 │   └── test/             vitest unit tests
-├── engine/               @wpship/engine: Studio detection, export, packaging, upload, deploy (+ CLI)
+├── engine/               @shipcove/engine: Studio detection, export, packaging, upload, deploy (+ CLI)
 │   ├── src/studio/       Finds Studio sites, runs the Studio CLI, reads wp-config
 │   ├── src/db/           SQLite reader, SQLite → MySQL converter, dump checker
 │   ├── src/package/      File rules, ZIP builder, manifest, package verifier
 │   ├── src/http/         Request signing, HTTP client, connection strings
 │   ├── src/deploy/       Chunked uploader, deploy / rollback / history
-│   ├── src/cli.ts        The wpship-engine command line
+│   ├── src/cli.ts        The shipcove-engine command line
 │   └── test/             vitest unit tests (+ opt-in integration tests)
-├── plugin/               WPShip Receiver WordPress plugin
-│   ├── wpship-receiver/  The plugin itself: REST API, runner steps, storage, admin page
+├── plugin/               Shipcove Receiver WordPress plugin
+│   ├── shipcove-receiver/  The plugin itself: REST API, runner steps, storage, admin page
 │   │   └── mu/           Maintenance guard source, installed into wp-content/mu-plugins
 │   ├── dist/             Committed release ZIP + .sha256 (must match the source)
 │   ├── scripts/          build-zip.sh (deterministic ZIP build)
@@ -407,7 +430,7 @@ how a publish works, from Studio detection to the server's swap.
 |---|---|
 | Desktop app | Electron 45, React 19, Tailwind CSS v4, Vite, Lucide icons, TypeScript (strict) |
 | Engine | TypeScript on Node.js 22.5+ (`node:sqlite`), `yazl` / `yauzl` for ZIPs, `ignore` for `.deployignore` |
-| Receiver plugin | PHP 7.4+ WordPress plugin, REST API under `wpship/v1` |
+| Receiver plugin | PHP 7.4+ WordPress plugin, REST API under `shipcove/v1` |
 | Protocol | HTTPS with HMAC-SHA256 signed requests ([docs/PROTOCOL.md](docs/PROTOCOL.md)) |
 | Installer | electron-builder (NSIS for Windows x64; `.deb` and AppImage for Linux x64) |
 | Tests | vitest, a plain-PHP test runner, a Docker Compose end-to-end suite, ESLint |
@@ -420,9 +443,9 @@ hosts and control panels we haven't tested yet. Please read
 **[CONTRIBUTING.md](CONTRIBUTING.md)** before you start. In short:
 
 1. **Fork** the repository and clone your fork.
-2. **Create a branch** from an up-to-date `main`, named `wpship/<short-topic>`:
+2. **Create a branch** from an up-to-date `main`, named `shipcove/<short-topic>`:
    ```bash
-   git checkout -b wpship/fix-upload-retry
+   git checkout -b shipcove/fix-upload-retry
    ```
 3. **Make one change per pull request,** with tests in the same PR. Follow the
    rules in [AGENTS.md](AGENTS.md) and the package's own `AGENTS.md`; for
@@ -437,7 +460,7 @@ hosts and control panels we haven't tested yet. Please read
 Coding conventions in brief:
 
 - TypeScript is strict (`noUncheckedIndexedAccess`, no `any`), and the app passes ESLint.
-- The renderer never imports `electron` or Node modules; everything goes through `window.wpship`.
+- The renderer never imports `electron` or Node modules; everything goes through `window.shipcove`.
 - Plugin PHP stays PHP 7.4 compatible and follows the WordPress coding style.
 - Changing plugin PHP means bumping the plugin version and rebuilding the committed ZIP.
 - Changing the wire format means updating [docs/PROTOCOL.md](docs/PROTOCOL.md) in the same PR.
@@ -446,17 +469,17 @@ Coding conventions in brief:
 ## Bug reports and feature requests
 
 Found a bug, or have an idea? Please use
-**[GitHub Issues](https://github.com/sayanmatrix/WPShip/issues)**.
+**[GitHub Issues](https://github.com/sayandey18/shipcove/issues)**.
 
-- **[Report a bug](https://github.com/sayanmatrix/WPShip/issues/new?template=bug_report.yml)**:
+- **[Report a bug](https://github.com/sayandey18/shipcove/issues/new?template=bug_report.yml)**:
   include the app and plugin versions, your control panel, what you did, what
   you expected and what happened, and any error code (codes that start with
-  `wpship_` come from the plugin). Check
+  `shipcove_` come from the plugin). Check
   [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) first, since many errors
   have a known fix.
-- **[Request a feature](https://github.com/sayanmatrix/WPShip/issues/new?template=feature_request.yml)**:
+- **[Request a feature](https://github.com/sayandey18/shipcove/issues/new?template=feature_request.yml)**:
   describe the problem you want solved, not only the solution.
-- **Tried WPShip on cPanel or another control panel?** That is very useful
+- **Tried Shipcove on cPanel or another control panel?** That is very useful
   either way; please open an issue and say how it went.
 
 Never paste a connection string, access key, password or your live site's
@@ -464,19 +487,19 @@ private details into an issue: issues are public.
 
 **Security problems:** please don't describe a vulnerability in a public
 issue. Open an issue that only says you have a security report, and the
-maintainer will arrange a private way to share the details. How WPShip
+maintainer will arrange a private way to share the details. How Shipcove
 protects a publish is described in [docs/SECURITY.md](docs/SECURITY.md).
 
 ### Working on open issues
 
 - **Search first.** Before opening a new issue, search
-  [all issues, open and closed](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue),
+  [all issues, open and closed](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue),
   and add your details to an existing report instead of opening a duplicate.
 - **Find something to work on.** Browse the
-  [open issues](https://github.com/sayanmatrix/WPShip/issues), or start with
+  [open issues](https://github.com/sayandey18/shipcove/issues), or start with
   ones labelled
-  [`good first issue`](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-  or [`help wanted`](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+  [`good first issue`](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  or [`help wanted`](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 - **Say you're on it.** Leave a comment on the issue before you start, so two
   people don't fix the same thing, and link the issue from your pull request
   (for example `Fixes #12`).
@@ -493,10 +516,10 @@ and publishes the release (a pre-release by default), then downloads every file
 again to verify it.
 
 - The tag is `v` + the app version in `app/package.json` (for example `v0.3.0`).
-- The plugin has its own version (currently 1.0.6), set in the plugin header,
-  `WPSHIP_RECEIVER_VERSION` and `readme.txt`.
+- The plugin has its own version (currently 1.1.0), set in the plugin header,
+  `SHIPCOVE_RECEIVER_VERSION` and `readme.txt`.
 - The release text comes from `docs/release-notes/<tag>.md`, which must exist.
-- Every release so far is a pre-release while WPShip is being tested.
+- Every release so far is a pre-release while Shipcove is being tested.
 
 The full checklist is in
 [`.claude/skills/cut-release/SKILL.md`](.claude/skills/cut-release/SKILL.md).
@@ -542,12 +565,16 @@ The main ones today (full list in [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITAT
 
 ## License
 
-WPShip is free software, released under the
+Shipcove is free software, released under the
 **[GNU General Public License, version 2 or (at your option) any later version](LICENSE)**
 (GPL-2.0-or-later). This covers the whole repository: the desktop app, the
-engine, the WPShip Receiver plugin, the installer scripts and the tests.
+engine, the Shipcove Receiver plugin, the installer scripts and the tests.
 By contributing, you agree that your contributions are released under the
 same license.
 
-The WPShip logo is original artwork made for WPShip; it is not the WordPress
-logo. WordPress is a trademark of the WordPress Foundation.
+The Shipcove logo is original artwork made for Shipcove; it is not the WordPress
+logo.
+
+## Trademarks
+
+Shipcove is an independent project and is not affiliated with, endorsed by or sponsored by the WordPress Foundation, Automattic Inc., WordPress.com, WordPress Studio, Plesk or any other company named here. WordPress is a trademark of the WordPress Foundation. All other trademarks belong to their respective owners. Names are used only to describe compatibility.

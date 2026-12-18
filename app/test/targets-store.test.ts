@@ -10,7 +10,7 @@ let file: string;
 const input = { name: 'Prod', productionUrl: 'https://example.com/', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: SECRET };
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-test-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-test-'));
   file = path.join(dir, 'targets.json');
 });
 afterEach(async () => rm(dir, { recursive: true, force: true }));

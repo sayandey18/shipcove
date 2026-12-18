@@ -1,0 +1,550 @@
+<?php
+/**
+ * REST routes under /shipcove/v1. Every route is HMAC-authenticated.
+ *
+ * The same routes are also served under /wpship/v1, the namespace the plugin
+ * used as WPShip Receiver, so WPShip apps up to 0.5.0 keep working. Answers on
+ * that namespace use the old names (plugin "wpship-receiver", error codes
+ * starting with "wpship_") that those apps expect.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class Shipcove_REST {
+
+	const NS            = 'shipcove/v1';
+	const LEGACY_NS     = 'wpship/v1';
+	const MAX_JSON_BODY = 2097152;
+
+	public static function register() {
+		// If WPShip Receiver itself is loaded, it answers its own namespace.
+		$spaces = Shipcove_Legacy::old_plugin_running() ? array( self::NS ) : array( self::NS, self::LEGACY_NS );
+		foreach ( $spaces as $ns ) {
+			self::register_routes( $ns );
+		}
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'legacy_response' ), 10, 3 );
+	}
+
+	/** True for a route under the old /wpship/v1 namespace. */
+	public static function is_legacy_route( $route ) {
+		$route = (string) $route;
+		return '/' . self::LEGACY_NS === $route || 0 === strpos( $route, '/' . self::LEGACY_NS . '/' );
+	}
+
+	/**
+	 * Put a response into the old names: "plugin" => "wpship-receiver" and
+	 * every "code" that starts with "shipcove_" as "wpship_", at any depth.
+	 *
+	 * @param mixed $data Response data.
+	 * @return mixed
+	 */
+	public static function to_legacy_names( $data ) {
+		if ( ! is_array( $data ) ) {
+			return $data;
+		}
+		foreach ( $data as $k => $v ) {
+			if ( is_array( $v ) ) {
+				$data[ $k ] = self::to_legacy_names( $v );
+			} elseif ( 'code' === $k && is_string( $v ) && 0 === strpos( $v, 'shipcove_' ) ) {
+				$data[ $k ] = 'wpship_' . substr( $v, 9 );
+			} elseif ( 'plugin' === $k && 'shipcove-receiver' === $v ) {
+				$data[ $k ] = 'wpship-receiver';
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * rest_post_dispatch: old names on the old namespace.
+	 *
+	 * @param mixed           $response Response.
+	 * @param WP_REST_Server  $server   Server.
+	 * @param WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public static function legacy_response( $response, $server, $request ) {
+		unset( $server );
+		if ( $response instanceof WP_REST_Response && $request instanceof WP_REST_Request && self::is_legacy_route( $request->get_route() ) ) {
+			$response->set_data( self::to_legacy_names( $response->get_data() ) );
+		}
+		return $response;
+	}
+
+	private static function register_routes( $ns ) {
+		$auth = array( 'Shipcove_Auth', 'check' );
+		$id   = '(?P<id>[0-9a-z]{26})';
+
+		register_rest_route(
+			$ns,
+			'/status',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'status' ),
+				'permission_callback' => $auth,
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/deployments',
+			array(
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( __CLASS__, 'create' ),
+					'permission_callback' => $auth,
+				),
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'index' ),
+					'permission_callback' => $auth,
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/deployments/' . $id,
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'show' ),
+					'permission_callback' => $auth,
+				),
+				array(
+					'methods'             => 'DELETE',
+					'callback'            => array( __CLASS__, 'cancel' ),
+					'permission_callback' => $auth,
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/deployments/' . $id . '/chunks/(?P<n>\d{1,7})',
+			array(
+				'methods'             => array( 'PUT', 'POST' ),
+				'callback'            => array( __CLASS__, 'chunk' ),
+				'permission_callback' => $auth,
+			)
+		);
+		foreach ( array( 'finalize', 'apply', 'rollback' ) as $action ) {
+			register_rest_route(
+				$ns,
+				'/deployments/' . $id . '/' . $action,
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( __CLASS__, $action ),
+					'permission_callback' => $auth,
+				)
+			);
+		}
+	}
+
+	private static function error( $code, $message, $status, array $data = array() ) {
+		return new WP_Error( $code, $message, array_merge( array( 'status' => $status ), $data ) );
+	}
+
+	private static function json_body( WP_REST_Request $request ) {
+		$raw = (string) $request->get_body();
+		if ( strlen( $raw ) > self::MAX_JSON_BODY ) {
+			return self::error( 'shipcove_too_large', 'Request body too large.', 413 );
+		}
+		if ( '' === trim( $raw ) ) {
+			return array();
+		}
+		$data = json_decode( $raw, true );
+		if ( ! is_array( $data ) ) {
+			return self::error( 'shipcove_bad_request', 'The body must be a JSON object.', 400 );
+		}
+		return $data;
+	}
+
+	private static function job_or_error( WP_REST_Request $request ) {
+		$job = Shipcove_Jobs::get( $request['id'] );
+		return $job ? $job : self::error( 'shipcove_not_found', 'No such deployment.', 404 );
+	}
+
+	public static function limits() {
+		$post  = Shipcove_Util::ini_bytes( ini_get( 'post_max_size' ) );
+		$chunk = null !== Shipcove_Util::config( 'CHUNK_BYTES' ) ? (int) Shipcove_Util::config( 'CHUNK_BYTES' ) : min( 8388608, $post > 0 ? (int) ( $post / 2 ) : 8388608 );
+		$chunk = max( 262144, $chunk );
+		return array(
+			'chunkSize'            => $chunk,
+			'maxPackageBytes'      => (int) Shipcove_Util::config( 'MAX_PACKAGE_BYTES', 2147483648 ),
+			'maxUncompressedBytes' => (int) Shipcove_Util::config( 'MAX_UNCOMPRESSED_BYTES', 8589934592 ),
+			'maxEntries'           => (int) Shipcove_Util::config( 'MAX_ENTRIES', 200000 ),
+			'maxSqlStatementBytes' => Shipcove_Runner::max_statement(),
+			'stepSeconds'          => Shipcove_Runner::step_seconds(),
+			'php'                  => array(
+				'upload_max_filesize' => (string) ini_get( 'upload_max_filesize' ),
+				'post_max_size'       => (string) ini_get( 'post_max_size' ),
+				'memory_limit'        => (string) ini_get( 'memory_limit' ),
+				'max_execution_time'  => (int) ini_get( 'max_execution_time' ),
+			),
+		);
+	}
+
+	public static function status( WP_REST_Request $request ) {
+		global $wp_version;
+		$active = Shipcove_Jobs::active();
+		$db     = Shipcove_DB::server_info();
+		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks' );
+		$prob   = array();
+		if ( ! class_exists( 'ZipArchive' ) ) {
+			$prob[] = 'The PHP zip extension is missing.';
+		}
+		if ( is_multisite() ) {
+			$prob[] = 'Multisite is not supported.';
+		}
+		return rest_ensure_response(
+			array(
+				'plugin'        => 'shipcove-receiver',
+				'pluginVersion' => SHIPCOVE_RECEIVER_VERSION,
+				'protocol'      => SHIPCOVE_PROTOCOL,
+				'siteUrl'       => Shipcove_Util::normalize_url( home_url() ),
+				'wpVersion'     => $wp_version,
+				'phpVersion'    => PHP_VERSION,
+				'db'            => array(
+					'server'  => $db['server'],
+					'version' => $db['version'],
+					'charset' => defined( 'DB_CHARSET' ) ? DB_CHARSET : '',
+				),
+				'https'         => is_ssl(),
+				'limits'        => self::limits(),
+				'diskFreeBytes' => Shipcove_Storage::disk_free(),
+				'activeJob'     => $active ? array(
+					'id'     => $active['id'],
+					'kind'   => $active['kind'],
+					'status' => $active['status'],
+				) : null,
+				'maintenance'   => Shipcove_Maintenance::is_on(),
+				'capabilities'  => $caps,
+				'problems'      => $prob,
+			)
+		);
+	}
+
+	public static function create( WP_REST_Request $request ) {
+		$body = self::json_body( $request );
+		if ( is_wp_error( $body ) ) {
+			return $body;
+		}
+		if ( ! class_exists( 'ZipArchive' ) ) {
+			return self::error( 'shipcove_unsupported', 'The PHP zip extension (ZipArchive) is required on the server.', 500 );
+		}
+		if ( is_multisite() ) {
+			return self::error( 'shipcove_unsupported', 'WordPress Multisite is not supported.', 400 );
+		}
+		$limits   = self::limits();
+		$manifest = isset( $body['manifest'] ) ? $body['manifest'] : null;
+		$problems = Shipcove_Package_Validator::validate_manifest( $manifest );
+		if ( $problems ) {
+			return self::error( 'shipcove_bad_manifest', 'Invalid manifest: ' . implode( '; ', $problems ), 400, array( 'problems' => $problems ) );
+		}
+		$size = isset( $body['totalSize'] ) ? $body['totalSize'] : null;
+		if ( ! is_int( $size ) || $size <= 0 ) {
+			return self::error( 'shipcove_bad_request', 'totalSize must be a positive integer.', 400 );
+		}
+		if ( $size > $limits['maxPackageBytes'] ) {
+			return self::error( 'shipcove_too_large', 'The package is larger than the server limit of ' . Shipcove_Util::human_bytes( $limits['maxPackageBytes'] ) . '.', 413 );
+		}
+		$sha = isset( $body['sha256'] ) ? $body['sha256'] : null;
+		if ( ! Shipcove_Util::is_sha256( $sha ) ) {
+			return self::error( 'shipcove_bad_request', 'sha256 must be a lowercase hex SHA-256.', 400 );
+		}
+		$options = array( 'preserveUsers' => false );
+		if ( isset( $body['options'] ) ) {
+			if ( ! is_array( $body['options'] ) ) {
+				return self::error( 'shipcove_bad_request', 'options must be an object.', 400 );
+			}
+			if ( isset( $body['options']['preserveUsers'] ) ) {
+				if ( ! is_bool( $body['options']['preserveUsers'] ) ) {
+					return self::error( 'shipcove_bad_request', 'options.preserveUsers must be true or false.', 400 );
+				}
+				$options['preserveUsers'] = $body['options']['preserveUsers'];
+			}
+		}
+		$active = Shipcove_Jobs::active();
+		if ( $active ) {
+			return self::error( 'shipcove_busy', 'Another deployment is in progress (' . $active['status'] . ').', 409, array( 'activeJob' => $active['id'] ) );
+		}
+		$free = Shipcove_Storage::disk_free();
+		if ( null !== $free && $free < $size * 2 ) {
+			return self::error( 'shipcove_disk_full', 'Not enough free disk space on the server for this package.', 507 );
+		}
+		$chunk = $limits['chunkSize'];
+		$job   = Shipcove_Jobs::create(
+			array(
+				'kind'         => 'deploy',
+				'status'       => 'uploading',
+				'key_id'       => (string) Shipcove_Auth::$key_id,
+				'total_size'   => $size,
+				'sha256'       => $sha,
+				'chunk_size'   => $chunk,
+				'total_chunks' => (int) ceil( $size / $chunk ),
+				'source_url'   => Shipcove_Util::normalize_url( $manifest['sourceUrl'] ),
+				'target_url'   => (string) Shipcove_Util::normalize_url( home_url() ),
+				'manifest'     => $manifest,
+				'state'        => array( 'options' => $options ),
+				'message'      => 'Waiting for upload.',
+			)
+		);
+		$dir = Shipcove_Storage::job_dir( $job['id'] );
+		wp_mkdir_p( $dir . '/chunks' );
+		if ( false === file_put_contents( $dir . '/package.zip', '' ) ) {
+			return self::error( 'shipcove_storage', 'Cannot write to the Shipcove data folder.', 500 );
+		}
+		Shipcove_Jobs::log( $job['id'], 'info', 'Deployment created: ' . Shipcove_Util::human_bytes( $size ) . ' in ' . $job['total_chunks'] . ' chunk(s), from ' . $job['source_url'] . '.' );
+		$res = rest_ensure_response(
+			array(
+				'id'          => $job['id'],
+				'status'      => 'uploading',
+				'chunkSize'   => $chunk,
+				'totalChunks' => $job['total_chunks'],
+				'expiresAt'   => Shipcove_Util::iso( time() + DAY_IN_SECONDS ),
+			)
+		);
+		$res->set_status( 201 );
+		return $res;
+	}
+
+	public static function chunk( WP_REST_Request $request ) {
+		$job = self::job_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		if ( 'uploading' !== $job['status'] ) {
+			return self::error( 'shipcove_bad_state', 'This deployment is not accepting uploads (' . $job['status'] . ').', 409 );
+		}
+		$n = (int) $request['n'];
+		if ( $n < 0 || $n >= $job['total_chunks'] ) {
+			return self::error( 'shipcove_bad_chunk', 'Chunk number out of range.', 400 );
+		}
+		$expected = ( $n === $job['total_chunks'] - 1 ) ? $job['total_size'] - $job['chunk_size'] * ( $job['total_chunks'] - 1 ) : $job['chunk_size'];
+		$body     = $request->get_body();
+		if ( strlen( $body ) !== $expected ) {
+			return self::error( 'shipcove_bad_chunk', 'Chunk ' . $n . ' must be ' . $expected . ' bytes, got ' . strlen( $body ) . '.', 400 );
+		}
+		$dir = Shipcove_Storage::job_dir( $job['id'] );
+		$fh  = fopen( $dir . '/package.zip', 'c+b' );
+		if ( ! $fh || 0 !== fseek( $fh, $n * $job['chunk_size'] ) || fwrite( $fh, $body ) !== strlen( $body ) ) {
+			if ( $fh ) {
+				fclose( $fh );
+			}
+			return self::error( 'shipcove_storage', 'Could not store the chunk (disk full?).', 507 );
+		}
+		fflush( $fh );
+		fclose( $fh );
+		touch( $dir . '/chunks/' . $n . '.ok' );
+		$received = count( glob( $dir . '/chunks/*.ok' ) );
+		Shipcove_Jobs::update( $job['id'], array( 'message' => 'Uploading (' . $received . '/' . $job['total_chunks'] . ').' ) );
+		return rest_ensure_response(
+			array(
+				'chunk'          => $n,
+				'receivedChunks' => $received,
+				'totalChunks'    => $job['total_chunks'],
+			)
+		);
+	}
+
+	private static function canonical( $v ) {
+		if ( is_array( $v ) ) {
+			if ( array_keys( $v ) !== range( 0, count( $v ) - 1 ) ) {
+				ksort( $v );
+			}
+			foreach ( $v as $k => $x ) {
+				$v[ $k ] = self::canonical( $x );
+			}
+		}
+		return $v;
+	}
+
+	public static function finalize( WP_REST_Request $request ) {
+		$job = self::job_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		if ( 'uploaded' === $job['status'] ) {
+			return rest_ensure_response(
+				array(
+					'id'       => $job['id'],
+					'status'   => 'uploaded',
+					'warnings' => isset( $job['state']['warnings'] ) ? $job['state']['warnings'] : array(),
+				)
+			);
+		}
+		if ( 'uploading' !== $job['status'] ) {
+			return self::error( 'shipcove_bad_state', 'This deployment cannot be finalized (' . $job['status'] . ').', 409 );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		$dir     = Shipcove_Storage::job_dir( $job['id'] );
+		$missing = array();
+		for ( $i = 0; $i < $job['total_chunks']; $i++ ) {
+			if ( ! file_exists( $dir . '/chunks/' . $i . '.ok' ) ) {
+				$missing[] = $i;
+			}
+		}
+		if ( $missing ) {
+			return self::error( 'shipcove_missing_chunks', count( $missing ) . ' chunk(s) have not arrived.', 400, array( 'missing' => array_slice( $missing, 0, 1000 ) ) );
+		}
+		$pkg = $dir . '/package.zip';
+		clearstatcache( true, $pkg );
+		$fail = function ( $code, $msg, $status, $data = array() ) use ( $job ) {
+			Shipcove_Jobs::log( $job['id'], 'error', $msg );
+			Shipcove_Jobs::update(
+				$job['id'],
+				array(
+					'status'      => 'failed',
+					'message'     => 'The package was rejected.',
+					'error'       => $msg,
+					'finished_at' => time(),
+				)
+			);
+			Shipcove_Storage::rrmdir( Shipcove_Storage::job_dir( $job['id'], false ) );
+			return new WP_Error( $code, $msg, array_merge( array( 'status' => $status ), $data ) );
+		};
+		if ( filesize( $pkg ) !== $job['total_size'] ) {
+			return $fail( 'shipcove_checksum_mismatch', 'The uploaded package has the wrong size.', 400 );
+		}
+		if ( ! hash_equals( $job['sha256'], hash_file( 'sha256', $pkg ) ) ) {
+			return $fail( 'shipcove_checksum_mismatch', 'The SHA-256 of the uploaded package does not match.', 400 );
+		}
+		$limits = self::limits();
+		$v      = new Shipcove_Package_Validator( $pkg, $limits, Shipcove_Runner::receiver_dirname() );
+		$res    = $v->validate();
+		if ( $res['ok'] && wp_json_encode( self::canonical( $res['manifest'] ) ) !== wp_json_encode( self::canonical( $job['manifest'] ) ) ) {
+			$v->problems[] = 'manifest.json in the package differs from the manifest sent when the deployment was created.';
+		}
+		if ( $v->problems ) {
+			return $fail( 'shipcove_invalid_package', 'The package is invalid: ' . implode( ' | ', array_slice( $v->problems, 0, 20 ) ), 422, array( 'problems' => array_slice( $v->problems, 0, 200 ) ) );
+		}
+		global $wp_version;
+		$warnings = $v->warnings;
+		$m        = $res['manifest'];
+		if ( isset( $m['wpVersion'] ) && version_compare( $m['wpVersion'], $wp_version, '>' ) ) {
+			$warnings[] = 'The package was made with WordPress ' . $m['wpVersion'] . '; production runs ' . $wp_version . '. The database will be upgraded on the next admin visit, which may require updating WordPress first.';
+		}
+		if ( isset( $m['phpVersion'] ) && version_compare( preg_replace( '/^(\d+\.\d+).*/', '$1', $m['phpVersion'] ), preg_replace( '/^(\d+\.\d+).*/', '$1', PHP_VERSION ), '>' ) ) {
+			$warnings[] = 'The site was built on PHP ' . $m['phpVersion'] . '; production runs PHP ' . PHP_VERSION . '. Some plugins or themes may need the newer version.';
+		}
+		$zip = new ZipArchive();
+		$zip->open( $pkg );
+		$entries = $zip->numFiles;
+		$zip->close();
+		$state             = $job['state'];
+		$state['package']  = array(
+			'dirs'    => $res['dirs'],
+			'files'   => $res['files'],
+			'bytes'   => $res['bytes'],
+			'total'   => $res['total'],
+			'entries' => $entries,
+		);
+		$state['warnings'] = $warnings;
+		Shipcove_Storage::rrmdir( $dir . '/chunks' );
+		Shipcove_Jobs::update(
+			$job['id'],
+			array(
+				'status'  => 'uploaded',
+				'message' => 'Package verified; ready to apply.',
+				'state'   => $state,
+			)
+		);
+		Shipcove_Jobs::log( $job['id'], 'info', 'Package verified: ' . $res['files'] . ' files (' . Shipcove_Util::human_bytes( $res['bytes'] ) . ') in ' . ( $res['dirs'] ? implode( ', ', $res['dirs'] ) : 'no folders' ) . '.' );
+		foreach ( $warnings as $w ) {
+			Shipcove_Jobs::log( $job['id'], 'warning', $w );
+		}
+		return rest_ensure_response(
+			array(
+				'id'       => $job['id'],
+				'status'   => 'uploaded',
+				'warnings' => $warnings,
+			)
+		);
+	}
+
+	public static function apply( WP_REST_Request $request ) {
+		list( $status, $body ) = Shipcove_Runner::drive( $request['id'] );
+		if ( is_wp_error( $body ) ) {
+			return $body;
+		}
+		$res = rest_ensure_response( $body );
+		$res->set_status( $status );
+		return $res;
+	}
+
+	public static function show( WP_REST_Request $request ) {
+		$job = self::job_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		return rest_ensure_response( Shipcove_Jobs::to_api( $job, true, (int) $request->get_param( 'logsAfter' ), $request->get_param( 'logLimit' ) ? (int) $request->get_param( 'logLimit' ) : 200 ) );
+	}
+
+	public static function index( WP_REST_Request $request ) {
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = $request->get_param( 'perPage' ) ? (int) $request->get_param( 'perPage' ) : 20;
+		list( $jobs, $total ) = Shipcove_Jobs::page( $page, $per_page );
+		$items = array();
+		foreach ( $jobs as $job ) {
+			$items[] = Shipcove_Jobs::to_api( $job );
+		}
+		return rest_ensure_response(
+			array(
+				'items'   => $items,
+				'total'   => $total,
+				'page'    => $page,
+				'perPage' => max( 1, min( 100, $per_page ) ),
+			)
+		);
+	}
+
+	public static function rollback( WP_REST_Request $request ) {
+		$job = self::job_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		if ( 'completed' !== $job['status'] ) {
+			return self::error( 'shipcove_bad_state', 'Only a completed deployment can be rolled back.', 409 );
+		}
+		$b = isset( $job['state']['backup'] ) ? $job['state']['backup'] : null;
+		if ( ! $b || empty( $b['available'] ) || empty( $b['filesAvailable'] ) ) {
+			return self::error( 'shipcove_backup_gone', 'The backup taken before this deployment is no longer available.', 410 );
+		}
+		if ( Shipcove_Legacy::backup_pending( $job['id'] ) ) {
+			return self::error( 'shipcove_busy', 'This backup is still being copied from WPShip Receiver. Open Settings > Shipcove on the site to let it finish, then try again.', 409 );
+		}
+		$active = Shipcove_Jobs::active();
+		if ( $active ) {
+			return self::error( 'shipcove_busy', 'Another job is in progress (' . $active['status'] . ').', 409, array( 'activeJob' => $active['id'] ) );
+		}
+		$new = Shipcove_Jobs::create(
+			array(
+				'kind'        => 'rollback',
+				'status'      => 'ready',
+				'key_id'      => (string) Shipcove_Auth::$key_id,
+				'rollback_of' => $job['id'],
+				'source_url'  => $job['target_url'],
+				'target_url'  => (string) Shipcove_Util::normalize_url( home_url() ),
+				'state'       => array( 'options' => array() ),
+				'message'     => 'Ready to roll back to the state before ' . $job['id'] . '.',
+			)
+		);
+		Shipcove_Jobs::log( $new['id'], 'info', 'Rollback created for deployment ' . $job['id'] . '.' );
+		$res = rest_ensure_response( Shipcove_Jobs::to_api( $new ) );
+		$res->set_status( 201 );
+		return $res;
+	}
+
+	public static function cancel( WP_REST_Request $request ) {
+		$job = self::job_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		if ( ! in_array( $job['status'], array( 'uploading', 'uploaded', 'ready' ), true ) ) {
+			return self::error( 'shipcove_bad_state', 'Only a job that has not started applying can be cancelled.', 409 );
+		}
+		Shipcove_Jobs::cancel( $job, 'Cancelled by the client.' );
+		return rest_ensure_response( Shipcove_Jobs::to_api( Shipcove_Jobs::get( $job['id'] ) ) );
+	}
+}

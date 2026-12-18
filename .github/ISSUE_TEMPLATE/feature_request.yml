@@ -1,11 +1,11 @@
 name: Feature request
-description: Suggest an idea or an improvement for WPShip.
+description: Suggest an idea or an improvement for Shipcove.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea. Please search [existing issues](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue) first; if someone has asked for the same thing, add your thoughts there instead.
+        Thanks for the idea. Please search [existing issues](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue) first; if someone has asked for the same thing, add your thoughts there instead.
   - type: textarea
     id: problem
     attributes:

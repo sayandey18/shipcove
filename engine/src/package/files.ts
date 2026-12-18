@@ -17,7 +17,7 @@ import { throwIfAborted } from '../errors';
  *    package stays small: unknown top-level wp-content entries, the receiver
  *    plugin itself, and executable files in media folders;
  *  - the site's own `.deployignore` file (gitignore syntax, the same file
- *    Studio honours), plus patterns the user adds in WPShip.
+ *    Studio honours), plus patterns the user adds in Shipcove.
  *
  * Symlinks that stay inside the site folder are followed and the target's
  * content is packaged, because the receiver rejects symlinks in a package.
@@ -205,7 +205,7 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
           continue;
         }
         if (filter.ignores(`${archivePath}/`)) {
-          skipped.push({ archivePath: `${archivePath}/`, reason: 'excluded by .deployignore or WPShip settings' });
+          skipped.push({ archivePath: `${archivePath}/`, reason: 'excluded by .deployignore or Shipcove settings' });
           continue;
         }
         const real = await realpath(full);
@@ -229,8 +229,9 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
           skipped.push({ archivePath, reason: 'WordPress Studio helper, not part of the site' });
           continue;
         }
-        if (/^wpship-.*\.php$/i.test(name)) {
-          skipped.push({ archivePath, reason: 'the production copy of WPShip is always kept' });
+        // wpship-*.php: the guard of WPShip Receiver, the receiver's old name.
+        if (/^(shipcove|wpship)-.*\.php$/i.test(name)) {
+          skipped.push({ archivePath, reason: 'the production copy of Shipcove is always kept' });
           continue;
         }
       }
@@ -239,7 +240,7 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
         continue;
       }
       if (filter.ignores(archivePath)) {
-        skipped.push({ archivePath, reason: 'excluded by .deployignore or WPShip settings' });
+        skipped.push({ archivePath, reason: 'excluded by .deployignore or Shipcove settings' });
         continue;
       }
       await addFile(resolved, archivePath);
@@ -256,14 +257,18 @@ export function isInside(root: string, real: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+/** The receiver plugin's folder, and its folder under the old name (WPShip Receiver). Never packaged. */
+const RECEIVER_DIRS = new Set(['shipcove-receiver', 'wpship-receiver']);
+
 function isRuleSkippedDir(top: string, archiveDir: string, name: string): boolean {
-  if (top === 'plugins' && archiveDir === 'wp-content/plugins' && name === 'wpship-receiver') return true;
+  if (top === 'plugins' && archiveDir === 'wp-content/plugins' && RECEIVER_DIRS.has(name)) return true;
   if (top === 'mu-plugins' && archiveDir === 'wp-content/mu-plugins' && name === 'sqlite-database-integration') return true;
   return false;
 }
 
 function ruleSkipReason(top: string, name: string): string {
-  if (name === 'wpship-receiver') return 'the production copy of WPShip is always kept';
+  if (name === 'shipcove-receiver') return 'the production copy of Shipcove is always kept';
+  if (name === 'wpship-receiver') return 'WPShip Receiver, the old name of the Shipcove receiver, is not deployed';
   if (top === 'mu-plugins') return 'WordPress Studio helper, not part of the site';
   return 'excluded';
 }

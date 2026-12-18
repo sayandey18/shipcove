@@ -1,6 +1,6 @@
 # DESIGN.md
 
-The design system and UI rules for the WPShip desktop app (`app/`). Read this
+The design system and UI rules for the Shipcove desktop app (`app/`). Read this
 before changing anything a user sees. The code is the source of truth for
 values; this file explains them and says how to use them.
 
@@ -20,7 +20,7 @@ values; this file explains them and says how to use them.
    rolled back. Say this near every action that replaces production.
 3. **Plain words.** The user is not a developer. Name things by what they
    mean ("Upload to the server", "Switch production over"), never by internal names.
-   WPShip works with any host, so never name a hosting control panel (Plesk,
+   Shipcove works with any host, so never name a hosting control panel (Plesk,
    cPanel) in the app: say "target host", "live site" or "the server".
 4. **Always show the way forward.** Every blocked, empty or failed state says
    what to do next and offers the button to do it.
@@ -103,20 +103,20 @@ Uppercase is used only for small `text-caption` section labels ("CURRENT STEP",
 ### Theme
 
 Light and dark are both first-class. `theme.ts` stores the choice in
-`localStorage` (`wpship.theme`), puts `.dark` on `<html>`, falls back to the
+`localStorage` (`shipcove.theme`), puts `.dark` on `<html>`, falls back to the
 system setting, and tells the main process so the title bar matches. Dark
 styles use the `dark:` variant (`@custom-variant dark`). Check every change in
 both themes.
 
 ## Logo
 
-The WPShip logo is a sailboat whose two sails meet in a point like an up
+The Shipcove logo is a sailboat whose two sails meet in a point like an up
 arrow: a site setting off from your computer to the live server. It sits on a
 rounded indigo tile.
 
-- Master: [`brand/wpship-logo.svg`](brand/wpship-logo.svg) (512 × 512 tile,
+- Master: [`brand/shipcove-logo.svg`](brand/shipcove-logo.svg) (512 × 512 tile,
   gradient `#6366f1` → `#4338ca`, white sails and hull, the left sail at 78 %).
-  [`brand/wpship-mark.svg`](brand/wpship-mark.svg) is the boat alone in
+  [`brand/shipcove-mark.svg`](brand/shipcove-mark.svg) is the boat alone in
   `currentColor`, for one-colour uses.
 - The logo keeps its own colours in light and dark; it is the one place where
   fixed brand colours are allowed. Do not recolour, outline, stretch or add
@@ -125,9 +125,9 @@ rounded indigo tile.
   the Windows icon (16–256 px in `installer/resources/icon.ico`) and the window
   icon (`app/src/renderer/public/icon.png`).
 - In the app use `<Logo size={…} />` from `App.tsx`; it loads
-  `app/src/renderer/assets/wpship-logo.svg` as a file (the CSP allows images
+  `app/src/renderer/assets/shipcove-logo.svg` as a file (the CSP allows images
   from the app itself). The plugin draws the same shapes inline
-  (`WPShip_Admin::logo()`).
+  (`Shipcove_Admin::logo()`).
 - To change it, edit the master and run `python3 brand/build-icons.py`, which
   redraws every size from the vector and copies the SVG into the app. Update
   the inline copy in `class-admin.php` by hand (and bump the plugin).
@@ -142,8 +142,8 @@ of the December 2026 redesign).
   a 40 px custom strip in `bg-chrome` (`app-drag`; anything clickable inside it
   needs `app-no-drag`). `main.ts` paints the native title bar buttons in the
   same colour (`TITLE_BAR`); a unit test keeps the two in step.
-- **Sidebar** 240 px (`w-60`), `bg-chrome`, no border. Top: the 32 px WPShip
-  logo (see [Logo](#logo)), "WPShip" and "Studio → Live site". Then
+- **Sidebar** 240 px (`w-60`), `bg-chrome`, no border. Top: the 32 px Shipcove
+  logo (see [Logo](#logo)), "Shipcove" and "Studio → Live site". Then
   **Studio sites**: a small heading with a `+` button ("Add a site folder",
   opens the folder picker) and one row per site: a two-letter avatar
   (`SiteAvatar`), the name, and "SQLite · WordPress x.y" or "Publishing…" with
@@ -349,7 +349,7 @@ Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" (now
 - The renderer runs under a strict CSP (`app/src/renderer/index.html`): no inline scripts,
   no remote fonts, images or styles, no `eval`. Vite is set to never inline
   assets (`assetsInlineLimit: 0`).
-- The renderer talks only to `window.wpship`. Links open through the main
+- The renderer talks only to `window.shipcove`. Links open through the main
   process, which allows only `https:` URLs.
 - Secrets are entered once and never displayed again (`SecretField`, `hasSecret`).
 
@@ -367,15 +367,15 @@ Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" (now
 
 ## Plugin admin page and visitor page
 
-The plugin's Settings › WPShip page (`plugin/wpship-receiver/includes/class-admin.php`,
+The plugin's Settings › Shipcove page (`plugin/shipcove-receiver/includes/class-admin.php`,
 `assets/admin.css`) follows the same Studio frame direction, translated into
 wp-admin:
 
 - A white header band, centred like WordPress's Site Health screen: the logo
-  at 32 px, "WPShip Receiver" at 23 px regular, the status badge ("Ready to
+  at 32 px, "Shipcove Receiver" at 23 px regular, the status badge ("Ready to
   receive deployments" or "N problems to fix"), and four tabs: Status, Access
   keys, Maintenance and Deployments. The tabs are plain links
-  (`?page=wpship-receiver&tab=keys`), so the page works without JavaScript.
+  (`?page=shipcove-receiver&tab=keys`), so the page works without JavaScript.
   The current tab has a 3 px indigo underline; a small warning dot marks
   Status when a check fails and Maintenance while maintenance mode is on.
 - Below it, one centred column (860 px) of sections: a 16 px semibold title,
@@ -387,8 +387,8 @@ wp-admin:
   every tab while maintenance mode is on. The end-to-end suite looks for that
   button and for "Maintenance mode turned off." after pressing it.
 
-The page visitors see during a deployment (`mu/wpship-guard.php`) is a plain
+The page visitors see during a deployment (`mu/shipcove-guard.php`) is a plain
 white page (`#1e1e1e` in dark mode) with the boat mark in indigo, "We are
-updating this site.", one line under it, and "Powered by WPShip". It is
+updating this site.", one line under it, and "Powered by Shipcove". It is
 self-contained: no WordPress functions, fonts or files. Tests look for the
 exact sentence "We are updating this site."

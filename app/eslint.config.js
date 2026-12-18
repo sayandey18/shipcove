@@ -13,7 +13,7 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // The renderer must go through window.wpship, never Electron or Node.
+      // The renderer must go through window.shipcove, never Electron or Node.
       'no-restricted-imports': ['error', { patterns: ['electron', 'node:*', '../main/*', '../../main/*'] }],
     },
   },

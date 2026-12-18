@@ -34,19 +34,19 @@
   can recover it. That person already controls the site.
 - On Windows the secret is encrypted with DPAPI for your Windows account. On
   Linux it is encrypted with a key kept in your desktop keyring (GNOME Keyring
-  or KWallet); WPShip refuses to save secrets when no keyring is available.
+  or KWallet); Shipcove refuses to save secrets when no keyring is available.
   Malware running as you can still read it.
 - The Studio site is the source of truth: a compromised local site becomes a
   compromised production site on the next publish.
 
 ## Recommendations
 
-- Keep the default HTTPS-only behavior; never set `WPSHIP_ALLOW_INSECURE` on a live site.
-- Keep your host's backups (or another off-site backup) as well: WPShip's backups
+- Keep the default HTTPS-only behavior; never set `SHIPCOVE_ALLOW_INSECURE` on a live site.
+- Keep your host's backups (or another off-site backup) as well: Shipcove's backups
   live on the same server and are pruned to the 3 most recent.
 - If you publish with production users replaced by Studio's, make sure the
   Studio admin password is a strong one, because it becomes the production password.
-- Revoke the key in *Settings → WPShip* if a laptop is lost.
+- Revoke the key in *Settings → Shipcove* if a laptop is lost.
 
 ## Reporting a problem
 

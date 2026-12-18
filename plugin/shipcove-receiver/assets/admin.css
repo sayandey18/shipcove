@@ -1,0 +1,1079 @@
+/*
+ * Shipcove Receiver: Settings › Shipcove. The Studio frame redesign (concept A):
+ * a centred header with tabs, like WordPress's own Site Health screen, then
+ * one column of flat panels. Colour tokens follow DESIGN.md. Buttons keep
+ * WordPress's own blue so the page feels part of wp-admin; the indigo accent
+ * is the logo, the boat mark and the current tab.
+ * Everything is scoped to .shipcove-admin.
+ */
+
+.shipcove-admin {
+	--wps-surface: #fff;
+	--wps-surface-2: #f2f4f7;
+	--wps-line: #dcdcde;
+	--wps-line-soft: #f0f0f1;
+	--wps-ink: #0b1220;
+	--wps-ink-2: #475467;
+	--wps-ink-3: #667085;
+	--wps-ink-4: #98a2b3;
+	--wps-primary: #4f46e5;
+	--wps-primary-tint: #eef2ff;
+	--wps-primary-ink: #4338ca;
+	--wps-success: #12b76a;
+	--wps-success-tint: #e7f8f0;
+	--wps-success-ink: #067647;
+	--wps-success-line: #75e0a7;
+	--wps-warning: #f79009;
+	--wps-warning-tint: #fef4e6;
+	--wps-warning-ink: #93370d;
+	--wps-warning-line: #fcd9a8;
+	--wps-danger: #f04438;
+	--wps-danger-tint: #feeceb;
+	--wps-danger-ink: #b42318;
+	--wps-danger-line: #f9b4ae;
+	--wps-info-tint: #f0f9ff;
+	--wps-info-ink: #026aa2;
+	--wps-wp-blue: #2271b1;
+	--wps-wp-blue-hover: #135e96;
+	--wps-wp-red: #d63638;
+	--wps-wp-red-hover: #b32d2e;
+	--wps-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	margin: 0 0 0 -20px;
+	color: var(--wps-ink);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.shipcove-admin *,
+.shipcove-admin *::before,
+.shipcove-admin *::after {
+	box-sizing: border-box;
+}
+
+.shipcove-admin p {
+	font-size: 14px;
+	margin: 0;
+}
+
+.shipcove-icon {
+	flex: none;
+	display: inline-block;
+	vertical-align: middle;
+}
+
+.shipcove-mono,
+.shipcove-admin code {
+	font-family: var(--wps-mono);
+	font-size: 12px;
+	background: none;
+	padding: 0;
+	margin: 0;
+	color: inherit;
+}
+
+.shipcove-muted {
+	color: var(--wps-ink-3);
+}
+
+.shipcove-strong {
+	font-weight: 500;
+}
+
+.shipcove-right {
+	text-align: right;
+}
+
+.shipcove-nowrap {
+	white-space: nowrap;
+}
+
+/* Header band and tabs ------------------------------------------------- */
+
+.shipcove-band {
+	background: var(--wps-surface);
+	border-bottom: 1px solid var(--wps-line);
+	text-align: center;
+	padding-top: 22px;
+}
+
+.shipcove-band__title {
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.shipcove-logo {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+}
+
+.shipcove-logo__svg {
+	display: block;
+	width: 32px;
+	height: 32px;
+}
+
+.shipcove-admin h1.shipcove-title {
+	margin: 0;
+	padding: 0;
+	font-size: 23px;
+	line-height: 32px;
+	font-weight: 400;
+	color: #1d2327;
+}
+
+.shipcove-band__status {
+	display: flex;
+	justify-content: center;
+	margin: 10px 0 4px;
+}
+
+.shipcove-tabs {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.shipcove-admin .shipcove-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 14px 14px 11px;
+	border-bottom: 3px solid transparent;
+	color: #3c434a;
+	font-size: 14px;
+	line-height: 20px;
+	text-decoration: none;
+}
+
+.shipcove-admin .shipcove-tab:hover {
+	color: var(--wps-primary-ink);
+}
+
+.shipcove-admin .shipcove-tab.is-current {
+	border-bottom-color: var(--wps-primary);
+	color: #1d2327;
+	font-weight: 600;
+}
+
+.shipcove-admin .shipcove-tab:focus {
+	box-shadow: none;
+}
+
+.shipcove-admin .shipcove-tab:focus-visible {
+	outline: 2px solid var(--wps-wp-blue);
+	outline-offset: -2px;
+}
+
+.shipcove-tab__dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--wps-warning);
+}
+
+/* Body ------------------------------------------------------------------ */
+
+.shipcove-admin .wrap.shipcove-body {
+	max-width: 860px;
+	margin: 0 auto;
+	padding: 24px 20px 40px;
+}
+
+.shipcove-lede {
+	margin-bottom: 24px !important;
+	color: var(--wps-ink-2);
+	line-height: 21px !important;
+}
+
+/* Badges ---------------------------------------------------------------- */
+
+.shipcove-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+	padding: 0 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.shipcove-badge--square {
+	border-radius: 4px;
+	padding: 0 7px;
+	font-weight: 400;
+	font-size: 13px;
+}
+
+.shipcove-badge--success { background: var(--wps-success-tint); color: var(--wps-success-ink); }
+.shipcove-badge--warning { background: var(--wps-warning-tint); color: var(--wps-warning-ink); }
+.shipcove-badge--danger  { background: var(--wps-danger-tint); color: var(--wps-danger-ink); }
+.shipcove-badge--info    { background: var(--wps-info-tint); color: var(--wps-wp-blue); }
+.shipcove-badge--neutral { background: var(--wps-surface-2); color: var(--wps-ink-2); }
+
+.shipcove-badge--dot::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--wps-warning);
+}
+
+/* Banners and notices --------------------------------------------------- */
+
+.shipcove-admin .notice.shipcove-notice {
+	margin: 0 0 16px;
+}
+
+.shipcove-banner {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin: 0 0 16px;
+	padding: 10px 16px 10px 14px;
+	border: 1px solid;
+	border-left-width: 4px;
+	border-radius: 4px;
+}
+
+.shipcove-banner--warning {
+	background: var(--wps-warning-tint);
+	border-color: var(--wps-warning-line);
+	border-left-color: var(--wps-warning);
+	color: var(--wps-warning-ink);
+}
+
+.shipcove-banner--success {
+	background: var(--wps-success-tint);
+	border-color: var(--wps-success-line);
+	border-left-color: var(--wps-success);
+	color: var(--wps-success-ink);
+	padding-top: 9px;
+	padding-bottom: 9px;
+}
+
+.shipcove-banner__body {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.shipcove-banner__body p {
+	color: var(--wps-ink-2);
+}
+
+.shipcove-admin .shipcove-banner__title {
+	font-weight: 600;
+	color: var(--wps-ink);
+}
+
+.shipcove-banner--success .shipcove-banner__title {
+	color: var(--wps-success-ink);
+}
+
+.shipcove-banner__action {
+	flex: none;
+}
+
+/* Sections and panels -------------------------------------------------- */
+
+.shipcove-section {
+	margin: 0 0 32px;
+	min-width: 0;
+}
+
+.shipcove-section__head {
+	margin: 0 0 12px;
+}
+
+.shipcove-section__head--row {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.shipcove-section__title-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.shipcove-admin h2.shipcove-section__title {
+	margin: 0;
+	padding: 0;
+	font-size: 16px;
+	line-height: 24px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.shipcove-admin .shipcove-section__lead {
+	margin-top: 2px;
+	color: #50575e;
+}
+
+.shipcove-panel {
+	margin: 0 0 12px;
+	background: var(--wps-surface);
+	border: 1px solid var(--wps-line);
+	border-radius: 4px;
+	min-width: 0;
+}
+
+.shipcove-panel:last-child {
+	margin-bottom: 0;
+}
+
+.shipcove-rows {
+	padding: 0;
+	list-style: none;
+}
+
+.shipcove-rows li {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0;
+	padding: 11px 16px;
+	border-top: 1px solid var(--wps-line-soft);
+	line-height: 20px;
+}
+
+.shipcove-rows li:first-child {
+	border-top: 0;
+}
+
+.shipcove-rows .shipcove-icon {
+	margin-top: 2px;
+	color: var(--wps-ink-3);
+}
+
+/* What visitors see ------------------------------------------------------ */
+
+.shipcove-preview {
+	padding: 36px 24px;
+	text-align: center;
+}
+
+.shipcove-mark {
+	display: block;
+	margin: 0 auto 12px;
+	color: var(--wps-primary);
+}
+
+.shipcove-admin .shipcove-preview__title {
+	font-size: 18px;
+	line-height: 26px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.shipcove-admin .shipcove-preview__text {
+	margin-top: 4px;
+	color: #646970;
+}
+
+/* Server checks --------------------------------------------------------- */
+
+.shipcove-checklist {
+	padding: 0;
+	list-style: none;
+}
+
+.shipcove-check {
+	display: flex;
+	align-items: flex-start;
+	gap: 11px;
+	margin: 0;
+	padding: 10px 16px;
+	border-top: 1px solid var(--wps-line-soft);
+	line-height: 22px;
+	color: var(--wps-ink);
+}
+
+.shipcove-check:first-child {
+	border-top: 0;
+}
+
+.shipcove-check > .shipcove-icon {
+	margin-top: 3px;
+	color: var(--wps-success);
+}
+
+.shipcove-check--fail {
+	background: var(--wps-danger-tint);
+	color: var(--wps-danger-ink);
+	line-height: 20px;
+}
+
+.shipcove-check--fail > .shipcove-icon {
+	margin-top: 3px;
+	color: var(--wps-danger-ink);
+}
+
+.shipcove-check--fail strong {
+	font-weight: 600;
+}
+
+.shipcove-check__hint {
+	display: block;
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.shipcove-limits {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.shipcove-limit {
+	padding: 10px 14px;
+	border-left: 1px solid var(--wps-line-soft);
+	min-width: 0;
+}
+
+.shipcove-limit:first-child {
+	border-left: 0;
+}
+
+.shipcove-limit dt {
+	font-size: 12px;
+	line-height: 16px;
+	color: #646970;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.shipcove-limit dd {
+	margin: 2px 0 0;
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 600;
+	color: var(--wps-ink);
+}
+
+.shipcove-kv {
+	padding: 6px 16px;
+}
+
+.shipcove-kv__row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 34px;
+}
+
+.shipcove-kv__row dt {
+	flex: 0 0 96px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.shipcove-kv__row dd {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+}
+
+.shipcove-ellipsis {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.shipcove-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--wps-wp-blue);
+	cursor: pointer;
+}
+
+.shipcove-icon-button:hover {
+	background: var(--wps-surface-2);
+	color: var(--wps-wp-blue-hover);
+}
+
+/* Connect steps --------------------------------------------------------- */
+
+.shipcove-connect {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	padding: 16px;
+}
+
+.shipcove-steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 13px;
+}
+
+.shipcove-steps li {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	line-height: 20px;
+}
+
+.shipcove-step-num {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--wps-info-tint);
+	color: var(--wps-wp-blue-hover);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* Buttons --------------------------------------------------------------- */
+
+.shipcove-admin .button.shipcove-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	padding: 0 14px;
+	font-size: 14px;
+	line-height: 30px;
+	border-radius: 3px;
+}
+
+.shipcove-admin .button.shipcove-button-outline {
+	background: #fff;
+	border-color: var(--wps-wp-blue);
+	color: var(--wps-wp-blue);
+}
+
+.shipcove-admin .button.shipcove-button-outline:hover,
+.shipcove-admin .button.shipcove-button-outline:focus {
+	background: #f6f7f7;
+	border-color: var(--wps-wp-blue-hover);
+	color: var(--wps-wp-blue-hover);
+}
+
+.shipcove-admin .button.shipcove-button-danger {
+	background: var(--wps-wp-red-hover);
+	border-color: var(--wps-wp-red-hover);
+	color: #fff;
+}
+
+.shipcove-admin .button.shipcove-button-danger:hover,
+.shipcove-admin .button.shipcove-button-danger:focus {
+	background: #8a2424;
+	border-color: #8a2424;
+	color: #fff;
+}
+
+.shipcove-admin .button.shipcove-button[aria-disabled="true"] {
+	background: #f0f0f1;
+	border-color: #dcdcde;
+	color: #a7aaad;
+	cursor: default;
+	pointer-events: none;
+}
+
+.shipcove-link-danger {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--wps-wp-red-hover);
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.shipcove-link-danger:hover {
+	color: #8a2424;
+	text-decoration: underline;
+}
+
+/* Tables ---------------------------------------------------------------- */
+
+.shipcove-table-wrap {
+	overflow-x: auto;
+}
+
+.shipcove-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+}
+
+.shipcove-table th {
+	padding: 9px 12px;
+	background: var(--wps-surface);
+	border-bottom: 1px solid var(--wps-line);
+	font-size: 13px;
+	font-weight: 500;
+	text-align: left;
+	color: var(--wps-ink-2);
+	white-space: nowrap;
+}
+
+.shipcove-table th.shipcove-right {
+	text-align: right;
+}
+
+.shipcove-table td {
+	padding: 6px 12px;
+	height: 38px;
+	border-bottom: 1px solid var(--wps-line);
+	vertical-align: middle;
+}
+
+.shipcove-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.shipcove-table tbody tr:nth-child(even) td {
+	background: #f6f7f7;
+}
+
+.shipcove-table td {
+	border-bottom-color: var(--wps-line-soft);
+}
+
+.shipcove-table--compact td {
+	height: 30px;
+	padding-top: 3px;
+	padding-bottom: 3px;
+	font-size: 13px;
+}
+
+.shipcove-message {
+	min-width: 200px;
+}
+
+.shipcove-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 1px 4px 1px 7px;
+	border: 1px solid var(--wps-line);
+	border-radius: 4px;
+	background: var(--wps-surface-2);
+	white-space: nowrap;
+}
+
+.shipcove-chip .shipcove-mono {
+	font-size: 11px;
+}
+
+.shipcove-chip__copy {
+	display: inline-flex;
+	padding: 2px;
+	border: 0;
+	background: none;
+	color: var(--wps-wp-blue);
+	cursor: pointer;
+}
+
+.shipcove-chip__copy .shipcove-icon {
+	width: 13px;
+	height: 13px;
+}
+
+.shipcove-stack {
+	display: inline-flex;
+	flex-direction: column;
+	font-size: 13px;
+	line-height: 15px;
+}
+
+.shipcove-stack .shipcove-mono {
+	font-size: 11px;
+}
+
+.shipcove-foot-note {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px !important;
+	font-size: 13px !important;
+	color: var(--wps-ink-2);
+}
+
+.shipcove-foot-note .shipcove-icon {
+	color: var(--wps-wp-blue);
+}
+
+/* Empty states ---------------------------------------------------------- */
+
+.shipcove-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	padding: 28px 16px 30px;
+}
+
+.shipcove-empty__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	margin-bottom: 10px;
+	border-radius: 50%;
+	background: var(--wps-info-tint);
+	color: var(--wps-wp-blue);
+}
+
+.shipcove-admin .shipcove-empty__title {
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--wps-ink);
+}
+
+.shipcove-empty__text {
+	margin-top: 4px !important;
+	color: var(--wps-ink-2);
+}
+
+.shipcove-inline-form {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 16px;
+}
+
+.shipcove-inline-form label {
+	font-weight: 600;
+}
+
+.shipcove-admin input.shipcove-input {
+	width: 256px;
+	max-width: 100%;
+	min-height: 34px;
+	padding: 0 10px;
+	border: 1px solid #8c8f94;
+	border-radius: 3px;
+	font-size: 14px;
+}
+
+.shipcove-admin input.shipcove-input--full {
+	width: 100%;
+}
+
+/* Dialogs --------------------------------------------------------------- */
+
+.shipcove-modal {
+	position: fixed;
+	inset: 0;
+	z-index: 100050;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+}
+
+.shipcove-modal[hidden] {
+	display: none;
+}
+
+.shipcove-modal__scrim {
+	position: absolute;
+	inset: 0;
+	background: rgb(16 24 40 / 45%);
+}
+
+.shipcove-modal__box {
+	position: relative;
+	width: 100%;
+	max-width: 520px;
+	max-height: calc(100vh - 48px);
+	overflow-y: auto;
+	padding: 24px;
+	border-radius: 8px;
+	background: var(--wps-surface);
+	box-shadow: 0 20px 40px rgb(16 24 40 / 18%), 0 4px 8px rgb(16 24 40 / 8%);
+}
+
+.shipcove-modal__box:focus {
+	outline: none;
+}
+
+.shipcove-modal__box--wide {
+	max-width: 640px;
+}
+
+.shipcove-modal__box--narrow {
+	max-width: 464px;
+}
+
+.shipcove-modal__head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.shipcove-admin h2.shipcove-modal__title {
+	margin: 0;
+	padding: 0;
+	font-size: 22px;
+	line-height: 30px;
+	font-weight: 600;
+	color: var(--wps-ink);
+}
+
+.shipcove-tile {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 38px;
+	height: 38px;
+	border-radius: 8px;
+}
+
+.shipcove-tile--info {
+	background: var(--wps-info-tint);
+	color: var(--wps-wp-blue);
+}
+
+.shipcove-tile--danger {
+	background: var(--wps-danger-tint);
+	color: var(--wps-danger-ink);
+}
+
+.shipcove-modal__text {
+	margin-bottom: 16px !important;
+	color: var(--wps-ink-2);
+	line-height: 22px !important;
+}
+
+.shipcove-callout {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 16px;
+	padding: 8px 12px;
+	border-radius: 4px;
+	font-size: 14px;
+}
+
+.shipcove-callout--warning {
+	background: #fcf3d9;
+	color: var(--wps-warning-ink);
+}
+
+.shipcove-callout strong {
+	font-weight: 600;
+}
+
+.shipcove-field-label {
+	display: block;
+	margin-bottom: 8px;
+	font-weight: 600;
+}
+
+.shipcove-admin textarea.shipcove-conn {
+	display: block;
+	width: 100%;
+	margin: 0 0 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--wps-line);
+	border-radius: 4px;
+	background: #f6f7f7;
+	font-size: 13px;
+	line-height: 19px;
+	word-break: break-all;
+	resize: none;
+	color: var(--wps-ink);
+}
+
+.shipcove-values {
+	margin: 18px 0 0;
+	border: 1px solid var(--wps-line);
+	border-radius: 4px;
+}
+
+.shipcove-values__row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 45px;
+	padding: 5px 12px;
+}
+
+.shipcove-values__row + .shipcove-values__row {
+	border-top: 1px solid var(--wps-line);
+}
+
+.shipcove-values__row dt {
+	flex: 0 0 72px;
+	font-weight: 600;
+}
+
+.shipcove-values__value {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.shipcove-values__actions {
+	display: flex;
+	gap: 8px;
+	margin: 0;
+}
+
+.shipcove-square-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 32px;
+	padding: 0;
+	border: 1px solid #c3c4c7;
+	border-radius: 3px;
+	background: #fff;
+	color: var(--wps-wp-blue);
+	cursor: pointer;
+}
+
+.shipcove-square-button:hover {
+	border-color: var(--wps-wp-blue);
+	background: #f6f7f7;
+}
+
+.shipcove-reveal-hide,
+.shipcove-revealed .shipcove-reveal-show {
+	display: none;
+}
+
+.shipcove-revealed .shipcove-reveal-hide {
+	display: inline-flex;
+}
+
+.shipcove-secret {
+	letter-spacing: .08em;
+}
+
+.shipcove-revealed-text {
+	letter-spacing: 0;
+}
+
+.shipcove-modal__foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 20px;
+}
+
+.shipcove-modal__foot--split {
+	justify-content: space-between;
+	padding-top: 18px;
+	border-top: 1px solid var(--wps-line);
+}
+
+.shipcove-check-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.shipcove-copied {
+	color: var(--wps-success-ink) !important;
+}
+
+.shipcove-noscript-revoke {
+	display: inline-flex;
+	gap: 8px;
+	align-items: center;
+}
+
+/* Without JavaScript, buttons that only work with it are hidden. */
+.shipcove-admin:not(.shipcove-js) .shipcove-needs-js,
+.shipcove-admin:not(.shipcove-js) .shipcove-js-only {
+	display: none !important;
+}
+
+body.shipcove-modal-open {
+	overflow: hidden;
+}
+
+/* Focus ----------------------------------------------------------------- */
+
+.shipcove-icon-button:focus-visible,
+.shipcove-chip__copy:focus-visible,
+.shipcove-square-button:focus-visible,
+.shipcove-link-danger:focus-visible {
+	outline: 2px solid var(--wps-wp-blue);
+	outline-offset: 1px;
+	box-shadow: none;
+}
+
+/* Narrow screens -------------------------------------------------------- */
+
+@media (max-width: 782px) {
+	.shipcove-admin {
+		margin-left: -10px;
+	}
+
+	.shipcove-admin .wrap.shipcove-body {
+		padding: 16px 12px 32px;
+	}
+
+	.shipcove-admin .shipcove-tab {
+		padding: 12px 10px 9px;
+	}
+
+	.shipcove-limits {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.shipcove-limit:nth-child(odd) {
+		border-left: 0;
+	}
+
+	.shipcove-limit:nth-child(n + 3) {
+		border-top: 1px solid var(--wps-line-soft);
+	}
+
+	.shipcove-banner {
+		flex-wrap: wrap;
+	}
+
+	.shipcove-modal {
+		padding: 12px;
+	}
+
+	.shipcove-modal__box {
+		padding: 18px;
+	}
+}

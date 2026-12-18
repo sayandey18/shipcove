@@ -1,10 +1,14 @@
-# electron-builder configuration for the WPShip desktop packages: the Windows
+# electron-builder configuration for the Shipcove desktop packages: the Windows
 # installer (installer/build-win.mjs) and the Linux .deb and AppImage
 # (installer/build-linux.mjs). Both run it with --projectDir app, so paths
 # below are relative to app/.
-appId: io.github.sayanmatrix.wpship
-productName: WPShip
-copyright: Copyright © WPShip contributors
+# Changed with the rename from WPShip, which had its own app id. Windows
+# keys the installed app by this id, so Shipcove installs next to WPShip rather
+# than over it: uninstall WPShip first (docs/SETUP.md). Saved targets and
+# settings are copied on Shipcove's first start (app/src/main/legacy-migration.ts).
+appId: io.github.sayandey18.shipcove
+productName: Shipcove
+copyright: Copyright © Sayan Dey and Shipcove contributors
 
 directories:
   output: ../dist-installer
@@ -22,8 +26,8 @@ files:
 
 # The receiver plugin ZIP travels with the app so it can be handed to the user.
 extraResources:
-  - from: ../installer/.staging/wpship-receiver.zip
-    to: wpship-receiver.zip
+  - from: ../installer/.staging/shipcove-receiver.zip
+    to: shipcove-receiver.zip
 
 asar: true
 # Native modules and the engine's worker scripts must be readable as real files.
@@ -34,9 +38,9 @@ win:
   target:
     - target: nsis
       arch: [x64]
-  artifactName: WPShip-Setup-${version}.${ext}
+  artifactName: Shipcove-Setup-${version}.${ext}
   # Not code-signed by default. build-win.mjs adds signing only when
-  # WPSHIP_SIGN_COMMAND is set (docs/CODE-SIGNING.md); the anchor line below is
+  # SHIPCOVE_SIGN_COMMAND is set (docs/CODE-SIGNING.md); the anchor line below is
   # where it goes. Without a certificate, electron-builder still edits the exe
   # resources (icon from ../installer/resources/icon.ico, version info).
   signAndEditExecutable: true
@@ -48,7 +52,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: WPShip
+  shortcutName: Shipcove
   deleteAppDataOnUninstall: false
 
 linux:
@@ -57,7 +61,7 @@ linux:
       arch: [x64]
     - target: AppImage
       arch: [x64]
-  executableName: wpship
+  executableName: shipcove
   # Electron takes the window class from desktopName in app/package.json, so the
   # running window joins its launcher icon.
   syncDesktopName: true
@@ -65,18 +69,23 @@ linux:
   category: Development
   synopsis: Publish WordPress Studio sites to a live WordPress site
   description: >-
-    WPShip publishes a WordPress site from WordPress Studio to a live
+    Shipcove publishes a WordPress site from WordPress Studio to a live
     WordPress site on any host over HTTPS, backs up the live site first and
     can roll a publish back.
-  maintainer: WPShip contributors
-  vendor: WPShip contributors
+  maintainer: Shipcove contributors
+  vendor: Shipcove contributors
   desktop:
     entry:
       Comment: Publish WordPress Studio sites to a live WordPress site
 
 deb:
-  artifactName: WPShip-${version}-amd64.${ext}
-  packageName: wpship
+  artifactName: Shipcove-${version}-amd64.${ext}
+  packageName: shipcove
+  # Shipcove was called WPShip up to 0.5.0 (package "wpship"). Installing this
+  # package replaces that one instead of sitting next to it.
+  fpm:
+    - --conflicts=wpship
+    - --replaces=wpship
   # Saved secrets are encrypted with the desktop keyring (Secret Service:
   # GNOME Keyring, KWallet). Without one the app refuses to save secrets.
   depends:
@@ -93,6 +102,6 @@ deb:
     - gnome-keyring | kwalletmanager
 
 appImage:
-  artifactName: WPShip-${version}-x86_64.${ext}
+  artifactName: Shipcove-${version}-x86_64.${ext}
 
 publish: null

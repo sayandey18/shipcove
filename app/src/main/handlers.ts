@@ -158,7 +158,7 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
           "This build doesn't include the receiver plugin ZIP.",
           'The installed app bundles it (Windows installer, Linux .deb or AppImage). In a development build, make it with installer/scripts/build-plugin-zip.sh.',
         );
-      const dest = await deps.pickSaveFile('wpship-receiver.zip');
+      const dest = await deps.pickSaveFile('shipcove-receiver.zip');
       if (!dest) return null;
       await fs.copyFile(source, dest);
       return dest;
@@ -174,7 +174,7 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       const text = (await deps.readClipboardText()).trim();
       if (!text) return { status: 'empty' };
       // Only a connection string crosses to the page; anything else on the clipboard stays here.
-      if (!text.startsWith('wpship1.') || text.length > 4096) return { status: 'other' };
+      if (!text.startsWith('shipcove1.') || text.length > 4096) return { status: 'other' };
       return { status: 'found', text };
     },
 

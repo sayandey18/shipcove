@@ -6,8 +6,8 @@ should work in theory. It is updated with each release.
 ## Testing coverage
 
 - **Real hosting control panels are not part of the automated tests.** The
-  owner has published with WPShip to a real Plesk server, and nothing in
-  WPShip depends on Plesk: the plugin needs only WordPress, PHP and HTTPS, so
+  owner has published with Shipcove to a real Plesk server, and nothing in
+  Shipcove depends on Plesk: the plugin needs only WordPress, PHP and HTTPS, so
   cPanel and other panels work the same way. The end-to-end suite runs against a
   Plesk-like stack (nginx TLS proxy in front of Apache + PHP 8.2, MySQL 8.0,
   shared-hosting PHP limits) in Docker on Linux. Real Plesk differences that
@@ -62,7 +62,7 @@ should work in theory. It is updated with each release.
   is covered by the plugin's unit tests, not by a full publish in the
   end-to-end suite. New installs keep their backups in the domain's `private`
   folder, one folder per site. A site that already had plugin 1.0.0 keeps the
-  data folder 1.0.0 chose (usually a protected `wp-content/wpship-data-…`
+  data folder 1.0.0 chose (usually a protected `wp-content/shipcove-data-…`
   folder), except a `private` folder inside the document root shared with
   neighbouring sites: that one is left behind on upgrade, so backups made
   before the upgrade can no longer be rolled back to from the app.
@@ -70,7 +70,7 @@ should work in theory. It is updated with each release.
 - During the few seconds of the swap, visitors see a maintenance page, but
   administrators (users who can manage options) do not: they can keep using the
   site and wp-admin, so they may briefly see it half-updated. This is what lets
-  them turn maintenance mode off under Settings → WPShip if a publish is
+  them turn maintenance mode off under Settings → Shipcove if a publish is
   interrupted. A logged-out request to wp-admin is sent to the login page.
 
 ## Distribution
@@ -81,6 +81,11 @@ should work in theory. It is updated with each release.
   made. The options and costs, and how to switch signing on in the build, are
   in [CODE-SIGNING.md](CODE-SIGNING.md).
 - No automatic updates; install new versions over the old one.
+- **Moving from WPShip (0.5.0 and older) is not an in-place update.** The new
+  names make Shipcove a new program to Windows, Linux and WordPress: uninstall
+  WPShip on Windows first, and install Shipcove Receiver next to WPShip
+  Receiver ([Moving from WPShip](SETUP.md#moving-from-wpship)). On Linux,
+  saved secrets may have to be pasted again.
 - The Linux `.deb` and AppImage are not signed, and the `.deb` is not in an
   apt repository, so `apt upgrade` does not update it: install each new
   `.deb` by hand.
@@ -88,8 +93,8 @@ should work in theory. It is updated with each release.
   AppImage for x86-64 Linux. No macOS package and no ARM builds.
 - **On Linux, a keyring is required.** Secrets are encrypted with the desktop
   keyring (GNOME Keyring or KWallet). Without one, Electron falls back to a
-  fixed key that isn't real protection, so WPShip refuses to save a target.
+  fixed key that isn't real protection, so Shipcove refuses to save a target.
 - **The AppImage does not run on Ubuntu 23.10 and newer** without changing a
   system setting, because Ubuntu blocks the unprivileged sandbox it uses. Use
-  the `.deb` there: it installs an AppArmor profile that allows it. WPShip
+  the `.deb` there: it installs an AppArmor profile that allows it. Shipcove
   never turns its sandbox off.

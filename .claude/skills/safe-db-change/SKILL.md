@@ -1,11 +1,11 @@
 ---
 name: safe-db-change
-description: Change how WPShip exports, converts, imports, URL-replaces, backs up, swaps or restores a WordPress database, without risking production data. Use for any change to engine/src/db, the plugin's SQL reader/importer/dumper, search-replace, runner steps or rollback.
+description: Change how Shipcove exports, converts, imports, URL-replaces, backs up, swaps or restores a WordPress database, without risking production data. Use for any change to engine/src/db, the plugin's SQL reader/importer/dumper, search-replace, runner steps or rollback.
 ---
 
 # Change database handling safely
 
-Production data is the one thing WPShip must never lose. Every database change
+Production data is the one thing Shipcove must never lose. Every database change
 keeps these guarantees.
 
 ## The guarantees
@@ -16,18 +16,18 @@ keeps these guarantees.
 2. **The swap is by rename and is journalled.** Old tables become `wpo<6>_`,
    new tables take the real names; on failure the journal is reversed.
 3. **Every step resumes.** The runner works in time slices
-   (`WPSHIP_STEP_SECONDS`) and may be killed at any moment. A step saves its
+   (`SHIPCOVE_STEP_SECONDS`) and may be killed at any moment. A step saves its
    position (file offset, table, row) in the job and continues on the next
    `apply`. A step is retried at most 3 times after a crash.
-4. **Only the safe SQL subset runs.** `WPShip_SQL_Reader` splits statements;
-   `WPShip_SQL_Importer` accepts only `DROP TABLE`, `CREATE TABLE`, and
+4. **Only the safe SQL subset runs.** `Shipcove_SQL_Reader` splits statements;
+   `Shipcove_SQL_Importer` accepts only `DROP TABLE`, `CREATE TABLE`, and
    `INSERT`/`REPLACE` with literal values into back-quoted tables with the
    package prefix (PROTOCOL.md §5). Anything else is refused, not skipped.
-5. **Serialized data stays valid.** `WPShip_Search_Replace` rewrites lengths
+5. **Serialized data stays valid.** `Shipcove_Search_Replace` rewrites lengths
    in PHP serialized strings without `unserialize()`, and also handles JSON
    escaped (`https:\/\/`), URL-encoded and protocol-relative forms. The
    boundary rule stops `example.com` matching `example.com.au`.
-6. **The receiver's own data survives.** `WPShip_DB::OWN_TABLES` and
+6. **The receiver's own data survives.** `Shipcove_DB::OWN_TABLES` and
    `OWN_OPTIONS` are never overwritten from a package or a backup.
 7. **Studio is SQLite.** On the engine side, never assume MySQL. Read both
    SQLite Database Integration layouts (v3 information-schema tables and v2

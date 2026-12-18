@@ -1,13 +1,13 @@
 /**
  * Integration tests against real software. Nothing here is simulated:
  *
- * - WPSHIP_TEST_STUDIO_SITE      a WordPress Studio site (id, name or folder)
- *   WPSHIP_TEST_STUDIO_CONFIG    optional: Studio's config.json
- *   WPSHIP_TEST_STUDIO_CLI       optional: the Studio CLI (studio.bat or main.mjs)
- * - WPSHIP_TEST_MYSQL            optional: "host:port:user:password" of a MySQL/MariaDB
+ * - SHIPCOVE_TEST_STUDIO_SITE      a WordPress Studio site (id, name or folder)
+ *   SHIPCOVE_TEST_STUDIO_CONFIG    optional: Studio's config.json
+ *   SHIPCOVE_TEST_STUDIO_CLI       optional: the Studio CLI (studio.bat or main.mjs)
+ * - SHIPCOVE_TEST_MYSQL            optional: "host:port:user:password" of a MySQL/MariaDB
  *                                server where scratch databases may be created
- * - WPSHIP_TEST_CONNECTION       optional: connection string of a real WordPress site
- *                                running the WPShip receiver plugin. THE TEST DEPLOYS
+ * - SHIPCOVE_TEST_CONNECTION       optional: connection string of a real WordPress site
+ *                                running the Shipcove receiver plugin. THE TEST DEPLOYS
  *                                TO IT AND ROLLS BACK: use a throwaway site only.
  *
  * For a self-signed HTTPS test server, start Node with NODE_EXTRA_CA_CERTS set.
@@ -24,11 +24,11 @@ import type { EngineEvent } from '../src/events';
 import { readAll } from './helpers/site';
 
 const env = process.env;
-const siteRef = env.WPSHIP_TEST_STUDIO_SITE;
-const detect = env.WPSHIP_TEST_STUDIO_CONFIG ? { configFile: env.WPSHIP_TEST_STUDIO_CONFIG } : {};
-const cli = env.WPSHIP_TEST_STUDIO_CLI ? { override: env.WPSHIP_TEST_STUDIO_CLI } : undefined;
+const siteRef = env.SHIPCOVE_TEST_STUDIO_SITE;
+const detect = env.SHIPCOVE_TEST_STUDIO_CONFIG ? { configFile: env.SHIPCOVE_TEST_STUDIO_CONFIG } : {};
+const cli = env.SHIPCOVE_TEST_STUDIO_CLI ? { override: env.SHIPCOVE_TEST_STUDIO_CLI } : undefined;
 
-const noSite = !siteRef && 'set WPSHIP_TEST_STUDIO_SITE to a WordPress Studio site';
+const noSite = !siteRef && 'set SHIPCOVE_TEST_STUDIO_SITE to a WordPress Studio site';
 
 async function build(dbStrategy: 'studio-cli' | 'converter'): Promise<BuiltPackage> {
   const site = await findSite(siteRef!, detect);
@@ -50,8 +50,8 @@ describe.skipIf(!!noSite)(`building from a real Studio site${noSite ? ` (skipped
     }
   });
 
-  const mysql = env.WPSHIP_TEST_MYSQL;
-  it.skipIf(!mysql)(`both database exports import into MySQL with identical contents${mysql ? '' : ' (skipped: set WPSHIP_TEST_MYSQL)'}`, async () => {
+  const mysql = env.SHIPCOVE_TEST_MYSQL;
+  it.skipIf(!mysql)(`both database exports import into MySQL with identical contents${mysql ? '' : ' (skipped: set SHIPCOVE_TEST_MYSQL)'}`, async () => {
     const [host, port, user, password] = mysql!.split(':');
     const run = (args: string[], input?: Buffer) =>
       execFileSync('mysql', [`-h${host}`, `-P${port}`, `-u${user}`, '--default-character-set=utf8mb4', '-N', ...args], {
@@ -60,7 +60,7 @@ describe.skipIf(!!noSite)(`building from a real Studio site${noSite ? ` (skipped
         maxBuffer: 256 * 1024 * 1024,
       }).toString('utf8');
     const suffix = randomBytes(4).toString('hex');
-    const dbs = [`wpship_it_cli_${suffix}`, `wpship_it_conv_${suffix}`];
+    const dbs = [`shipcove_it_cli_${suffix}`, `shipcove_it_conv_${suffix}`];
     const packages = [await build('studio-cli'), await build('converter')];
     try {
       const sums: string[] = [];
@@ -79,8 +79,8 @@ describe.skipIf(!!noSite)(`building from a real Studio site${noSite ? ` (skipped
   });
 });
 
-const conn = env.WPSHIP_TEST_CONNECTION;
-const noDeploy = noSite || (!conn && 'set WPSHIP_TEST_CONNECTION to a throwaway site with the plugin');
+const conn = env.SHIPCOVE_TEST_CONNECTION;
+const noDeploy = noSite || (!conn && 'set SHIPCOVE_TEST_CONNECTION to a throwaway site with the plugin');
 
 describe.skipIf(!!noDeploy)(`deploying to a real WordPress with the plugin${noDeploy ? ` (skipped: ${noDeploy})` : ''}`, () => {
   const titleOf = async (url: string) => {

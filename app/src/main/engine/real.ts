@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import * as engine from '@wpship/engine';
+import * as engine from '@shipcove/engine';
 import type {
   ConnectionResult,
   EngineStatus,
@@ -18,10 +18,10 @@ import type {
   TargetCredentials,
 } from './adapter';
 
-/** The parts of @wpship/engine this adapter uses. Tests pass a fake. */
+/** The parts of @shipcove/engine this adapter uses. Tests pass a fake. */
 export type EngineModule = Pick<
   typeof engine,
-  'ENGINE_VERSION' | 'detectStudioSites' | 'inspectSite' | 'connect' | 'deploy' | 'rollback' | 'history' | 'isWPShipError'
+  'ENGINE_VERSION' | 'detectStudioSites' | 'inspectSite' | 'connect' | 'deploy' | 'rollback' | 'history' | 'isShipcoveError'
 >;
 
 type EngineEventIn = engine.EngineEvent;
@@ -65,10 +65,10 @@ const HINTS: Record<string, string> = {
   INSECURE_URL: 'The live site address must start with https://.',
   NETWORK: 'Check your internet connection and that the live site is up.',
   TIMEOUT: 'The live site took too long to answer. Try again in a few minutes.',
-  AUTH_FAILED: 'The key ID or secret does not match. Copy the connection string again from Settings → WPShip on the live site.',
+  AUTH_FAILED: 'The key ID or secret does not match. Copy the connection string again from Settings → Shipcove on the live site.',
   SERVER_ERROR: 'The live site reported an error. The log has the details; the PHP error log on the server may have more.',
-  PROTOCOL_MISMATCH: 'Update the WPShip Receiver plugin on the live site and this app to matching versions.',
-  PLUGIN_NOT_FOUND: 'Install and activate the WPShip Receiver plugin on the live site (Target hosts → Save plugin ZIP).',
+  PROTOCOL_MISMATCH: 'Update the Shipcove Receiver plugin on the live site and this app to matching versions.',
+  PLUGIN_NOT_FOUND: 'Install and activate the Shipcove Receiver plugin on the live site (Target hosts → Save plugin ZIP).',
   BUSY: 'Another publish or rollback is running on the live site. Wait for it to finish, then try again.',
   BACKUP_GONE: 'The backup for this deployment has been removed from the server, so it cannot be rolled back.',
   DISK_FULL: 'The live server is out of disk space. Free some space in your hosting control panel, then try again.',
@@ -142,7 +142,7 @@ export class RealEngine implements EngineAdapter {
     return {
       ok: true,
       checkedAt: new Date().toISOString(),
-      message: `WPShip Receiver ${status.pluginVersion} is reachable at ${status.siteUrl}${status.https ? '' : ' (the server says this request was not HTTPS)'}`,
+      message: `Shipcove Receiver ${status.pluginVersion} is reachable at ${status.siteUrl}${status.https ? '' : ' (the server says this request was not HTTPS)'}`,
       pluginVersion: status.pluginVersion,
       wpVersion: status.wpVersion,
       phpVersion: status.phpVersion,
@@ -198,7 +198,7 @@ export class RealEngine implements EngineAdapter {
     return this.client ? { client: this.client } : {};
   }
 
-  /** Runs an engine call and turns its WPShipError into the app's error shape. */
+  /** Runs an engine call and turns its ShipcoveError into the app's error shape. */
   private async call<T>(task: () => Promise<T>): Promise<T> {
     try {
       return await task();
@@ -208,7 +208,7 @@ export class RealEngine implements EngineAdapter {
   }
 
   private toAppError(error: unknown): unknown {
-    if (!this.mod.isWPShipError(error)) return error;
+    if (!this.mod.isShipcoveError(error)) return error;
     const details = error.details ?? {};
     const step = typeof details.step === 'string' ? details.step : undefined;
     const hints: string[] = [];

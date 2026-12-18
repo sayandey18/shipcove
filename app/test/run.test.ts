@@ -68,8 +68,8 @@ describe('runReducer', () => {
   });
 
   it('records engine errors in the log and the error list', () => {
-    const s = runReducer(started(), msg({ kind: 'event', event: { type: 'error', code: 'wpship_busy', message: 'Busy', hint: 'Wait' } }));
-    expect(s.current?.errors).toEqual([{ code: 'wpship_busy', message: 'Busy', hint: 'Wait' }]);
+    const s = runReducer(started(), msg({ kind: 'event', event: { type: 'error', code: 'shipcove_busy', message: 'Busy', hint: 'Wait' } }));
+    expect(s.current?.errors).toEqual([{ code: 'shipcove_busy', message: 'Busy', hint: 'Wait' }]);
     expect(s.current?.logs.at(-1)?.level).toBe('error');
   });
 });

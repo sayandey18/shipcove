@@ -1,9 +1,9 @@
-import type { WPShipApi } from '../shared/ipc';
+import type { ShipcoveApi } from '../shared/ipc';
 import type { AppErrorPayload, IpcResult } from '../shared/types';
 
 declare global {
   interface Window {
-    wpship?: WPShipApi;
+    shipcove?: ShipcoveApi;
   }
 }
 
@@ -18,9 +18,9 @@ export class UiError extends Error {
   }
 }
 
-export function getApi(): WPShipApi {
-  if (!window.wpship) throw new UiError({ code: 'NO_BRIDGE', message: 'This page must run inside the WPShip app.' });
-  return window.wpship;
+export function getApi(): ShipcoveApi {
+  if (!window.shipcove) throw new UiError({ code: 'NO_BRIDGE', message: 'This page must run inside the Shipcove app.' });
+  return window.shipcove;
 }
 
 /** Unwraps an IpcResult or throws a UiError. */

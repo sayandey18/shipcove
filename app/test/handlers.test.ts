@@ -17,7 +17,7 @@ const targetInput = { name: 'Prod', productionUrl: 'https://example.com', keyId:
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-h-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-h-'));
 });
 afterEach(async () => rm(dir, { recursive: true, force: true }));
 
@@ -112,14 +112,14 @@ describe('IPC handlers', () => {
   it('reports engine failures with code and step, and scrubs the secret', async () => {
     const deploy = vi.fn(async (_req, onEvent: (e: never) => void) => {
       onEvent({ type: 'log', level: 'info', message: `signing with ${SECRET}`, at: 'now' } as never);
-      throw new AppError('wpship_bad_signature', `Signature rejected for ${SECRET}`, 'Check the key', 'upload');
+      throw new AppError('shipcove_bad_signature', `Signature rejected for ${SECRET}`, 'Check the key', 'upload');
     });
     const { call, finished, messages } = setup(fakeEngine({ deploy }));
     const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
     await call(IPC.sitesDetect);
     await call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false });
     const end = await finished();
-    expect(end).toMatchObject({ outcome: { status: 'failed', error: { code: 'wpship_bad_signature', step: 'upload', hint: 'Check the key' } } });
+    expect(end).toMatchObject({ outcome: { status: 'failed', error: { code: 'shipcove_bad_signature', step: 'upload', hint: 'Check the key' } } });
     expect(JSON.stringify(messages)).not.toContain(SECRET);
   });
 
@@ -169,9 +169,9 @@ describe('IPC handlers', () => {
     expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'empty' });
     clipboardText.value = 'my bank password';
     expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'other' });
-    clipboardText.value = '  wpship1.eyJ2IjoxfQ \n';
-    expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'found', text: 'wpship1.eyJ2IjoxfQ' });
-    clipboardText.value = `wpship1.${'a'.repeat(5000)}`;
+    clipboardText.value = '  shipcove1.eyJ2IjoxfQ \n';
+    expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'found', text: 'shipcove1.eyJ2IjoxfQ' });
+    clipboardText.value = `shipcove1.${'a'.repeat(5000)}`;
     expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'other' });
   });
 });

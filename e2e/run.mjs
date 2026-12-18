@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WPShip end-to-end suite.
+// Shipcove end-to-end suite.
 //
 // Builds a Studio-style source site (WordPress on SQLite) and a Plesk-like
 // target (WordPress on MySQL behind HTTPS with a self-signed CA), installs the
@@ -18,7 +18,7 @@
 //   --report    write the JSON report to this path (default e2e/work/report.json)
 //
 // Environment:
-//   WPSHIP_PLUGIN_ZIP      receiver plugin ZIP (default: built from plugin/)
+//   SHIPCOVE_PLUGIN_ZIP      receiver plugin ZIP (default: built from plugin/)
 //   SQLITE_PLUGIN_VERSION  SQLite Database Integration tag (default v3.2.1)
 
 import { spawnSync } from 'node:child_process';
@@ -118,13 +118,14 @@ async function main() {
   });
 
   const pluginZip = await step('receiver plugin ZIP', () => {
-    if (process.env.WPSHIP_PLUGIN_ZIP) {
-      const p = path.resolve(process.env.WPSHIP_PLUGIN_ZIP);
-      if (!fs.existsSync(p)) throw new Error(`WPSHIP_PLUGIN_ZIP not found: ${p}`);
+    const pluginZip = process.env.SHIPCOVE_PLUGIN_ZIP ?? process.env.WPSHIP_PLUGIN_ZIP; // WPSHIP_: the name before the rename.
+    if (pluginZip) {
+      const p = path.resolve(pluginZip);
+      if (!fs.existsSync(p)) throw new Error(`SHIPCOVE_PLUGIN_ZIP not found: ${p}`);
       return p;
     }
     run('bash', [path.join(ROOT, 'installer/scripts/build-plugin-zip.sh'), path.join(WORK, 'dist')]);
-    return path.join(WORK, 'dist', 'wpship-receiver.zip');
+    return path.join(WORK, 'dist', 'shipcove-receiver.zip');
   });
   report.pluginZip = { path: pluginZip, sha256: sha256(fs.readFileSync(pluginZip)) };
 
@@ -159,12 +160,12 @@ async function main() {
   const pluginInfo = await step('install receiver plugin ZIP on target', () => {
     const listing = run('unzip', ['-Z1', pluginZip], { quiet: true }).stdout.split('\n').filter(Boolean);
     const folder = listing[0].split('/')[0];
-    compose(['cp', pluginZip, 'target:/tmp/wpship-receiver.zip']);
+    compose(['cp', pluginZip, 'target:/tmp/shipcove-receiver.zip']);
     execIn('target', ['bash', '-c', `rm -rf /var/www/html/wp-content/plugins/${folder}`]);
     // Install it the way Plugins > Add New Plugin > Upload Plugin does, and
     // activate the file that screen's Activate button points at.
-    const basename = execIn('target', ['php', '/e2e/php/upload-plugin.php', '/tmp/wpship-receiver.zip'], { quiet: true, host: 'localhost:8443' }).stdout.trim().split('\n').pop();
-    if (basename !== `${folder}/wpship-receiver.php`) throw new Error(`after upload, WordPress's Activate button points at ${basename}, expected ${folder}/wpship-receiver.php`);
+    const basename = execIn('target', ['php', '/e2e/php/upload-plugin.php', '/tmp/shipcove-receiver.zip'], { quiet: true, host: 'localhost:8443' }).stdout.trim().split('\n').pop();
+    if (basename !== `${folder}/shipcove-receiver.php`) throw new Error(`after upload, WordPress's Activate button points at ${basename}, expected ${folder}/shipcove-receiver.php`);
     execIn('target', ['bash', '-c', `chown -R www-data:www-data /var/www/html/wp-content/plugins/${folder} && if [ -d /var/www/html/wp-content/upgrade ]; then chown -R www-data:www-data /var/www/html/wp-content/upgrade; fi`]);
     execIn('target', ['php', '/e2e/php/activate-plugin.php', basename], { host: 'localhost:8443' });
     // Activation ran as root here; on a real server it runs as the web server's
@@ -265,9 +266,9 @@ async function main() {
     setup: () => {
       const dir = SUBFOLDER_DIR;
       execIn('target', ['bash', '/e2e/php/setup-subfolder.sh', dir, SUBFOLDER_URL]);
-      compose(['cp', pluginZip, 'target:/tmp/wpship-receiver.zip']);
+      compose(['cp', pluginZip, 'target:/tmp/shipcove-receiver.zip']);
       const o = { quiet: true, host: 'localhost:8443', wpRoot: dir };
-      const basename = execIn('target', ['php', '/e2e/php/upload-plugin.php', '/tmp/wpship-receiver.zip'], o).stdout.trim().split('\n').pop();
+      const basename = execIn('target', ['php', '/e2e/php/upload-plugin.php', '/tmp/shipcove-receiver.zip'], o).stdout.trim().split('\n').pop();
       execIn('target', ['php', '/e2e/php/activate-plugin.php', basename], o);
       execIn('target', ['chown', '-R', 'www-data:www-data', dir]);
       const connectionString = execIn('target', ['php', '/e2e/php/create-key.php', 'e2e-subfolder'], o).stdout.trim().split('\n').pop();
