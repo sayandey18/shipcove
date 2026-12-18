@@ -148,7 +148,12 @@ of the December 2026 redesign).
   opens the folder picker) and one row per site: a two-letter avatar
   (`SiteAvatar`), the name, and "SQLite · WordPress x.y" or "Publishing…" with
   a pulsing dot while it publishes. The selected row is `bg-chrome-2`.
-  Clicking a site selects it and opens Publish. Bottom: **Target hosts** (Server
+  Clicking a site selects it and opens Publish. While a publish or rollback
+  runs, the chosen site can't change: the other rows are greyed out
+  (`opacity-50`, `aria-disabled`, title "You can switch sites when the publish
+  finishes"), that line also shows under the list, and the Studio sites screen
+  disables the other rows' "Publish…" buttons and every "Remove". The store
+  refuses the change too (`canChooseSite`), so no other path can switch it. Bottom: **Target hosts** (Server
   icon, count on the right; its accessible name is exactly "Target hosts"),
   then the engine status, "Version x.y.z" and the Sun/Moon theme switch.
 - **Content frame**: `bg-surface`, `rounded-lg`, inset 8 px from the right and

@@ -4,6 +4,7 @@ import { call, errorPayload, getApi } from './api';
 import { EngineBanner } from './components/EngineBanner';
 import { EngineStatusPill } from './components/EngineStatusPill';
 import { useStore, type Screen } from './state/store';
+import { siteLockReason } from './state/run';
 import { useTheme } from './theme';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { PublishScreen } from './screens/PublishScreen';
@@ -55,6 +56,8 @@ function Sidebar() {
   const [theme, setTheme] = useTheme();
   const list = sites.data?.sites ?? [];
   const runningSiteId = run.current && !run.current.outcome && run.current.info.kind === 'deploy' ? run.current.info.siteId : undefined;
+  // While a publish or rollback runs, the other sites can't be chosen.
+  const lockReason = siteLockReason(run.current);
   const targetCount = targets.data?.length ?? 0;
 
   const addFolder = async () => {
@@ -102,6 +105,7 @@ function Sidebar() {
               site={site}
               active={site.id === selectedSiteId && (screen === 'publish' || screen === 'history')}
               running={site.id === runningSiteId}
+              locked={!!lockReason && site.id !== selectedSiteId ? lockReason : undefined}
               onClick={() => {
                 setSelectedSiteId(site.id);
                 if (screen !== 'publish' && screen !== 'history') setScreen('publish');
@@ -110,6 +114,7 @@ function Sidebar() {
           </li>
         ))}
       </ul>
+      {lockReason && list.length > 1 && <p className="mt-2 px-2 text-caption text-chrome-ink-2">{lockReason}.</p>}
 
       <div className="mt-3 border-t border-chrome-line pt-3">
         <button
@@ -170,14 +175,29 @@ function siteSubline(site: StudioSite): string {
   return [db, site.wpVersion && `WordPress ${site.wpVersion}`].filter(Boolean).join(' · ');
 }
 
-function SiteButton({ site, active, running, onClick }: { site: StudioSite; active: boolean; running: boolean; onClick: () => void }) {
+function SiteButton({
+  site,
+  active,
+  running,
+  locked,
+  onClick,
+}: {
+  site: StudioSite;
+  active: boolean;
+  running: boolean;
+  /** Why this site can't be chosen right now, or nothing when it can. */
+  locked?: string;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={locked ? undefined : onClick}
       aria-current={active ? 'true' : undefined}
+      aria-disabled={locked ? 'true' : undefined}
+      title={locked}
       className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
-        active ? 'bg-chrome-2' : 'hover:bg-chrome-2'
+        active ? 'bg-chrome-2' : locked ? 'cursor-not-allowed opacity-50' : 'hover:bg-chrome-2'
       }`}
     >
       <SiteAvatar site={site} size={28} />

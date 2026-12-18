@@ -208,3 +208,17 @@ export function liveSiteChanged(run: RunView): boolean {
 export function isRunActive(run: RunView | null): boolean {
   return !!run && !run.outcome;
 }
+
+/**
+ * Whether the chosen Studio site may change from `current` to `next`. While a publish or a
+ * rollback is running, the site stays put, so the screens keep showing the site being worked on.
+ */
+export function canChooseSite(run: RunView | null, current: string | null, next: string | null): boolean {
+  return !isRunActive(run) || next === current;
+}
+
+/** The line shown beside a site the user cannot switch to while a run is going. */
+export function siteLockReason(run: RunView | null): string | null {
+  if (!isRunActive(run)) return null;
+  return run!.info.kind === 'rollback' ? 'You can switch sites when the rollback finishes' : 'You can switch sites when the publish finishes';
+}
