@@ -160,7 +160,7 @@ agent can follow them; Claude Code loads them automatically.
 | `add-rest-endpoint` | Add or change a `wpship/v1` route in PROTOCOL.md, plugin and engine together |
 | `safe-db-change` | Change export, import, URL replacement, backup, swap or rollback without risking data |
 | `add-ipc-channel` | Give the renderer a new ability through the preload bridge |
-| `implement-screen` | Build or change UI to match DESIGN.md and the Figma frames |
+| `implement-screen` | Build or change UI to match DESIGN.md and the design reference |
 | `run-e2e-locally` | Run the Docker end-to-end suite and read its report |
 | `open-pr` | Run the checks, fill in the PR template and watch CI |
 

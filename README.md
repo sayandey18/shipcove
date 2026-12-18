@@ -486,7 +486,7 @@ To check a download, put it next to `SHA256SUMS` and run
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | The wire protocol between the engine and the plugin |
 | [docs/TESTING.md](docs/TESTING.md) | CI jobs and the end-to-end suite in detail |
 | [docs/release-notes/](docs/release-notes/) | Notes for every release |
-| [docs/design/](docs/design/) | Design reference screens and measurements |
+| [docs/design/](docs/design/) | Screenshots of the current app and plugin design |
 | [AGENTS.md](AGENTS.md) | Architecture, commands and rules for contributors (and AI agents) |
 | [DESIGN.md](DESIGN.md) | Visual design rules |
 | [brand/README.md](brand/README.md) | The logo files and how the icons are made |
