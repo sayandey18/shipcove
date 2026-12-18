@@ -40,7 +40,7 @@ panel. You don't need SSH, FTP or a database tool.
   - the program for your computer: `WPShip-Setup-<version>.exe` on Windows;
     on Linux `WPShip-<version>-amd64.deb` (Debian, Ubuntu, Linux Mint, Pop!_OS)
     or `WPShip-<version>-x86_64.AppImage` (other distributions). The Linux
-    files are in releases after v0.4.0.
+    files are in releases from v0.5.0 on.
 
   Where to get them: open the repository on GitHub, click **Releases** on the
   right-hand side, open the newest release and download both files under
