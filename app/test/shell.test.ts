@@ -45,3 +45,18 @@ describe('the dark frame', () => {
     for (const name of ["label: 'Publish'", "label: 'History'", "label: 'Studio sites'", 'aria-label="Target hosts"']) expect(shell).toContain(name);
   });
 });
+
+describe('switching sites during a run', () => {
+  it('guards the chosen site in the store, so no screen can switch it mid-run', () => {
+    const store = read('src/renderer/state/store.tsx');
+    expect(store).toMatch(/canChooseSite\(runNow, prev, id\)/);
+  });
+
+  it('greys out the other sites in the sidebar and on the Studio sites screen', () => {
+    const app = read('src/renderer/App.tsx');
+    expect(app).toMatch(/locked=\{!!lockReason && site\.id !== selectedSiteId/);
+    expect(app).toMatch(/aria-disabled=\{locked/);
+    const sitesScreen = read('src/renderer/screens/SitesScreen.tsx');
+    expect(sitesScreen).toMatch(/disabled=\{!!locked\?\.publish\}/);
+  });
+});
