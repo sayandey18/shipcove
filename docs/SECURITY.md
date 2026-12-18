@@ -32,7 +32,9 @@
 - The secret is stored on the server encrypted with keys derived from the
   site's WordPress salts. Someone who can read `wp-config.php` and the database
   can recover it. That person already controls the site.
-- On Windows the secret is encrypted with DPAPI for your Windows account.
+- On Windows the secret is encrypted with DPAPI for your Windows account. On
+  Linux it is encrypted with a key kept in your desktop keyring (GNOME Keyring
+  or KWallet); WPShip refuses to save secrets when no keyring is available.
   Malware running as you can still read it.
 - The Studio site is the source of truth: a compromised local site becomes a
   compromised production site on the next publish.

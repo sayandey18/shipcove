@@ -6,6 +6,7 @@ import { useSavePlugin } from '../components/useSavePlugin';
 import { ConnectionBadge } from './PublishScreen';
 import { formatBytes, formatShortDateTime } from '../format';
 import { useStore, type TargetsIntent } from '../state/store';
+import { secretProtection, secureStorageFix } from '../../shared/platform-copy';
 import { hasErrors, liveTargetErrors, parseConnectionString, validateTargetInput, type FieldErrors } from '../../shared/validation';
 import type { AppErrorPayload, TargetInput, TargetPublic } from '../../shared/types';
 
@@ -66,7 +67,7 @@ export function TargetsScreen() {
     <div>
       <PageHeader
         title="Target hosts"
-        description="Production WordPress sites running the WPShip receiver plugin. Secrets are encrypted with your Windows account and never shown again after you save them."
+        description={`Production WordPress sites running the WPShip receiver plugin. Secrets are encrypted with ${secretProtection(info.data?.platform)} and never shown again after you save them.`}
         actions={
           !empty && (
             <Button variant="primary" icon={Plus} onClick={() => setEditing({ mode: 'create' })} disabled={anyTesting}>
@@ -139,6 +140,7 @@ export function TargetsScreen() {
         <TargetForm
           editing={editing}
           storageOk={info.data?.storage.available !== false}
+          platform={info.data?.platform}
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
@@ -299,7 +301,19 @@ function LoadingTargets() {
 
 /* ------------------------------------------------------------------ add / edit */
 
-function TargetForm({ editing, storageOk, onClose, onSaved }: { editing: Editing; storageOk: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+function TargetForm({
+  editing,
+  storageOk,
+  platform,
+  onClose,
+  onSaved,
+}: {
+  editing: Editing;
+  storageOk: boolean;
+  platform: string | undefined;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
   const initial = editing.mode === 'edit' ? editing.target : null;
   const blank: TargetInput = { name: '', productionUrl: '', keyId: '', secret: '' };
   const [form, setForm] = useState<TargetInput>({
@@ -400,6 +414,7 @@ function TargetForm({ editing, storageOk, onClose, onSaved }: { editing: Editing
       {isCreate && !storageOk && (
         <Alert tone="warning" title="Secure storage isn't available" className="mb-4">
           WPShip can't encrypt the secret on this computer, so it can't save a new target.
+          {secureStorageFix(platform) ? ` ${secureStorageFix(platform)}` : ''}
         </Alert>
       )}
       {isCreate &&
@@ -456,7 +471,7 @@ function TargetForm({ editing, storageOk, onClose, onSaved }: { editing: Editing
           value={form.secret}
           onChange={set('secret')}
           error={errors.secret}
-          help={isCreate ? 'Encrypted with your Windows account. You will not see it again.' : 'Leave empty to keep the saved secret.'}
+          help={isCreate ? `Encrypted with ${secretProtection(platform)}. You will not see it again.` : 'Leave empty to keep the saved secret.'}
         />
         {!isCreate && initial?.hasSecret && (
           <p className="inline-flex h-7 items-center gap-1.5 rounded-full bg-success-tint px-2.5 text-small font-medium text-success-ink">

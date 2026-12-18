@@ -1,7 +1,7 @@
 # WPShip desktop app (`/app`)
 
-The Windows app you use to publish a WordPress Studio site to a live
-WordPress site that runs the WPShip receiver plugin.
+The desktop app for Windows and Linux you use to publish a WordPress Studio
+site to a live WordPress site that runs the WPShip receiver plugin.
 
 ## What it does
 
@@ -11,9 +11,11 @@ WordPress site that runs the WPShip receiver plugin.
 - **Target hosts**: saves any number of production sites (name, https URL,
   key ID, secret). Paste the plugin's `wpship1.…` connection string to fill
   the form. Secrets are encrypted with Electron `safeStorage` (Windows DPAPI,
-  tied to your Windows account) and never sent back to the window after save.
+  tied to your Windows account; on Linux the desktop keyring through the
+  Secret Service, such as GNOME Keyring or KWallet) and never sent back to
+  the window after save.
   "Test connection" calls the plugin's `GET /status`. "Save plugin ZIP…" hands
-  you the receiver plugin bundled with the installer.
+  you the receiver plugin bundled with the installer or Linux package.
 - **Publish**: pick a site and a target, press **Publish to live site**, confirm
   the source and the production URL, and choose whether to keep production's
   users. Progress shows each step (export, package, upload, then the server's
@@ -99,5 +101,6 @@ In `%APPDATA%\WPShip\` (Electron `userData`):
   `targets.json.corrupt-<time>` and a fresh one is started.
 - `settings.json`: site folders you added by hand.
 
-Moving `targets.json` to another Windows user or PC makes the secrets
-unreadable; edit each target and paste the secret again.
+Moving `targets.json` to another user or computer (or resetting the Linux
+keyring) makes the secrets unreadable; edit each target and paste the secret
+again. On Linux the files are in `~/.config/WPShip/`.

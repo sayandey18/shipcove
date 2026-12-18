@@ -363,3 +363,71 @@ jobs:
             dist-installer/*.exe.blockmap
             dist-installer/latest.yml
           if-no-files-found: error
+
+  linux-packages:
+    name: Linux packages
+    needs: [detect, plugin]
+    if: needs.detect.outputs.app == 'true' && needs.detect.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpship-receiver-plugin
+          path: dist
+      - name: Desktop session tools (display, keyring)
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
+      - name: Build the .deb and the AppImage
+        env:
+          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+        run: node installer/build-linux.mjs
+      - name: Install the .deb, launch it, remove it
+        # Ubuntu 24.04 as users have it: AppArmor still restricts unprivileged
+        # user namespaces, so this also checks the profile the .deb installs.
+        env:
+          # A GNOME session picks the GNOME keyring, as on a real desktop.
+          XDG_CURRENT_DESKTOP: GNOME
+          WPSHIP_SMOKE_REQUIRE_STORAGE: "1"
+        run: |
+          set -euo pipefail
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          sudo apt-get install -y -q ./dist-installer/WPShip-*-amd64.deb
+          test -x /opt/WPShip/wpship
+          test -L /usr/bin/wpship
+          test -f /usr/share/applications/wpship.desktop
+          test -f /opt/WPShip/resources/wpship-receiver.zip
+          if sudo aa-status --enabled 2>/dev/null; then test -f /etc/apparmor.d/wpship; fi
+          e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs /usr/bin/wpship
+          mv dist-installer/smoke-packaged.png dist-installer/smoke-deb.png || true
+          sudo apt-get remove -y -q wpship
+          if [ -e /opt/WPShip/wpship ]; then echo "::error::removing the .deb left /opt/WPShip/wpship behind"; exit 1; fi
+      - name: Launch the AppImage
+        # Distributions that allow unprivileged user namespaces (Fedora, Debian,
+        # Ubuntu 22.04). The runner has no FUSE, so the AppImage unpacks itself.
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+          WPSHIP_SMOKE_REQUIRE_STORAGE: "1"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          IMAGE=$(ls dist-installer/WPShip-*-x86_64.AppImage)
+          chmod +x "$IMAGE"
+          e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs "$PWD/$IMAGE"
+          mv dist-installer/smoke-packaged.png dist-installer/smoke-appimage.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wpship-linux-smoke-screenshots
+          path: dist-installer/smoke-*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wpship-linux-packages
+          path: |
+            dist-installer/WPShip-*-amd64.deb
+            dist-installer/WPShip-*-x86_64.AppImage
+          if-no-files-found: error

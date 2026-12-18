@@ -23,8 +23,11 @@ import { WPShipError, throwIfAborted } from '../errors';
  *  4. Windows: %LOCALAPPDATA%\studio\bin\studio.bat (the Desktop app's proxy),
  *     and %LOCALAPPDATA%\studio\app-<version>\resources (newest version);
  *     macOS: /Applications/Studio.app/Contents/Resources;
+ *     Linux: /usr/lib/studio/resources (the .deb), or /opt/Studio/resources
+ *     from older .deb layouts;
  *  5. `studio`, `studio.cmd` or `studio.bat` on PATH (standalone install or
- *     `npm i -g wp-studio`).
+ *     `npm i -g wp-studio`). On Linux and macOS the Desktop app's `studio` is a
+ *     symlink in ~/.local/bin to its bin/studio-cli.sh, which we follow.
  */
 
 export interface StudioCli {
@@ -86,6 +89,12 @@ export function locateStudioCli(options: LocateCliOptions = {}): StudioCli {
   if (platform === 'darwin') {
     candidates.push(['/Applications/Studio.app/Contents/Resources/cli/main.mjs', 'Studio.app']);
   }
+  if (platform === 'linux') {
+    // electron-installer-debian has used both prefixes (Studio's own postinst probes both).
+    for (const dir of ['/usr/lib/studio', '/opt/Studio', '/opt/studio']) {
+      candidates.push([path.join(dir, 'resources', 'cli', 'main.mjs'), `Studio Desktop (${dir})`]);
+    }
+  }
 
   for (const dir of (env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean)) {
     for (const name of platform === 'win32' ? ['studio.cmd', 'studio.bat'] : ['studio']) {
@@ -108,7 +117,7 @@ export function locateStudioCli(options: LocateCliOptions = {}): StudioCli {
 }
 
 /** Given main.mjs, a launcher or a folder, returns the absolute path to main.mjs. */
-function resolveScript(candidate: string, platform: NodeJS.Platform): string | undefined {
+function resolveScript(candidate: string, platform: NodeJS.Platform, followLinks = true): string | undefined {
   if (!existsSync(candidate)) return undefined;
   const base = path.basename(candidate).toLowerCase();
   if (base.endsWith('.mjs')) return path.resolve(candidate);
@@ -135,11 +144,16 @@ function resolveScript(candidate: string, platform: NodeJS.Platform): string | u
   dirCandidates.push(path.join(launcherDir, 'node_modules', 'wp-studio', 'dist', 'cli', 'main.mjs'));
   dirCandidates.push(path.join(launcherDir, '..', 'lib', 'node_modules', 'wp-studio', 'dist', 'cli', 'main.mjs'));
 
-  if (platform !== 'win32' && base === 'studio') {
-    // A symlink straight to main.mjs (npm on POSIX).
+  if (platform !== 'win32' && base === 'studio' && followLinks) {
+    // A symlink straight to main.mjs (npm on POSIX), or the Desktop app's
+    // ~/.local/bin/studio -> <resources>/bin/studio-cli.sh (Linux, macOS).
     try {
       const real = realpathSync(candidate);
       if (real.endsWith('.mjs')) return real;
+      if (real !== path.resolve(candidate)) {
+        const viaTarget = resolveScript(real, platform, false);
+        if (viaTarget) return viaTarget;
+      }
     } catch {
       // fall through
     }

@@ -4,13 +4,14 @@ This guide is written for someone who doesn't write code. Follow the steps in
 order. You do the setup once per website; after that, publishing is one button.
 
 **What WPShip does:** it copies a website you built in **WordPress Studio** on
-your Windows PC to your live WordPress website, over a secure HTTPS
+your Windows or Linux computer to your live WordPress website, over a secure HTTPS
 connection. It works with any host: **Plesk**, **cPanel** or another control
 panel. You don't need SSH, FTP or a database tool.
 
 **It has two parts:**
 
-- **WPShip** – a program you install on your Windows PC. You publish from here.
+- **WPShip** – a program you install on your Windows or Linux computer. You
+  publish from here.
 - **WPShip Receiver** – a WordPress plugin you install once on your live site.
   It receives the upload, makes a backup of the live site first, and lets you
   undo a publish.
@@ -32,16 +33,21 @@ panel. You don't need SSH, FTP or a database tool.
   Toolkit** or **Softaculous**).
 - The live website opens with **https://** and a padlock in the browser. If it
   doesn't, see [Part 1, step 4](#step-4--make-sure-the-site-has-https).
-- **WordPress Studio** installed on your Windows PC with your site in it.
+- **WordPress Studio** installed on your Windows PC or Linux computer with
+  your site in it.
 - The two WPShip files:
   - `wpship-receiver.zip` (the plugin)
-  - `WPShip-Setup-<version>.exe` (the Windows program)
+  - the program for your computer: `WPShip-Setup-<version>.exe` on Windows;
+    on Linux `WPShip-<version>-amd64.deb` (Debian, Ubuntu, Linux Mint, Pop!_OS)
+    or `WPShip-<version>-x86_64.AppImage` (other distributions). The Linux
+    files are in releases after v0.4.0.
 
   Where to get them: open the repository on GitHub, click **Releases** on the
   right-hand side, open the newest release and download both files under
   **Assets**. (If there is no release yet: click the **Actions** tab, open the
   newest green **CI** run, scroll to **Artifacts**, and download
-  **wpship-receiver-plugin** and **wpship-windows-installer**. Each downloads
+  **wpship-receiver-plugin** and **wpship-windows-installer** (or
+  **wpship-linux-packages** on Linux). Each downloads
   as a `.zip`: right-click it → **Extract All**, and use the file inside.)
 
 ---
@@ -93,7 +99,8 @@ site in smaller pieces.
    **Disk usage** (or in the right-hand column: **Statistics**).
 2. Make sure the free space is at least **three times** the size of your site.
    (Your Studio site's size: in Windows File Explorer, right-click the site's
-   folder → **Properties** → **Size**.)
+   folder → **Properties** → **Size**. On Linux, right-click the folder in
+   your file manager → **Properties**, or run `du -sh ~/Studio/<site>`.)
 
 WPShip needs this room for the upload, a working copy, and the backup of the
 live site. It checks before it starts and tells you if space is short.
@@ -157,7 +164,7 @@ The access key lets your PC (and only your PC) publish to this site.
 
 ---
 
-## Part 3 – Install WPShip on Windows (3 minutes)
+## Part 3 – Install WPShip (3 minutes)
 
 1. Double-click `WPShip-Setup-<version>.exe`.
 2. Windows may show a blue box **"Windows protected your PC"**. This appears
@@ -168,6 +175,25 @@ The access key lets your PC (and only your PC) publish to this site.
 3. Choose **Only for me** (no administrator password needed), click **Next**,
    keep the suggested folder, and click **Install**, then **Finish**.
 4. WPShip opens. Next time, open it from the **Start menu** or the desktop icon.
+
+### On Linux instead
+
+WPShip keeps your website's secret in your desktop's keyring (GNOME Keyring,
+or KWallet on KDE). Most desktops have one and unlock it when you sign in.
+
+- **Debian, Ubuntu and their relatives** (Linux Mint, Pop!_OS): open a
+  terminal in the folder with the download and run
+  `sudo apt install ./WPShip-<version>-amd64.deb`. Then open **WPShip** from
+  your applications menu.
+- **Other distributions** (Fedora, Arch, openSUSE and others): run
+  `chmod +x WPShip-<version>-x86_64.AppImage` once, then double-click the file
+  or run `./WPShip-<version>-x86_64.AppImage`. Nothing is installed; keep the
+  file wherever you like. On Ubuntu 23.10 or newer, use the `.deb` instead:
+  Ubuntu blocks the AppImage's security sandbox.
+
+WPShip finds the sites WordPress Studio lists in `~/.studio/config.json`, the
+same as on Windows, so your Studio sites (usually in `~/Studio`) appear by
+themselves.
 
 ---
 
@@ -186,7 +212,8 @@ The access key lets your PC (and only your PC) publish to this site.
    **Connection test failed**, look the error up in
    [Troubleshooting](TROUBLESHOOTING.md).
 
-The secret is stored encrypted with your Windows account; WPShip never shows
+The secret is stored encrypted with your Windows account (on Linux, in your
+desktop keyring); WPShip never shows
 it again. You can add more websites the same way and pick one each time you publish.
 
 ---
@@ -265,6 +292,8 @@ WPShip keeps backups of the **3 most recent** publishes. Those show
   **Replace current with uploaded**. Your access keys and history are kept.
 - **The Windows program:** run the new `WPShip-Setup-<version>.exe`. Your saved
   websites are kept.
+- **On Linux:** install the new `.deb` the same way (`sudo apt install ./WPShip-<version>-amd64.deb`),
+  or replace the old AppImage with the new one. Your saved websites are kept.
 
 ---
 
