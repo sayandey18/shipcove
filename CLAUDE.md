@@ -18,8 +18,8 @@ here so Claude Code loads it automatically:
   - `safe-db-change`: change how the database is imported, replaced, backed up
     or swapped.
   - `add-ipc-channel`: give the renderer a new ability through the preload bridge.
-  - `implement-screen`: build or change a screen from DESIGN.md and the Figma
-    reference.
+  - `implement-screen`: build or change a screen from DESIGN.md and the
+    design reference in `docs/design/`.
   - `run-e2e-locally`: run the Docker end-to-end suite.
   - `open-pr`: check, describe and open a pull request.
 - Each package has its own `AGENTS.md` with rules for that folder. Read it

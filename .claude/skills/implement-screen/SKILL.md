@@ -1,6 +1,6 @@
 ---
 name: implement-screen
-description: Build or change a screen, dialog or state in the WPShip desktop app so it matches DESIGN.md and the Figma reference, works in light and dark, is accessible, and keeps the smoke and e2e tests working. Use for any visible UI change in app/src/renderer.
+description: Build or change a screen, dialog or state in the WPShip desktop app so it matches DESIGN.md and the current design, works in light and dark, is accessible, and keeps the smoke and e2e tests working. Use for any visible UI change in app/src/renderer.
 ---
 
 # Implement or change a screen
@@ -8,14 +8,13 @@ description: Build or change a screen, dialog or state in the WPShip desktop app
 ## Before you start
 
 1. Read `DESIGN.md` (tokens, components, patterns, copy, accessibility).
-2. Find the matching frame in `docs/design/screens/` (the table in
-   `docs/design/README.md` lists them) and the measured values in
-   `docs/design/figma-notes.md`. If the app already differs from a frame on
-   purpose (the Publish "ready" screen), follow the app.
+2. Look at the matching picture in `docs/design/studio-frame/`, or run the
+   smoke test (below) for a screenshot of the screen as it is now. The code
+   is the source of truth for values.
 3. Read the current screen in `app/src/renderer/screens/` and the components
    in `app/src/renderer/components/ui.tsx`.
-4. Avoid calling Figma: the owner's account is on a limited plan. Work from
-   the exported frames. Ask before changing the Figma file.
+4. Don't use the old Figma file: it predates the Studio frame redesign. Ask
+   the owner before calling Figma for anything.
 
 ## Build it
 
@@ -56,6 +55,7 @@ WPSHIP_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # screenshots in app/scre
 ```
 
 Look at the screenshots in light and dark (the theme switch is in the
-sidebar footer) and at a narrow window. Compare with the Figma frame. Attach
-before/after screenshots to the PR description; use only fake site names and
-addresses in them.
+sidebar footer) and at a narrow window. If the change alters a picture in
+`docs/design/studio-frame/`, replace it with a new one (made-up data only).
+Attach before/after screenshots to the PR description; use only fake site
+names and addresses in them.
