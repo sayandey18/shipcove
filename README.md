@@ -130,9 +130,9 @@ The full, step-by-step guide (with host settings for Plesk and cPanel) is in
    has these files:
    - `WPShip-Setup-<version>.exe`: the desktop app for Windows.
    - `WPShip-<version>-amd64.deb`: the desktop app for Debian, Ubuntu and
-     their derivatives (releases after v0.4.0).
+     their derivatives (from v0.5.0 on).
    - `WPShip-<version>-x86_64.AppImage`: the desktop app for other Linux
-     distributions, no install needed (releases after v0.4.0).
+     distributions, no install needed (from v0.5.0 on).
    - `wpship-receiver-<plugin version>.zip`: the WordPress plugin.
    - `SHA256SUMS`: checksums that confirm the files arrived intact.
 2. **Install the plugin** on your live site: in wp-admin, **Plugins → Add New
