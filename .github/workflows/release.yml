@@ -1,8 +1,9 @@
 # Publishes a GitHub release from files that CI already built and tested.
 #
 # Run it by hand from the Actions tab ("Release" -> "Run workflow") on main.
-# It does not build anything itself: it takes the Windows installer and the
-# receiver plugin ZIP from the successful CI run on the same commit, checks
+# It does not build anything itself: it takes the Windows installer, the Linux
+# .deb and AppImage, and the receiver plugin ZIP from the successful CI run on
+# the same commit, checks
 # them, writes SHA256SUMS, creates the tag on that commit and publishes the
 # release with the notes in docs/release-notes/<tag>.md.
 name: Release
@@ -80,6 +81,14 @@ jobs:
           run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ github.token }}
 
+      - name: Download the Linux packages from CI
+        uses: actions/download-artifact@v4
+        with:
+          name: wpship-linux-packages
+          path: artifacts/linux
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+
       - name: Download the plugin ZIP from CI
         uses: actions/download-artifact@v4
         with:
@@ -98,6 +107,13 @@ jobs:
           EXE="artifacts/installer/WPShip-Setup-$APP_VERSION.exe"
           [ -f "$EXE" ] || { echo "::error::$EXE not found in the CI artifact"; ls -la artifacts/installer; exit 1; }
           cp "$EXE" out/
+          DEB="WPShip-$APP_VERSION-amd64.deb"
+          APPIMAGE="WPShip-$APP_VERSION-x86_64.AppImage"
+          for f in "$DEB" "$APPIMAGE"; do
+            [ -f "artifacts/linux/$f" ] || { echo "::error::$f not found in the CI artifact"; ls -la artifacts/linux; exit 1; }
+            cp "artifacts/linux/$f" out/
+          done
+          chmod +x "out/$APPIMAGE"
           PLUGIN="wpship-receiver-$PLUGIN_VERSION.zip"
           cp artifacts/plugin/wpship-receiver.zip "out/$PLUGIN"
           EXPECTED=$(awk '{print $1}' "plugin/dist/$PLUGIN.sha256")
@@ -105,7 +121,7 @@ jobs:
           if [ "$EXPECTED" != "$ACTUAL" ]; then
             echo "::error::Plugin ZIP checksum $ACTUAL does not match the committed $EXPECTED"; exit 1
           fi
-          (cd out && sha256sum "WPShip-Setup-$APP_VERSION.exe" "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
+          (cd out && sha256sum "WPShip-Setup-$APP_VERSION.exe" "$DEB" "$APPIMAGE" "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
 
       - name: Create the tag and publish the release
         env:

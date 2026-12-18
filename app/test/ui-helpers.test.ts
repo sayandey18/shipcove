@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } from '../src/renderer/format';
 import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
+import { secretProtection, secureStorageFix } from '../src/shared/platform-copy';
 import type { RunMessage } from '../src/shared/types';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
@@ -74,5 +75,19 @@ describe('run view helpers', () => {
   it('keeps the job a rollback undoes', () => {
     const s = started({ id: 'job1', createdAt: '2026-12-16T08:00:00Z' });
     expect(s.current?.rollbackOf).toEqual({ id: 'job1', createdAt: '2026-12-16T08:00:00Z' });
+  });
+});
+
+describe('wording that depends on the operating system', () => {
+  it('names what encrypts saved secrets on each platform', () => {
+    expect(secretProtection('win32')).toBe('your Windows account');
+    expect(secretProtection('linux')).toBe('your desktop keyring');
+    expect(secretProtection('darwin')).toBe('your macOS keychain');
+    expect(secretProtection(undefined)).toBe("this computer's secure storage");
+  });
+
+  it('tells Linux users how to get secure storage, and adds nothing elsewhere', () => {
+    expect(secureStorageFix('linux')).toMatch(/GNOME Keyring or KWallet/);
+    expect(secureStorageFix('win32')).toBe('');
   });
 });

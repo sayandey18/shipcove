@@ -26,6 +26,15 @@ should work in theory. It is updated with each release.
   own buttons, but on Linux. The Windows build is compiled, installed, launched
   and uninstalled in CI, and the engine's and app's unit tests run on Windows,
   but a full publish from Windows to a server has not been run automatically.
+  The Linux `.deb` and AppImage are built, launched (engine wired, keyring
+  working, a Studio site in `~/Studio` found) and the `.deb` installed and
+  removed in CI on Ubuntu 24.04. The app-driven publish runs from the app's
+  development build on Linux, not from the packaged `.deb` or AppImage.
+- **Linux packages are tested on Ubuntu 24.04 only.** Other distributions
+  (Fedora, Arch, Debian) have not been tried. WordPress Studio's own Linux
+  build (a `.deb` only, since mid-2026) has not been run in tests either; the
+  engine reads its site list and finds its command-line tool where that
+  `.deb` puts them.
 - Tested with WordPress 7.2 on both sides. PHP 7.4/8.1/8.3 for the plugin's
   syntax and unit tests; the end-to-end target runs PHP 8.2.
 
@@ -72,4 +81,15 @@ should work in theory. It is updated with each release.
   made. The options and costs, and how to switch signing on in the build, are
   in [CODE-SIGNING.md](CODE-SIGNING.md).
 - No automatic updates; install new versions over the old one.
-- Only a 64-bit Windows installer is built. No macOS or Linux packages.
+- The Linux `.deb` and AppImage are not signed, and the `.deb` is not in an
+  apt repository, so `apt upgrade` does not update it: install each new
+  `.deb` by hand.
+- Only 64-bit packages are built: a Windows installer, and a `.deb` and an
+  AppImage for x86-64 Linux. No macOS package and no ARM builds.
+- **On Linux, a keyring is required.** Secrets are encrypted with the desktop
+  keyring (GNOME Keyring or KWallet). Without one, Electron falls back to a
+  fixed key that isn't real protection, so WPShip refuses to save a target.
+- **The AppImage does not run on Ubuntu 23.10 and newer** without changing a
+  system setting, because Ubuntu blocks the unprivileged sandbox it uses. Use
+  the `.deb` there: it installs an AppArmor profile that allows it. WPShip
+  never turns its sandbox off.

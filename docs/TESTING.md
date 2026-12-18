@@ -12,6 +12,7 @@ and on pull requests:
 | Plugin | PHP 7.4, 8.1, 8.3 | `php -l` on every file, the plugin's unit tests (`php plugin/tests/unit/run.php`), checks the committed ZIP matches a fresh build, builds `wpship-receiver.zip` (artifact `wpship-receiver-plugin`) |
 | End-to-end | Ubuntu: SQLite plugin v3.2.1 and v2.2.23 on MySQL 8.0, v3.2.1 on MariaDB 10.11, and v3.2.1 driven through the desktop app | The full suite below |
 | Windows installer | Windows | Builds the NSIS installer with the engine bundled (artifact `wpship-windows-installer`), installs it silently, launches it and checks the engine is wired and Windows secret storage works, then uninstalls it |
+| Linux packages | Ubuntu 24.04 | Builds the `.deb` and AppImage with the engine bundled (artifact `wpship-linux-packages`). Installs the `.deb` with Ubuntu's AppArmor restriction on user namespaces left on, so the profile the `.deb` installs is what lets the sandbox start. Launches it from `/usr/bin/wpship` in a session with an unlocked GNOME keyring and a stand-in home folder holding Studio's `~/.studio/config.json` and a site in `~/Studio`, and checks the engine is wired, the keyring is used (not `basic_text`), the plugin ZIP is bundled and the site is listed. Removes the `.deb`. Then the same launch check for the AppImage, with the restriction off as on Fedora or Debian. Screenshots in `wpship-linux-smoke-screenshots` |
 
 Jobs for a component are skipped while that component's folder doesn't exist; the end-to-end run driven through the desktop app is its own job and is skipped until `app/` exists.
 

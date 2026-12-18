@@ -1,6 +1,7 @@
-# electron-builder configuration for the WPShip Windows installer.
-# Used by installer/build-win.mjs with --projectDir app, so paths below are
-# relative to app/.
+# electron-builder configuration for the WPShip desktop packages: the Windows
+# installer (installer/build-win.mjs) and the Linux .deb and AppImage
+# (installer/build-linux.mjs). Both run it with --projectDir app, so paths
+# below are relative to app/.
 appId: io.github.sayanmatrix.wpship
 productName: WPShip
 copyright: Copyright © WPShip contributors
@@ -49,5 +50,49 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: WPShip
   deleteAppDataOnUninstall: false
+
+linux:
+  target:
+    - target: deb
+      arch: [x64]
+    - target: AppImage
+      arch: [x64]
+  executableName: wpship
+  # Electron takes the window class from desktopName in app/package.json, so the
+  # running window joins its launcher icon.
+  syncDesktopName: true
+  icon: ../installer/resources/icon.png
+  category: Development
+  synopsis: Publish WordPress Studio sites to a live WordPress site
+  description: >-
+    WPShip publishes a WordPress site from WordPress Studio to a live
+    WordPress site on any host over HTTPS, backs up the live site first and
+    can roll a publish back.
+  maintainer: WPShip contributors
+  vendor: WPShip contributors
+  desktop:
+    entry:
+      Comment: Publish WordPress Studio sites to a live WordPress site
+
+deb:
+  artifactName: WPShip-${version}-amd64.${ext}
+  packageName: wpship
+  # Saved secrets are encrypted with the desktop keyring (Secret Service:
+  # GNOME Keyring, KWallet). Without one the app refuses to save secrets.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+  recommends:
+    - gnome-keyring | kwalletmanager
+
+appImage:
+  artifactName: WPShip-${version}-x86_64.${ext}
 
 publish: null
