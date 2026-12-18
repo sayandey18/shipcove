@@ -1,9 +1,9 @@
 ---
 name: add-rest-endpoint
-description: Add or change a route in the WPShip Receiver's signed REST API (wpship/v1) together with the engine client, docs/PROTOCOL.md and tests. Use for any change to what the engine and plugin send each other.
+description: Add or change a route in the Shipcove Receiver's signed REST API (shipcove/v1) together with the engine client, docs/PROTOCOL.md and tests. Use for any change to what the engine and plugin send each other.
 ---
 
-# Add or change a wpship/v1 endpoint
+# Add or change a shipcove/v1 endpoint
 
 The engine and the plugin are released together but run on different
 machines: a new app may talk to an old plugin and the other way round. A
@@ -13,7 +13,7 @@ in **one** PR.
 ## 1. Design it in PROTOCOL.md first
 
 - Add a `### 3.x` section under "3. Endpoints": method, path, request body,
-  response, status codes and `wpship_` error codes.
+  response, status codes and `shipcove_` error codes.
 - Keep v1 compatible: add optional fields, do not rename or remove. If the
   client needs to know whether the server supports something, expose it in
   `GET /status` (for example a capability or the plugin version) and have the
@@ -22,7 +22,7 @@ in **one** PR.
 
 ## 2. Plugin
 
-In `plugin/wpship-receiver/includes/class-rest.php`:
+In `plugin/shipcove-receiver/includes/class-rest.php`:
 
 ```php
 register_rest_route(
@@ -31,16 +31,16 @@ register_rest_route(
 	array(
 		'methods'             => 'POST',
 		'callback'            => array( __CLASS__, 'example' ),
-		'permission_callback' => $auth, // always WPShip_Auth::check
+		'permission_callback' => $auth, // always Shipcove_Auth::check
 	)
 );
 ```
 
 - Read JSON with `self::json_body( $request )` (enforces the 2 MiB limit) and
   load a job with `self::job_or_error( $request )`.
-- Return arrays for success; return `self::error( 'wpship_…', 'Plain message.', <status> )`
+- Return arrays for success; return `self::error( 'shipcove_…', 'Plain message.', <status> )`
   for failures.
-- Do the work in the right class (`WPShip_Jobs`, `WPShip_Runner`, …), not in
+- Do the work in the right class (`Shipcove_Jobs`, `Shipcove_Runner`, …), not in
   the route callback. Long work becomes a runner step, driven by `apply`.
 - Never add a route without authentication, even "read-only".
 - The signature covers method, path, timestamp, nonce and body hash. Query
@@ -50,7 +50,7 @@ register_rest_route(
 
 ## 3. Engine
 
-- Add the types to `engine/src/http/types.ts` and a method to `WPShipClient`
+- Add the types to `engine/src/http/types.ts` and a method to `ShipcoveClient`
   in `engine/src/http/client.ts`, next to the others:
   ```ts
   async example(id: string, signal?: AbortSignal): Promise<Job> {
@@ -59,7 +59,7 @@ register_rest_route(
   ```
   Use `retry: 'never'` for anything that is not safe to send twice.
 - Handle an older plugin that does not have the route (`PLUGIN_NOT_FOUND` /
-  404 `rest_no_route`) with a clear `WPShipError`.
+  404 `rest_no_route`) with a clear `ShipcoveError`.
 - Use it from `engine/src/deploy/orchestrator.ts` and export anything new from
   `src/index.ts`. If the app needs it, carry it through
   `app/src/main/engine/` and an IPC channel (`.claude/skills/add-ipc-channel/`).

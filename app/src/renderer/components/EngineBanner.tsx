@@ -14,7 +14,7 @@ export function EngineBanner() {
     <div className="mb-6 space-y-3">
       {engineOff && (
         <Alert tone="danger" title="Publishing is turned off in this build" role="status">
-          The deployment engine isn't connected, so WPShip can't detect Studio sites, test a connection, publish or roll back yet. Nothing will be uploaded
+          The deployment engine isn't connected, so Shipcove can't detect Studio sites, test a connection, publish or roll back yet. Nothing will be uploaded
           or changed.{engine.reason ? ` ${engine.reason}` : ''}
         </Alert>
       )}

@@ -10,7 +10,7 @@ const SECRET = 'Zt0abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN';
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-store-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-store-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

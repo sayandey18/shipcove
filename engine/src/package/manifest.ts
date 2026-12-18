@@ -1,4 +1,4 @@
-import { WPShipError } from '../errors';
+import { ShipcoveError } from '../errors';
 
 /** manifest.json, docs/PROTOCOL.md §4.1 (package schema version 1). */
 export interface PackageManifest {
@@ -45,7 +45,7 @@ export function versionOrUndefined(value: string | undefined | null): string | u
 export function validateManifest(value: unknown): PackageManifest {
   const problems: string[] = [];
   const m = value as Partial<PackageManifest> | null;
-  if (!m || typeof m !== 'object') throw new WPShipError('PACKAGE_INVALID', 'manifest.json is not an object.');
+  if (!m || typeof m !== 'object') throw new ShipcoveError('PACKAGE_INVALID', 'manifest.json is not an object.');
   if (m.schemaVersion !== 1) problems.push('schemaVersion must be 1');
   if (typeof m.generator !== 'string' || !m.generator) problems.push('generator is missing');
   if (typeof m.createdAt !== 'string' || Number.isNaN(Date.parse(m.createdAt))) problems.push('createdAt is not a date');
@@ -82,7 +82,7 @@ export function validateManifest(value: unknown): PackageManifest {
     if (!Number.isSafeInteger(files.bytes) || (files.bytes as number) < 0) problems.push('files.bytes must be an integer');
   }
   if (problems.length > 0) {
-    throw new WPShipError('PACKAGE_INVALID', `manifest.json is invalid: ${problems.join('; ')}.`, { details: { problems } });
+    throw new ShipcoveError('PACKAGE_INVALID', `manifest.json is invalid: ${problems.join('; ')}.`, { details: { problems } });
   }
   return m as PackageManifest;
 }
@@ -117,8 +117,8 @@ export function parseChecksums(text: string): Map<string, string> {
   for (const line of text.split('\n')) {
     if (!line) continue;
     const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line);
-    if (!match?.[1] || !match[2]) throw new WPShipError('PACKAGE_INVALID', `Bad line in ${CHECKSUMS_FILE}: ${line.slice(0, 100)}`);
-    if (map.has(match[2])) throw new WPShipError('PACKAGE_INVALID', `Duplicate path in ${CHECKSUMS_FILE}: ${match[2]}`);
+    if (!match?.[1] || !match[2]) throw new ShipcoveError('PACKAGE_INVALID', `Bad line in ${CHECKSUMS_FILE}: ${line.slice(0, 100)}`);
+    if (map.has(match[2])) throw new ShipcoveError('PACKAGE_INVALID', `Duplicate path in ${CHECKSUMS_FILE}: ${match[2]}`);
     map.set(match[2], match[1]);
   }
   return map;

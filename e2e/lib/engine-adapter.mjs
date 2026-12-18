@@ -1,4 +1,4 @@
-// Connects the e2e suite to the real WPShip engine (engine/).
+// Connects the e2e suite to the real Shipcove engine (engine/).
 //
 // The suite needs four things from the engine: build a package from a Studio
 // site folder, deploy it to a target, roll a deployment back, and describe

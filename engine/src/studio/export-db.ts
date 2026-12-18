@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
-import { WPShipError } from '../errors';
+import { ShipcoveError } from '../errors';
 import { convertSqliteToMysql } from '../db/sqlite-to-mysql';
 import { locateStudioCli, runStudioCli, type LocateCliOptions, type StudioCli } from './cli';
 
@@ -45,7 +45,7 @@ export async function exportDatabase(options: ExportDbOptions): Promise<ExportDb
       cli = locateStudioCli(options.cli);
     } catch (error) {
       if (strategy === 'studio-cli') throw error;
-      log('warn', `${(error as Error).message} Using WPShip's built-in SQLite converter instead.`);
+      log('warn', `${(error as Error).message} Using Shipcove's built-in SQLite converter instead.`);
     }
     if (cli) {
       log('info', `Exporting the database with WordPress Studio's CLI (${cli.foundVia}).`);
@@ -58,7 +58,7 @@ export async function exportDatabase(options: ExportDbOptions): Promise<ExportDb
       const produced = existsSync(options.outFile) && statSync(options.outFile).size > 0;
       if (result.exitCode !== 0 || !produced) {
         const tail = lastLines(`${result.stderr}\n${result.stdout}`, 6);
-        throw new WPShipError(
+        throw new ShipcoveError(
           'EXPORT_FAILED',
           `WordPress Studio's export failed (exit code ${result.exitCode}${produced ? '' : ', no file written'}). ${tail}`.trim(),
           { details: { exitCode: result.exitCode } },
@@ -69,7 +69,7 @@ export async function exportDatabase(options: ExportDbOptions): Promise<ExportDb
   }
 
   if (!options.sqliteFile) {
-    throw new WPShipError('DB_UNSUPPORTED', 'This site has no SQLite database file to convert.');
+    throw new ShipcoveError('DB_UNSUPPORTED', 'This site has no SQLite database file to convert.');
   }
   log('info', 'Converting the SQLite database to MySQL with the built-in converter.');
   const converted = await convertSqliteToMysql({

@@ -12,7 +12,7 @@ import { SitesScreen } from './screens/SitesScreen';
 import { SiteAvatar } from './components/SiteAvatar';
 import { TargetsScreen } from './screens/TargetsScreen';
 import type { StudioSite } from '../shared/types';
-import logoUrl from './assets/wpship-logo.svg';
+import logoUrl from './assets/shipcove-logo.svg';
 
 /** The tabs across the top of the content frame. Their names are what the smoke and e2e tests click. */
 const TABS: Array<{ id: Screen; label: string }> = [
@@ -79,7 +79,7 @@ function Sidebar() {
       <div className="flex items-center gap-2.5 px-2">
         <Logo size={32} />
         <div>
-          <p className="text-[15px] leading-5 font-semibold">WPShip</p>
+          <p className="text-[15px] leading-5 font-semibold">Shipcove</p>
           <p className="text-caption font-medium text-chrome-ink-2">Studio → Live site</p>
         </div>
       </div>
@@ -279,7 +279,7 @@ function FrameHeader({ screen, setScreen }: { screen: Screen; setScreen: (s: Scr
   );
 }
 
-/** The WPShip logo (brand/wpship-logo.svg). It keeps its own colours in both themes. */
+/** The Shipcove logo (brand/shipcove-logo.svg). It keeps its own colours in both themes. */
 export function Logo({ size }: { size: number }) {
   return <img src={logoUrl} width={size} height={size} alt="" draggable={false} className="shrink-0 select-none" />;
 }
@@ -289,7 +289,7 @@ function TitleBar({ isMac }: { isMac: boolean }) {
   return (
     <header className={`app-drag flex h-10 shrink-0 items-center gap-2 bg-chrome ${isMac ? 'justify-center' : 'pl-3'}`}>
       <Logo size={16} />
-      <span className="text-caption font-medium text-chrome-ink">WPShip</span>
+      <span className="text-caption font-medium text-chrome-ink">Shipcove</span>
     </header>
   );
 }

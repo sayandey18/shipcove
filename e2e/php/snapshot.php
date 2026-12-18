@@ -99,12 +99,12 @@ $out['orphan_authors'] = (int) $wpdb->get_var(
 );
 
 // Count needles across all text-like columns of all tables with our prefix.
-// The receiver plugin's own tables (<prefix>wpship_*) log the source URL by
+// The receiver plugin's own tables (<prefix>shipcove_*) log the source URL by
 // design; they are not site content.
 $tables = array_filter(
 	$wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) ),
 	static function ( $t ) use ( $wpdb ) {
-		return 0 !== strpos( $t, $wpdb->prefix . 'wpship_' );
+		return 0 !== strpos( $t, $wpdb->prefix . 'shipcove_' );
 	}
 );
 foreach ( $needles as $needle ) {
@@ -127,10 +127,10 @@ foreach ( $needles as $needle ) {
 	);
 }
 
-$child = get_theme_root() . '/wpship-e2e-child/functions.php';
+$child = get_theme_root() . '/shipcove-e2e-child/functions.php';
 $out['files'] = array(
 	'child_theme_functions_sha256' => file_exists( $child ) ? hash_file( 'sha256', $child ) : null,
-	'fixture_plugin_present'       => file_exists( WP_PLUGIN_DIR . '/wpship-e2e-fixture/wpship-e2e-fixture.php' ),
+	'fixture_plugin_present'       => file_exists( WP_PLUGIN_DIR . '/shipcove-e2e-fixture/shipcove-e2e-fixture.php' ),
 	'themes'                       => array_values( array_map( 'basename', glob( get_theme_root() . '/*', GLOB_ONLYDIR ) ) ),
 	'plugins'                      => array_values( array_map( 'basename', glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) ) ),
 	'sqlite_dropin_present'        => file_exists( WP_CONTENT_DIR . '/db.php' ),

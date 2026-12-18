@@ -159,8 +159,8 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
     {
       icon: Plug,
       title: 'Install the receiver plugin on your live site',
-      todo: 'Save the plugin ZIP, upload it in WordPress under Plugins › Add New › Upload Plugin, activate it, then create an access key under Settings › WPShip.',
-      // Only what WPShip can see: a working connection proves the plugin is installed.
+      todo: 'Save the plugin ZIP, upload it in WordPress under Plugins › Add New › Upload Plugin, activate it, then create an access key under Settings › Shipcove.',
+      // Only what Shipcove can see: a working connection proves the plugin is installed.
       done: tested ? 'Receiver plugin installed' : targetList.length > 0 ? 'Access key added' : pluginSavedTo ? 'Plugin ZIP saved' : null,
       button: (primary: boolean) => (
         <Button variant={primary ? 'primary' : 'secondary'} onClick={() => void plugin.save()} busy={plugin.busy} className="min-w-[154px]">
@@ -171,7 +171,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
     {
       icon: Server,
       title: 'Add a target host',
-      todo: 'Paste the connection string from Settings › WPShip on the production site.',
+      todo: 'Paste the connection string from Settings › Shipcove on the production site.',
       done: targetList.length === 0 ? null : targetList.length === 1 ? `${targetList[0]!.name} added` : `${targetList.length} targets added`,
       button: (primary: boolean) => (
         <Tooltip tip={storageOk ? null : 'Needs secure storage'}>
@@ -409,7 +409,7 @@ function majorMinor(v: string): string {
   return v.split('.').slice(0, 2).join('.');
 }
 
-/** Only what WPShip already knows: the engine, the saved secret and the last connection test. */
+/** Only what Shipcove already knows: the engine, the saved secret and the last connection test. */
 function ChecksCard({ site, target }: { site: StudioSite | null; target: TargetPublic }) {
   const { info, run, refreshTargets, openTargetForm } = useStore();
   const [testing, setTesting] = useState(false);

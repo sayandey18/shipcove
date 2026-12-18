@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
-import { WPShipError, throwIfAborted } from '../errors';
+import { ShipcoveError, throwIfAborted } from '../errors';
 import { formatValue, quoteIdentifier, quoteString, type SqlValue } from './mysql-sql';
 import { openSqlite, type Row, type SqliteDb } from './sqlite-reader';
 
@@ -82,12 +82,12 @@ const INTERNAL_TABLE = /^(_wp_sqlite_|_mysql_data_types_cache$|sqlite_)/;
 
 export async function convertSqliteToMysql(options: ConvertOptions): Promise<ConvertResult> {
   if (!existsSync(options.sqliteFile)) {
-    throw new WPShipError('DB_CONVERSION_FAILED', `SQLite database not found: ${options.sqliteFile}`);
+    throw new ShipcoveError('DB_CONVERSION_FAILED', `SQLite database not found: ${options.sqliteFile}`);
   }
   const maxStatement = options.maxStatementBytes ?? 1024 * 1024;
 
   // Work on a copy, so a running site can't change the file under us and we never write to it.
-  const tmp = await mkdtemp(path.join(os.tmpdir(), 'wpship-sqlite-'));
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'shipcove-sqlite-'));
   const copy = path.join(tmp, 'db.sqlite');
   await copyFile(options.sqliteFile, copy);
   for (const suffix of ['-wal', '-shm']) {
@@ -114,7 +114,7 @@ export async function convertSqliteToMysql(options: ConvertOptions): Promise<Con
     };
 
     await write(
-      `-- MySQL dump written by WPShip from a WordPress SQLite database\n` +
+      `-- MySQL dump written by Shipcove from a WordPress SQLite database\n` +
         `-- SQLite Database Integration driver ${driverVersion ?? 'unknown'}\n\n` +
         `SET NAMES utf8mb4;\n` +
         `SET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n` +
@@ -144,8 +144,8 @@ export async function convertSqliteToMysql(options: ConvertOptions): Promise<Con
     await once(out, 'finish');
     return { tables: summary, bytes, driverVersion, reader: db.driver };
   } catch (error) {
-    if (error instanceof WPShipError) throw error;
-    throw new WPShipError('DB_CONVERSION_FAILED', `Converting the SQLite database failed: ${(error as Error).message}`, {
+    if (error instanceof ShipcoveError) throw error;
+    throw new ShipcoveError('DB_CONVERSION_FAILED', `Converting the SQLite database failed: ${(error as Error).message}`, {
       cause: error,
     });
   } finally {
@@ -199,7 +199,7 @@ function loadSchema(db: SqliteDb, prefix: string | undefined, onWarning?: (messa
 
   const missing = [...sqliteTables].filter((t) => !seen.has(t) && (!prefix || t.startsWith(prefix)));
   if (missing.length > 0) {
-    throw new WPShipError(
+    throw new ShipcoveError(
       'DB_CONVERSION_FAILED',
       `These tables have no MySQL schema information, so they can't be converted safely: ${missing.join(', ')}.`,
       { details: { tables: missing } },
@@ -214,7 +214,7 @@ function loadColumns(db: SqliteDb, schema: string, table: string): ColumnInfo[] 
        FROM ${IS}_columns WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`,
     [schema, table],
   );
-  if (rows.length === 0) throw new WPShipError('DB_CONVERSION_FAILED', `No column information for table ${table}.`);
+  if (rows.length === 0) throw new ShipcoveError('DB_CONVERSION_FAILED', `No column information for table ${table}.`);
   return rows.map((r) => ({
     name: String(r.COLUMN_NAME),
     columnType: String(r.COLUMN_TYPE),
@@ -653,7 +653,7 @@ async function writeRows(
     let page: Row[];
     try {
       page = db.all(
-        `SELECT rowid AS __wpship_rowid, ${select} FROM "${table.name.replace(/"/g, '""')}" WHERE rowid > ? ORDER BY rowid LIMIT ${pageSize}`,
+        `SELECT rowid AS __shipcove_rowid, ${select} FROM "${table.name.replace(/"/g, '""')}" WHERE rowid > ? ORDER BY rowid LIMIT ${pageSize}`,
         [lastRowid],
       );
     } catch (error) {
@@ -669,7 +669,7 @@ async function writeRows(
     first = false;
     if (page.length === 0) break;
     const lastRow = page[page.length - 1];
-    lastRowid = (lastRow?.__wpship_rowid as bigint | number | undefined) ?? lastRowid;
+    lastRowid = (lastRow?.__shipcove_rowid as bigint | number | undefined) ?? lastRowid;
     await emitPage(page);
     onRows(total);
     if (page.length < pageSize) break;
@@ -695,7 +695,7 @@ async function writeRows(
         try {
           return formatValue(value);
         } catch (error) {
-          throw new WPShipError(
+          throw new ShipcoveError(
             'DB_CONVERSION_FAILED',
             `Table ${table.name}, column ${column.name}: ${(error as Error).message}.`,
           );

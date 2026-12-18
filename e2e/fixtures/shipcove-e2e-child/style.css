@@ -1,0 +1,8 @@
+/*
+Theme Name: Shipcove E2E Child
+Template: twentytwentythree
+Description: Child theme used by the Shipcove end-to-end suite.
+Version: 1.0.0
+License: GPL-2.0-or-later
+*/
+.shipcove-marker { outline: 2px solid #0a7; }

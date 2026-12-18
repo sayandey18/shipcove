@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Finish a WPShip change and open a pull request the project owner can review without reading code: run the right checks, fill in the PR template in plain words, and watch CI until it is green. Use at the end of every change.
+description: Finish a Shipcove change and open a pull request the project owner can review without reading code: run the right checks, fill in the PR template in plain words, and watch CI until it is green. Use at the end of every change.
 ---
 
 # Open a pull request
@@ -13,7 +13,7 @@ works.
 
 - One concern per PR. If you found something unrelated, note it for a
   separate PR instead of folding it in.
-- Branch from an up-to-date `main` as `wpship/<short-topic>`. Never push to
+- Branch from an up-to-date `main` as `shipcove/<short-topic>`. Never push to
   `main`.
 
 ## 2. Finish the change

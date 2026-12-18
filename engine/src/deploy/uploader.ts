@@ -1,9 +1,9 @@
 import { open } from 'node:fs/promises';
-import { WPShipError, throwIfAborted } from '../errors';
-import type { WPShipClient } from '../http/client';
+import { ShipcoveError, throwIfAborted } from '../errors';
+import type { ShipcoveClient } from '../http/client';
 
 export interface UploadOptions {
-  client: WPShipClient;
+  client: ShipcoveClient;
   deploymentId: string;
   file: string;
   totalSize: number;
@@ -35,10 +35,10 @@ export function chunkLength(index: number, totalSize: number, chunkSize: number,
 export async function uploadChunks(options: UploadOptions): Promise<void> {
   const { client, deploymentId, file, totalSize, chunkSize, totalChunks } = options;
   if (!Number.isInteger(chunkSize) || chunkSize <= 0) {
-    throw new WPShipError('PROTOCOL_MISMATCH', `The server gave an invalid chunk size (${chunkSize}).`);
+    throw new ShipcoveError('PROTOCOL_MISMATCH', `The server gave an invalid chunk size (${chunkSize}).`);
   }
   if (totalChunks !== expectedChunks(totalSize, chunkSize)) {
-    throw new WPShipError(
+    throw new ShipcoveError(
       'PROTOCOL_MISMATCH',
       `The server expects ${totalChunks} chunks, but ${totalSize} bytes in ${chunkSize}-byte chunks is ${expectedChunks(totalSize, chunkSize)}.`,
     );
@@ -46,7 +46,7 @@ export async function uploadChunks(options: UploadOptions): Promise<void> {
   const queue = [...(options.only ?? Array.from({ length: totalChunks }, (_, i) => i))].sort((a, b) => a - b);
   for (const index of queue) {
     if (!Number.isInteger(index) || index < 0 || index >= totalChunks) {
-      throw new WPShipError('PROTOCOL_MISMATCH', `The server asked for chunk ${index}, which does not exist.`);
+      throw new ShipcoveError('PROTOCOL_MISMATCH', `The server asked for chunk ${index}, which does not exist.`);
     }
   }
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 3, 3));
@@ -71,7 +71,7 @@ export async function uploadChunks(options: UploadOptions): Promise<void> {
         const buffer = Buffer.allocUnsafe(length);
         const { bytesRead } = await handle.read(buffer, 0, length, index * chunkSize);
         if (bytesRead !== length) {
-          throw new WPShipError('PACKAGE_INVALID', 'The package file changed or got shorter while it was being uploaded.');
+          throw new ShipcoveError('PACKAGE_INVALID', 'The package file changed or got shorter while it was being uploaded.');
         }
         try {
           await client.uploadChunk(deploymentId, index, buffer, signal);

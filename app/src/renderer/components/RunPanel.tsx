@@ -131,7 +131,7 @@ export function RunPanel({ run, layout = 'page', onAgain }: { run: RunView; layo
           }
         >
           <p>
-            WPShip stops after the current step.{' '}
+            Shipcove stops after the current step.{' '}
             {liveSiteChanged(run)
               ? 'Production has already been switched over, so stopping now only skips what is left.'
               : 'The live site is only switched over at the very end, so it stays as it is.'}

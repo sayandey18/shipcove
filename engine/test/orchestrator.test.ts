@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkServerStatus, DEPLOY_STEPS, runJob, stepsBetween } from '../src/deploy/orchestrator';
 import { EventBus, type EngineEvent } from '../src/events';
-import type { WPShipClient } from '../src/http/client';
+import type { ShipcoveClient } from '../src/http/client';
 import type { ApplyResponse, ServerStatus } from '../src/http/types';
 
 /** A scripted stand-in for the client's apply/getDeployment calls (the real server is covered by the integration tests). */
@@ -16,7 +16,7 @@ function scripted(answers: Partial<ApplyResponse>[]) {
     async getDeployment() {
       throw new Error('offline');
     },
-  } as unknown as WPShipClient;
+  } as unknown as ShipcoveClient;
   return { client, calls: () => calls };
 }
 
@@ -85,7 +85,7 @@ describe('running a job', () => {
       async getDeployment() {
         throw new Error('offline');
       },
-    } as unknown as WPShipClient;
+    } as unknown as ShipcoveClient;
     const result = await runJob({ client, bus: new EventBus(), jobId: 'j', phase: 'apply', signal: during.signal });
     expect(result.final.status).toBe('completed');
   });
@@ -93,7 +93,7 @@ describe('running a job', () => {
 
 describe('server checks', () => {
   const status = (over: Partial<ServerStatus>): ServerStatus =>
-    ({ plugin: 'wpship-receiver', protocol: 1, capabilities: ['chunked-upload', 'rollback'], limits: {}, ...over }) as ServerStatus;
+    ({ plugin: 'shipcove-receiver', protocol: 1, capabilities: ['chunked-upload', 'rollback'], limits: {}, ...over }) as ServerStatus;
   it('refuses a different plugin or protocol version', () => {
     expect(() => checkServerStatus(status({ plugin: 'other' } as Partial<ServerStatus>))).toThrow();
     expect(() => checkServerStatus(status({ protocol: 2 } as Partial<ServerStatus>))).toThrow();

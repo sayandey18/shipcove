@@ -1,6 +1,6 @@
-# Contributing to WPShip
+# Contributing to Shipcove
 
-Thank you for helping. WPShip publishes people's live websites, so every change
+Thank you for helping. Shipcove publishes people's live websites, so every change
 is held to two rules: it must be **tested**, and it must be **explained in plain
 words**. The maintainer reviews the pull request description, so it has to say
 clearly what changes for a user and how you know it works.
@@ -13,20 +13,20 @@ with a further `AGENTS.md` inside each package. For anything visual, read
 ## Ways to help
 
 - **Report a bug** or **request a feature** through
-  [GitHub Issues](https://github.com/sayanmatrix/WPShip/issues/new/choose).
-- **Try WPShip on a host we haven't tested,** such as cPanel or another control
+  [GitHub Issues](https://github.com/sayandey18/shipcove/issues/new/choose).
+- **Try Shipcove on a host we haven't tested,** such as cPanel or another control
   panel, and tell us how it went in an issue.
 - **Fix an open issue.** Good places to start are issues labelled
-  [`good first issue`](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-  and [`help wanted`](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+  [`good first issue`](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  and [`help wanted`](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 - **Improve the docs** in [`docs/`](docs/).
 
 Before you open an issue, search
-[all issues, open and closed](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue)
+[all issues, open and closed](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue)
 to see if it is already reported. If it is, add your details there. Before you
 start on an issue, leave a comment so nobody else works on the same thing.
 
-Issues are public. Never paste a connection string (`wpship1.…`), access key,
+Issues are public. Never paste a connection string (`shipcove1.…`), access key,
 password, or private details of a live site. For a security problem, open an
 issue that only says you have a security report, without the details, and the
 maintainer will arrange a private way to share them.
@@ -38,9 +38,9 @@ the end-to-end suite, Docker with Compose v2. The full list is in the
 [README](README.md#development-setup).
 
 ```bash
-git clone https://github.com/<your-username>/WPShip.git
-cd WPShip
-git remote add upstream https://github.com/sayanmatrix/WPShip.git
+git clone https://github.com/<your-username>/Shipcove.git
+cd Shipcove
+git remote add upstream https://github.com/sayandey18/shipcove.git
 
 (cd engine && npm ci && npm run build)   # build the engine first: the app depends on it
 (cd app && npm ci && npm run dev)        # build and open the desktop app
@@ -50,11 +50,11 @@ php plugin/tests/unit/run.php            # plugin unit tests
 ## Make a change
 
 1. **Start from an up-to-date `main`** and create a branch named
-   `wpship/<short-topic>`:
+   `shipcove/<short-topic>`:
 
    ```bash
    git fetch upstream
-   git checkout -b wpship/<short-topic> upstream/main
+   git checkout -b shipcove/<short-topic> upstream/main
    ```
 
 2. **Keep it to one concern.** If you find something unrelated, open an issue
@@ -73,10 +73,10 @@ php plugin/tests/unit/run.php            # plugin unit tests
    - TypeScript is strict (`noUncheckedIndexedAccess`, no `any`), and the app
      passes ESLint.
    - The app's renderer never imports `electron`, `node:*` or main-process
-     code. Everything goes through `window.wpship` (the preload bridge).
+     code. Everything goes through `window.shipcove` (the preload bridge).
    - Plugin PHP stays compatible with PHP 7.4 and follows the WordPress coding
      style (tabs, spaces inside parentheses, `array()`, Yoda conditions).
-   - Every REST route uses `WPShip_Auth::check` as its permission callback.
+   - Every REST route uses `Shipcove_Auth::check` as its permission callback.
      Never weaken package validation or the SQL importer.
    - Never turn off TLS certificate checks, and never log a secret.
    - Changing plugin PHP means bumping the plugin version and rebuilding the
@@ -146,6 +146,6 @@ your pull request so it can be added. How releases work is in the
 
 ## License
 
-WPShip is released under the [GNU General Public License, version 2 or later](LICENSE)
+Shipcove is released under the [GNU General Public License, version 2 or later](LICENSE)
 (GPL-2.0-or-later). By opening a pull request, you agree that your
 contribution is released under the same license.

@@ -3,12 +3,13 @@
  * A small command-line front end to the engine, for testing and scripting.
  * The secret is never accepted as a command-line argument (it would land in
  * shell history and process lists): pass the connection string in the
- * WPSHIP_CONNECTION environment variable, or with --connection-stdin.
+ * SHIPCOVE_CONNECTION environment variable, or with --connection-stdin.
  */
 import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { WPShipError, isWPShipError } from './errors';
+import { ShipcoveError, isShipcoveError } from './errors';
+import { envSetting } from './env';
 import { EventBus, type EngineEvent } from './events';
 import { detectStudioSites, findSite, inspectSite, type StudioSite } from './studio/detect';
 import { buildPackage, formatBytes } from './package/builder';
@@ -18,17 +19,17 @@ import { connect, deploy, history, rollback, resume, cancelDeployment } from './
 import type { DbExportStrategy } from './studio/export-db';
 import { ENGINE_VERSION } from './version';
 
-const HELP = `wpship-engine ${ENGINE_VERSION}
+const HELP = `shipcove-engine ${ENGINE_VERSION}
 
-Usage: wpship-engine <command> [options]
+Usage: shipcove-engine <command> [options]
 
 Studio
   sites                         List WordPress Studio sites on this computer
-  inspect <site>                Show what WPShip sees in one site (name, id or folder)
+  inspect <site>                Show what Shipcove sees in one site (name, id or folder)
   build <site> [--out file]     Build a deployment package without uploading it
   verify <package.zip>          Check a package the way the server will
 
-Live site (needs WPSHIP_CONNECTION or --connection-stdin)
+Live site (needs SHIPCOVE_CONNECTION or --connection-stdin)
   status                        Check the connection and show the server's limits
   deploy <site>                 Build, upload and apply a deployment
   deploy --package <file>       Upload and apply a package built earlier
@@ -95,11 +96,11 @@ async function main(argv: string[]): Promise<number> {
   const cli = values['studio-cli'] ? { override: values['studio-cli'] } : undefined;
 
   const resolveSite = async (ref: string | undefined): Promise<StudioSite> => {
-    if (!ref) throw new WPShipError('CONFIG_INVALID', 'Name a Studio site (its name, id or folder).');
+    if (!ref) throw new ShipcoveError('CONFIG_INVALID', 'Name a Studio site (its name, id or folder).');
     try {
       return await findSite(ref, values['studio-config'] ? { configFile: values['studio-config'] } : {});
     } catch (error) {
-      if (!isWPShipError(error) || error.code !== 'SITE_NOT_FOUND') throw error;
+      if (!isShipcoveError(error) || error.code !== 'SITE_NOT_FOUND') throw error;
     }
     // Allow a plain folder that Studio does not list (for example a copied site).
     const folder = path.resolve(ref);
@@ -116,7 +117,7 @@ async function main(argv: string[]): Promise<number> {
         source: 'override',
       };
     }
-    throw new WPShipError('SITE_NOT_FOUND', `No Studio site called "${ref}". Run "wpship-engine sites" to list them.`);
+    throw new ShipcoveError('SITE_NOT_FOUND', `No Studio site called "${ref}". Run "shipcove-engine sites" to list them.`);
   };
   const connection = (): SiteConnection => readConnection(values['connection-stdin'] ?? false, allowInsecure);
   const buildOptions = {
@@ -151,7 +152,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'verify': {
-      if (!arg) throw new WPShipError('CONFIG_INVALID', 'Give the package file to check.');
+      if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the package file to check.');
       const result = await verifyPackage(path.resolve(arg), { deep: true });
       console.log(`Valid package: ${result.entries} entries, ${formatBytes(result.uncompressedBytes)} unpacked, from ${result.manifest.sourceUrl}`);
       return 0;
@@ -185,13 +186,13 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'rollback': {
-      if (!arg) throw new WPShipError('CONFIG_INVALID', 'Give the id of the deployment to roll back.');
+      if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the id of the deployment to roll back.');
       const result = await rollback({ connection: connection(), client: { allowInsecure }, bus, signal, deploymentId: arg });
       console.log(`Rolled back (rollback job ${result.rollbackId}).`);
       return 0;
     }
     case 'resume': {
-      if (!arg) throw new WPShipError('CONFIG_INVALID', 'Give the id of the deployment to resume.');
+      if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the id of the deployment to resume.');
       const result = await resume({
         connection: connection(),
         client: { allowInsecure },
@@ -204,7 +205,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'cancel': {
-      if (!arg) throw new WPShipError('CONFIG_INVALID', 'Give the id of the deployment to cancel.');
+      if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the id of the deployment to cancel.');
       const job = await cancelDeployment({ connection: connection(), client: { allowInsecure }, bus, signal, deploymentId: arg });
       console.log(`Deployment ${job.id} is now ${job.status}.`);
       return 0;
@@ -219,15 +220,15 @@ async function main(argv: string[]): Promise<number> {
 function parseStrategy(value: string | undefined): DbExportStrategy | undefined {
   if (value === undefined) return undefined;
   if (value === 'auto' || value === 'studio-cli' || value === 'converter') return value;
-  throw new WPShipError('CONFIG_INVALID', '--db must be auto, studio-cli or converter.');
+  throw new ShipcoveError('CONFIG_INVALID', '--db must be auto, studio-cli or converter.');
 }
 
 function readConnection(fromStdin: boolean, allowInsecure: boolean): SiteConnection {
-  const text = fromStdin ? readFileSync(0, 'utf8') : process.env.WPSHIP_CONNECTION;
+  const text = fromStdin ? readFileSync(0, 'utf8') : envSetting('CONNECTION');
   if (!text || !text.trim()) {
-    throw new WPShipError(
+    throw new ShipcoveError(
       'CONFIG_INVALID',
-      'No connection string. Set WPSHIP_CONNECTION to the "wpship1.…" string from Settings → WPShip, or pipe it in with --connection-stdin.',
+      'No connection string. Set SHIPCOVE_CONNECTION to the "shipcove1.…" string from Settings → Shipcove, or pipe it in with --connection-stdin.',
     );
   }
   return parseConnectionString(text, { allowInsecure });
@@ -267,7 +268,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    if (isWPShipError(error)) {
+    if (isShipcoveError(error)) {
       console.error(`Error (${error.code}): ${error.message}`);
       const id = error.details?.deploymentId;
       if (typeof id === 'string') console.error(`Deployment id: ${id}`);

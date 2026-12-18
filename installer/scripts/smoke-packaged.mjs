@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Launches a packaged WPShip (installed or unpacked: WPShip.exe on Windows,
-// wpship on Linux) with Playwright's Electron driver and checks that it
+// Launches a packaged Shipcove (installed or unpacked: Shipcove.exe on Windows,
+// shipcove on Linux) with Playwright's Electron driver and checks that it
 // starts, that the deployment engine is wired into this build, that OS secret
-// storage works (DPAPI on Windows; on Linux when WPSHIP_SMOKE_REQUIRE_STORAGE=1,
+// storage works (DPAPI on Windows; on Linux when SHIPCOVE_SMOKE_REQUIRE_STORAGE=1,
 // which needs an unlocked keyring), and that the receiver plugin ZIP shipped
 // with it. On Linux it also gives the app a stand-in home folder with
 // WordPress Studio's ~/.studio/config.json and a site in ~/Studio, and checks
 // that the packaged app lists that site.
 //
-//   node installer/scripts/smoke-packaged.mjs <path-to-WPShip.exe or wpship>
+//   node installer/scripts/smoke-packaged.mjs <path-to-Shipcove.exe or shipcove>
 //
 // Uses playwright-core from app/node_modules (a dev dependency of the app).
 
@@ -30,26 +30,26 @@ const { _electron: electron } = require('playwright-core');
 const isLinux = process.platform === 'linux';
 
 const problems = [];
-// The installed .deb starts from /usr/bin/wpship, a link into /opt/WPShip. An
+// The installed .deb starts from /usr/bin/shipcove, a link into /opt/Shipcove. An
 // AppImage keeps its files inside the image: extract just the ZIP to look at it.
-let zip = path.join(path.dirname(fs.realpathSync(exe)), 'resources', 'wpship-receiver.zip');
+let zip = path.join(path.dirname(fs.realpathSync(exe)), 'resources', 'shipcove-receiver.zip');
 let extracted;
 if (exe.endsWith('.AppImage')) {
-  extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'wpship-appimage-'));
-  spawnSync(exe, ['--appimage-extract', 'resources/wpship-receiver.zip'], { cwd: extracted, stdio: 'ignore' });
-  zip = path.join(extracted, 'squashfs-root', 'resources', 'wpship-receiver.zip');
+  extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'shipcove-appimage-'));
+  spawnSync(exe, ['--appimage-extract', 'resources/shipcove-receiver.zip'], { cwd: extracted, stdio: 'ignore' });
+  zip = path.join(extracted, 'squashfs-root', 'resources', 'shipcove-receiver.zip');
 }
 if (!fs.existsSync(zip) || fs.statSync(zip).size < 1000) problems.push(`receiver plugin ZIP missing or empty: ${zip}`);
 if (extracted) fs.rmSync(extracted, { recursive: true, force: true });
 
-const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wpship-packaged-'));
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'shipcove-packaged-'));
 const launchArgs = [`--user-data-dir=${userData}`];
 const env = { ...process.env };
 let home;
 if (isLinux) {
   // Studio on Linux keeps its site list in ~/.studio/config.json and its sites
   // in ~/Studio. The packaged app must find them there with no settings.
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'wpship-home-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'shipcove-home-'));
   const site = path.join(home, 'Studio', 'bakery');
   fs.mkdirSync(path.join(site, 'wp-includes'), { recursive: true });
   fs.mkdirSync(path.join(site, 'wp-content', 'database'), { recursive: true });
@@ -73,18 +73,18 @@ try {
   const win = await app.firstWindow();
   win.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   await win.waitForSelector('text=Publish to live site', { timeout: 30000 });
-  const info = await win.evaluate(() => window.wpship.appInfo());
+  const info = await win.evaluate(() => window.shipcove.appInfo());
   console.log('appInfo:', JSON.stringify(info));
   if (!info.ok) problems.push(`appInfo failed: ${JSON.stringify(info)}`);
   else {
     if (!info.value.engine?.wired) problems.push(`engine not wired in this build: ${info.value.engine?.reason || ''}`);
     if (process.platform === 'win32' && !info.value.storage?.available) problems.push('secure storage (DPAPI) not available');
-    if (isLinux && process.env.WPSHIP_SMOKE_REQUIRE_STORAGE === '1' && !info.value.storage?.available) {
+    if (isLinux && process.env.SHIPCOVE_SMOKE_REQUIRE_STORAGE === '1' && !info.value.storage?.available) {
       problems.push(`secure storage (keyring) not available: backend ${info.value.storage?.backend ?? 'unknown'}`);
     }
   }
   if (isLinux) {
-    const detected = await win.evaluate(() => window.wpship.detectSites());
+    const detected = await win.evaluate(() => window.shipcove.detectSites());
     const names = detected.ok ? detected.value.sites.map((s) => s.name) : [];
     console.log('Studio sites found:', JSON.stringify(names));
     if (!detected.ok) problems.push(`detectSites failed: ${JSON.stringify(detected.error)}`);

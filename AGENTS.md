@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for AI agents (and people) working on WPShip. Read this file first, then
+Guide for AI agents (and people) working on Shipcove. Read this file first, then
 the `AGENTS.md` inside the package you are changing (`app/`, `engine/`,
 `plugin/`, `e2e/`). For anything visual, read [`DESIGN.md`](DESIGN.md).
 Step-by-step recipes for common jobs are in [`.claude/skills/`](.claude/skills/).
@@ -9,9 +9,9 @@ The project owner does not read code. They review the pull request description
 and merge. Every PR must therefore be finished, tested and explained in plain
 words. Nobody else will catch what you leave out.
 
-## What WPShip is
+## What Shipcove is
 
-WPShip publishes a WordPress site from **WordPress Studio** (local, SQLite) to a
+Shipcove publishes a WordPress site from **WordPress Studio** (local, SQLite) to a
 **live WordPress site** on any host (Plesk, cPanel or another control panel;
 MySQL or MariaDB) in one click, over HTTPS,
 with no SSH or FTP. Production is backed up before anything is replaced, and a
@@ -19,8 +19,8 @@ publish can be rolled back from History.
 
 | Package | What it is | Language |
 |---|---|---|
-| `plugin/` | WPShip Receiver, the WordPress plugin installed on the live site. Signed REST API under `wpship/v1`. | PHP 7.4+ |
-| `engine/` | `@wpship/engine`: finds Studio sites, exports them, builds and verifies packages, uploads and drives a deploy. Also a CLI. | TypeScript, Node 22.5+ (`node:sqlite`) |
+| `plugin/` | Shipcove Receiver, the WordPress plugin installed on the live site. Signed REST API under `shipcove/v1`. | PHP 7.4+ |
+| `engine/` | `@shipcove/engine`: finds Studio sites, exports them, builds and verifies packages, uploads and drives a deploy. Also a CLI. | TypeScript, Node 22.5+ (`node:sqlite`) |
 | `app/` | The desktop app for Windows and Linux (Electron 45 + React 19 + Tailwind v4 + Vite). Uses the engine in the main process. | TypeScript |
 | `installer/` | Windows NSIS installer and Linux `.deb` + AppImage (electron-builder). Bundle the plugin ZIP. Not signed (Windows signing can be switched on, see `docs/CODE-SIGNING.md`). | Node scripts |
 | `e2e/` | Docker end-to-end suite: real Studio-style SQLite source, real Apache/PHP/MySQL target behind TLS. | Node + PHP |
@@ -57,7 +57,7 @@ change behaviour on either side of the wire, change PROTOCOL.md in the same PR.
 6. **Apply.** The engine calls `POST …/apply` until the job is done. Each call
    runs a time slice (default 20 s) on the server, so no request hits PHP or
    proxy time limits. `202` means another request is already working.
-7. **Server steps** (`plugin/wpship-receiver/includes/class-runner.php`):
+7. **Server steps** (`plugin/shipcove-receiver/includes/class-runner.php`):
    `preflight → extract → db_import → db_prepare → db_replace → backup_db → swap → cleanup`.
    The database is imported into temporary tables (`wpt<6>_`), URLs are
    replaced there, production is dumped as the backup, then tables are renamed
@@ -73,38 +73,38 @@ change behaviour on either side of the wire, change PROTOCOL.md in the same PR.
 
 ### Security and authentication
 
-- Every request is signed with HMAC-SHA256 (headers `X-WPShip-Key`,
-  `X-WPShip-Timestamp`, `X-WPShip-Nonce`, `X-WPShip-Signature`). The string to
+- Every request is signed with HMAC-SHA256 (headers `X-Shipcove-Key`,
+  `X-Shipcove-Timestamp`, `X-Shipcove-Nonce`, `X-Shipcove-Signature`). The string to
   sign is `METHOD\nPATH\nTIMESTAMP\nNONCE\nhex(sha256(body))`, where PATH starts
-  at `/wpship/v1/` (no `/wp-json`, no query). ±300 s clock skew, each nonce once
+  at `/shipcove/v1/` (no `/wp-json`, no query). ±300 s clock skew, each nonce once
   per key. A test vector is in PROTOCOL.md §2 and is checked by both the engine
   and plugin unit tests.
 - 30 failed signatures per IP in 5 minutes blocks that IP for 15 minutes; 1200
   requests per key per minute.
-- HTTPS is required unless `WPSHIP_ALLOW_INSECURE` is defined (tests only).
-- The connection string (`wpship1.…`) holds the site URL, key id and secret. The
+- HTTPS is required unless `SHIPCOVE_ALLOW_INSECURE` is defined (tests only).
+- The connection string (`shipcove1.…`) holds the site URL, key id and secret. The
   app stores secrets with Electron `safeStorage` (DPAPI on Windows, the desktop
   keyring on Linux) and refuses to save one when
   only `basic_text` is available. A secret is never sent back to the renderer.
-- Plugin error codes start with `wpship_`. A 401/403 without one comes from a
-  firewall or security plugin, not from WPShip.
+- Plugin error codes start with `shipcove_`. A 401/403 without one comes from a
+  firewall or security plugin, not from Shipcove.
 
 ### Storage on the server
 
 `class-storage.php` picks where packages and backups live:
-`WPSHIP_DATA_DIR`, else `<parent of the WordPress root>/private/wpship` (root
-install) or `private/wpship-<folder>-<6 hex>` (site in a subfolder, so two
+`SHIPCOVE_DATA_DIR`, else `<parent of the WordPress root>/private/shipcove` (root
+install) or `private/shipcove-<folder>-<6 hex>` (site in a subfolder, so two
 sites on one domain never share backups), as long as it is on the same disk as
-`wp-content`. Otherwise `wp-content/wpship-data-<random>/` protected by
+`wp-content`. Otherwise `wp-content/shipcove-data-<random>/` protected by
 `.htaccess`, `web.config` and `index.php`, with dumps saved as `.sql.php` that
-start with `exit`. The 3 newest backups are kept (`WPSHIP_KEEP_BACKUPS`).
+start with `exit`. The 3 newest backups are kept (`SHIPCOVE_KEEP_BACKUPS`).
 
 ### Maintenance mode
 
-While a job swaps files, `wp-content/wpship-maintenance.flag` is present (auto
-expires after 30 minutes). A must-use guard (`mu/wpship-guard.php`, installed as
-`wp-content/mu-plugins/wpship-guard.php`) answers visitors with 503, lets the
-WPShip API and `wp-login.php` through, lets logged-in admins into wp-admin, and
+While a job swaps files, `wp-content/shipcove-maintenance.flag` is present (auto
+expires after 30 minutes). A must-use guard (`mu/shipcove-guard.php`, installed as
+`wp-content/mu-plugins/shipcove-guard.php`) answers visitors with 503, lets the
+Shipcove API and `wp-login.php` through, lets logged-in admins into wp-admin, and
 sends logged-out wp-admin visitors to the login page.
 
 ## Repository map
@@ -120,10 +120,10 @@ brand/                              ← the logo (SVG master) and the script tha
 app/
   src/main/        Electron main process: handlers.ts (IPC), run-manager.ts,
                    targets-store.ts (encrypted secrets), security.ts, engine/
-  src/preload/     preload.ts: the only bridge, exposes window.wpship
+  src/preload/     preload.ts: the only bridge, exposes window.shipcove
   src/renderer/    React UI: App.tsx (shell), screens/, components/ui.tsx,
                    state/ (store.tsx, run.ts), styles.css (design tokens)
-  src/shared/      ipc.ts (channels + WPShipApi), types.ts, validation.ts
+  src/shared/      ipc.ts (channels + ShipcoveApi), types.ts, validation.ts
   scripts/         build-main.mjs (esbuild), smoke.mjs (launches the app)
   test/            vitest
 engine/
@@ -136,14 +136,14 @@ engine/
   src/cli.ts       node dist/cli.js sites|build|deploy|rollback
   test/            vitest (+ real.integration.test.ts, opt-in)
 plugin/
-  wpship-receiver/ the plugin: wpship-receiver.php, includes/class-*.php,
-                   mu/wpship-guard.php, readme.txt
+  shipcove-receiver/ the plugin: shipcove-receiver.php, includes/class-*.php,
+                   mu/shipcove-guard.php, readme.txt
   dist/            committed release ZIP + .sha256 (must match the source)
   scripts/build-zip.sh   deterministic ZIP build
   tests/unit/run.php     plain-PHP unit tests (no WordPress)
   tests/wp/*.php         tests that run inside a real WordPress (via e2e)
   tests/e2e/             older shell-driven e2e against a local WordPress
-  tools/           make-package.php, wpship-client.php (test helpers)
+  tools/           make-package.php, shipcove-client.php (test helpers)
 installer/         build-win.mjs, build-linux.mjs, lib/stage.mjs (shared steps),
                    electron-builder.yml, scripts/ (plugin ZIP, packaged smoke test)
 e2e/               run.mjs, docker-compose.yml, docker/, lib/, php/, scripts/
@@ -160,7 +160,7 @@ agent can follow them; Claude Code loads them automatically.
 |---|---|
 | `cut-release` | Prepare a version PR and publish a release through the Release workflow |
 | `build-plugin-zip` | Bump the plugin version and rebuild the committed ZIP after any plugin change |
-| `add-rest-endpoint` | Add or change a `wpship/v1` route in PROTOCOL.md, plugin and engine together |
+| `add-rest-endpoint` | Add or change a `shipcove/v1` route in PROTOCOL.md, plugin and engine together |
 | `safe-db-change` | Change export, import, URL replacement, backup, swap or rollback without risking data |
 | `add-ipc-channel` | Give the renderer a new ability through the preload bridge |
 | `implement-screen` | Build or change UI to match DESIGN.md and the design reference |
@@ -196,7 +196,7 @@ npm test            # vitest, about 75 tests
 npm run build       # vite (renderer) + esbuild (main, preload)
 npm run dev         # live development
 # Launch the built app, visit every screen, save screenshots to app/screenshots/
-WPSHIP_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # Linux; plain `npm run smoke` on Windows
+SHIPCOVE_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke   # Linux; plain `npm run smoke` on Windows
 ```
 
 If `npm run smoke` says Electron failed to install, run
@@ -207,7 +207,7 @@ If `npm run smoke` says Electron failed to install, run
 ```bash
 php plugin/tests/unit/run.php        # 229 plain-PHP unit tests
 cd plugin && composer test           # same tests; composer lint = php -l on every file
-bash plugin/scripts/build-zip.sh     # rebuild plugin/dist/wpship-receiver-<version>.zip
+bash plugin/scripts/build-zip.sh     # rebuild plugin/dist/shipcove-receiver-<version>.zip
 git diff --exit-code plugin/dist     # must be empty unless you changed the plugin
 ```
 
@@ -227,22 +227,22 @@ bash e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app   # drive the real a
 **Windows installer** (Windows only)
 
 ```bash
-node installer/build-win.mjs          # → dist-installer/WPShip-Setup-<version>.exe
+node installer/build-win.mjs          # → dist-installer/Shipcove-Setup-<version>.exe
 ```
 
 **Linux packages** (Linux only)
 
 ```bash
-node installer/build-linux.mjs        # → dist-installer/WPShip-<version>-amd64.deb and -x86_64.AppImage
+node installer/build-linux.mjs        # → dist-installer/Shipcove-<version>-amd64.deb and -x86_64.AppImage
 # launch a package with a throwaway keyring and a stand-in Studio site in ~/Studio
-XDG_CURRENT_DESKTOP=GNOME WPSHIP_SMOKE_REQUIRE_STORAGE=1 \
-  e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs <path to wpship or the AppImage>
+XDG_CURRENT_DESKTOP=GNOME SHIPCOVE_SMOKE_REQUIRE_STORAGE=1 \
+  e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs <path to shipcove or the AppImage>
 ```
 
 ## CI
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`
-and `wpship/**` branches:
+and `shipcove/**` branches:
 
 - **Engine** (Ubuntu + Windows): install, lint (if present), type-check, unit tests, build.
 - **App** (Ubuntu + Windows): builds the engine, then install, lint, type-check,
@@ -250,16 +250,16 @@ and `wpship/**` branches:
   (screenshots uploaded as `app-screenshots`).
 - **Plugin** (PHP 7.4, 8.1, 8.3): syntax check, Composer tests, plain-PHP unit
   tests; on 8.3 it rebuilds the ZIP and fails if `plugin/dist` changes
-  ("Committed plugin ZIP matches the source"), then uploads `wpship-receiver-plugin`.
+  ("Committed plugin ZIP matches the source"), then uploads `shipcove-receiver-plugin`.
 - **End-to-end**: SQLite v3 → MySQL 8, SQLite v2 → MySQL 8, SQLite v3 →
   MariaDB 10.11 through the engine, plus SQLite v3 → MySQL 8 driven through the
   real desktop app.
 - **Windows installer**: builds it, installs silently, launches the packaged
-  app, uninstalls, uploads `wpship-windows-installer`.
+  app, uninstalls, uploads `shipcove-windows-installer`.
 - **Linux packages**: builds the `.deb` and AppImage, installs the `.deb` with
   Ubuntu's AppArmor restriction on (so its profile is tested), launches both
   (engine wired, GNOME keyring working, a Studio site in `~/Studio` listed),
-  removes the `.deb`, uploads `wpship-linux-packages`.
+  removes the `.deb`, uploads `shipcove-linux-packages`.
 
 A PR is ready only when every check is green.
 
@@ -269,9 +269,9 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 `main`. Follow `.claude/skills/cut-release/SKILL.md`. In short:
 
 - The tag is `v` + `app/package.json` version. The engine version stays `0.1.0`.
-- The plugin has its own version (`plugin/wpship-receiver/wpship-receiver.php`
-  header and `WPSHIP_RECEIVER_VERSION`, `readme.txt`), and its committed ZIP
-  `plugin/dist/wpship-receiver-<version>.zip` + `.sha256` must exist.
+- The plugin has its own version (`plugin/shipcove-receiver/shipcove-receiver.php`
+  header and `SHIPCOVE_RECEIVER_VERSION`, `readme.txt`), and its committed ZIP
+  `plugin/dist/shipcove-receiver-<version>.zip` + `.sha256` must exist.
 - `docs/release-notes/<tag>.md` must exist; it becomes the release text.
 - The workflow reuses the artifacts of the successful CI run on the same
   commit, checks the plugin ZIP checksum against the committed `.sha256`,
@@ -282,7 +282,7 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 ## Rules that must not be broken
 
 **Security**
-- Every REST route uses `WPShip_Auth::check` as its permission callback. No
+- Every REST route uses `Shipcove_Auth::check` as its permission callback. No
   unauthenticated endpoints, no "debug" routes.
 - Never weaken package validation (`class-package-validator.php`): no symlinks,
   no paths outside the package, zip-bomb ratio and size limits, checksums for
@@ -297,7 +297,7 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
   password. The engine's `Redactor` and the app's `redactSecrets` scrub logs;
   register any new secret with them.
 - Renderer code never imports `electron`, `node:*` or main-process code (ESLint
-  enforces this). Everything goes through `window.wpship` (preload).
+  enforces this). Everything goes through `window.shipcove` (preload).
 - Keep the Electron hardening in `app/src/main/security.ts` and the CSP in
   `app/src/renderer/index.html`: context isolation, sandbox, no node integration, no new
   windows or navigation, permissions denied.
@@ -308,25 +308,25 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 - Production is backed up before it is replaced, every time.
 - New database work goes into temporary tables first and is swapped in by
   rename. Never write to live tables during a deploy.
-- Keep the receiver's own tables (`wpship_jobs`, `_log`, `_nonces`, `_hits`)
-  and options (`wpship_keys`, `wpship_data_dir`, `wpship_db_version`) out of
-  backups and swaps (`WPShip_DB::OWN_TABLES`, `OWN_OPTIONS`).
+- Keep the receiver's own tables (`shipcove_jobs`, `_log`, `_nonces`, `_hits`)
+  and options (`shipcove_keys`, `shipcove_data_dir`, `shipcove_db_version`) out of
+  backups and swaps (`Shipcove_DB::OWN_TABLES`, `OWN_OPTIONS`).
 - Every runner step must be resumable: it can be cut off at any point by the
   time slice or a crash and must continue on the next `apply`.
 
 **Plugin structure**
-- `wpship-receiver.php` loads every class up front. Never lazy-load a class:
+- `shipcove-receiver.php` loads every class up front. Never lazy-load a class:
   the plugins folder is moved during the swap.
-- `mu/wpship-guard.php` has **no plugin header** on purpose. WordPress's
+- `mu/shipcove-guard.php` has **no plugin header** on purpose. WordPress's
   "Activate" link picked up the guard's header and broke activation (fixed in
   1.0.1). The header is added only when the guard is copied into
-  `mu-plugins/` (`WPShip_Maintenance::guard_contents()`).
+  `mu-plugins/` (`Shipcove_Maintenance::guard_contents()`).
 - Subfolder installs are real: a site can live at `example.com/projects/site`.
   Paths and storage must work there (covered by e2e).
 
 ## Pull requests
 
-- One concern per PR. Branch from `main` as `wpship/<short-topic>`. Never push
+- One concern per PR. Branch from `main` as `shipcove/<short-topic>`. Never push
   to `main` directly.
 - Fill in `.github/pull_request_template.md`. Write the description for
   someone who does not read code: what a user would notice before and after.
@@ -368,16 +368,16 @@ has checked a real Plesk server by hand).
 ## Gotchas learned the hard way
 
 - **Plugin header in the mu guard.** See above. Do not add a `Plugin Name:`
-  comment to `mu/wpship-guard.php`.
+  comment to `mu/shipcove-guard.php`.
 - **Maintenance lockout.** The guard once blocked admins too; admins
   (`manage_options`) must always reach wp-admin during maintenance (1.0.2).
 - **Permalinks after publish.** Rewrite rules must be flushed after a swap or
   every page but the home page 404s (1.0.3). The flush is claimed by deleting
-  the `wpship_flush_rewrite` option so it runs once.
+  the `shipcove_flush_rewrite` option so it runs once.
 - **Subfolder sites.** Storage, URLs and `.htaccess` differ when WordPress is
   not at the document root. Test with the e2e subfolder site.
 - **Allow header.** WordPress calls the permission callback again for each
-  handler when it builds the `Allow` header. `WPShip_Auth::check` caches its
+  handler when it builds the `Allow` header. `Shipcove_Auth::check` caches its
   answer per request so a nonce is not burnt twice
   (`plugin/tests/wp/auth-check-twice.php`).
 - **E2E selectors.** The app driver once matched the sidebar's "Plesk targets"
@@ -387,7 +387,7 @@ has checked a real Plesk server by hand).
   Integration plugin, in two storage versions. Test both.
 - **Linux sandbox.** Ubuntu 23.10+ blocks unprivileged user namespaces, which
   Chromium's sandbox needs. The `.deb` installs an AppArmor profile for
-  `/opt/WPShip/wpship` (electron-builder's default postinst); the AppImage
+  `/opt/Shipcove/shipcove` (electron-builder's default postinst); the AppImage
   can't, so it is for other distributions. Never ship `--no-sandbox`.
 - **Linux keyring in headless runs.** With no desktop session Electron picks
   `basic_text`. Tests run under `e2e/scripts/with-desktop.sh` with

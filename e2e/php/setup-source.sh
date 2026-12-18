@@ -28,9 +28,9 @@ sed -e "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#${PLUGIN_PATH}#g" \
     "$PLUGIN_PATH/db.copy" > "$ROOT/wp-content/db.php"
 
 # Fixture plugin and child theme.
-rm -rf "$ROOT/wp-content/plugins/wpship-e2e-fixture" "$ROOT/wp-content/themes/wpship-e2e-child"
-cp -a /e2e-fixtures/wpship-e2e-fixture "$ROOT/wp-content/plugins/"
-cp -a /e2e-fixtures/wpship-e2e-child "$ROOT/wp-content/themes/"
+rm -rf "$ROOT/wp-content/plugins/shipcove-e2e-fixture" "$ROOT/wp-content/themes/shipcove-e2e-child"
+cp -a /e2e-fixtures/shipcove-e2e-fixture "$ROOT/wp-content/plugins/"
+cp -a /e2e-fixtures/shipcove-e2e-child "$ROOT/wp-content/themes/"
 
 if [ ! -f "$ROOT/wp-config.php" ]; then
   SALTS=$(php -r 'foreach (["AUTH_KEY","SECURE_AUTH_KEY","LOGGED_IN_KEY","NONCE_KEY","AUTH_SALT","SECURE_AUTH_SALT","LOGGED_IN_SALT","NONCE_SALT"] as $k) { echo "define( \x27$k\x27, \x27" . bin2hex(random_bytes(32)) . "\x27 );\n"; }')

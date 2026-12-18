@@ -1,6 +1,6 @@
 {
-    "name": "wpship/receiver",
-    "description": "WPShip receiver WordPress plugin and its tests",
+    "name": "shipcove/receiver",
+    "description": "Shipcove receiver WordPress plugin and its tests",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
     "require": {
@@ -10,6 +10,6 @@
         "test": "php tests/unit/run.php",
         "test:e2e": "bash tests/e2e/run.sh",
         "build": "bash scripts/build-zip.sh",
-        "lint": "find wpship-receiver tools tests -name '*.php' -print0 | xargs -0 -n1 php -l"
+        "lint": "find shipcove-receiver tools tests -name '*.php' -print0 | xargs -0 -n1 php -l"
     }
 }

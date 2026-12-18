@@ -22,7 +22,7 @@ if ( 'read' === $mode ) {
 }
 if ( 'custom-only' === $mode ) {
 	// A host's own rule that a permalink flush must leave alone.
-	$custom = "# BEGIN wpship-e2e-custom\n<IfModule mod_headers.c>\nHeader set X-WPShip-E2E-Custom keep\n</IfModule>\n# END wpship-e2e-custom\n";
+	$custom = "# BEGIN shipcove-e2e-custom\n<IfModule mod_headers.c>\nHeader set X-Shipcove-E2E-Custom keep\n</IfModule>\n# END shipcove-e2e-custom\n";
 	file_put_contents( $file, $custom );
 	@chown( $file, 'www-data' );
 	@chgrp( $file, 'www-data' );

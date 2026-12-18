@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { WPShipError, throwIfAborted } from '../errors';
+import { ShipcoveError, throwIfAborted } from '../errors';
+import { envSettingWithName } from '../env';
 
 /**
  * Locating and running the official WordPress Studio CLI (`studio`).
@@ -17,7 +18,7 @@ import { WPShipError, throwIfAborted } from '../errors';
  *
  * Places we look, in order:
  *  1. an explicit path the user configured (main.mjs, a launcher, or a folder);
- *  2. $WPSHIP_STUDIO_CLI;
+ *  2. $SHIPCOVE_STUDIO_CLI;
  *  3. the launcher the Desktop app recorded in ~/.studio/config.json
  *     (install.desktopCli.launcherPath);
  *  4. Windows: %LOCALAPPDATA%\studio\bin\studio.bat (the Desktop app's proxy),
@@ -68,13 +69,14 @@ export function locateStudioCli(options: LocateCliOptions = {}): StudioCli {
   const fromOverride = attempt(options.override, 'configured path');
   if (options.override) {
     if (fromOverride) return fromOverride;
-    throw new WPShipError(
+    throw new ShipcoveError(
       'STUDIO_CLI_NOT_FOUND',
       `The configured Studio CLI path ${options.override} does not lead to Studio's cli/main.mjs.`,
     );
   }
 
-  const candidates: [string | undefined, string][] = [[env.WPSHIP_STUDIO_CLI, 'WPSHIP_STUDIO_CLI']];
+  const fromEnv = envSettingWithName('STUDIO_CLI', env);
+  const candidates: [string | undefined, string][] = [[fromEnv?.value, fromEnv?.variable ?? 'SHIPCOVE_STUDIO_CLI']];
 
   const configDir = options.studioConfigDir ?? env.DEV_CONFIG_DIR ?? path.join(options.homeDir ?? os.homedir(), '.studio');
   candidates.push([readDesktopLauncher(path.join(configDir, 'config.json')), 'Studio config (desktopCli)']);
@@ -108,10 +110,10 @@ export function locateStudioCli(options: LocateCliOptions = {}): StudioCli {
     if (found) return found;
   }
 
-  throw new WPShipError(
+  throw new ShipcoveError(
     'STUDIO_CLI_NOT_FOUND',
     "WordPress Studio's command-line tool was not found. In Studio, open Settings and turn on " +
-      '"WordPress Studio CLI for terminal", or set its path in WPShip settings.',
+      '"WordPress Studio CLI for terminal", or set its path in Shipcove settings.',
     { details: { tried } },
   );
 }
@@ -275,19 +277,19 @@ export function runStudioCli(cli: StudioCli, args: string[], options: RunCliOpti
 
     const timeout = setTimeout(() => {
       child.kill();
-      reject(new WPShipError('TIMEOUT', `The Studio CLI did not finish within ${Math.round((options.timeoutMs ?? 0) / 1000)} seconds.`));
+      reject(new ShipcoveError('TIMEOUT', `The Studio CLI did not finish within ${Math.round((options.timeoutMs ?? 0) / 1000)} seconds.`));
     }, options.timeoutMs ?? 30 * 60_000);
 
     const onAbort = () => {
       child.kill();
-      reject(new WPShipError('CANCELLED', 'The operation was cancelled.'));
+      reject(new ShipcoveError('CANCELLED', 'The operation was cancelled.'));
     };
     options.signal?.addEventListener('abort', onAbort, { once: true });
 
     child.on('error', (error) => {
       clearTimeout(timeout);
       options.signal?.removeEventListener('abort', onAbort);
-      reject(new WPShipError('STUDIO_CLI_NOT_FOUND', `Could not start the Studio CLI: ${error.message}`, { cause: error }));
+      reject(new ShipcoveError('STUDIO_CLI_NOT_FOUND', `Could not start the Studio CLI: ${error.message}`, { cause: error }));
     });
     child.on('close', (code) => {
       clearTimeout(timeout);

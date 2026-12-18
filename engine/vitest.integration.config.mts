@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 // Integration tests need a real WordPress Studio site (and optionally a real
-// WordPress + MySQL with the WPShip plugin). They skip themselves, with a
+// WordPress + MySQL with the Shipcove plugin). They skip themselves, with a
 // reason, when their environment variables are not set. See engine/README.md.
 export default defineConfig({
   test: {

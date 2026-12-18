@@ -4,7 +4,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
-import { WPShipError, throwIfAborted } from '../errors';
+import { ShipcoveError, throwIfAborted } from '../errors';
 
 /** Extensions that are already compressed; deflating them again only costs time. */
 const STORED = /\.(jpe?g|png|gif|webp|avif|heic|ico|mp[34]|m4[av]|mov|avi|mkv|webm|ogg|oga|ogv|opus|flac|aac|wav|zip|gz|tgz|bz2|xz|7z|rar|woff2?|eot|pdf|docx|xlsx|pptx|odt|epub|br|zst)$/i;
@@ -84,7 +84,7 @@ export async function writeZip(options: WriteZipOptions): Promise<WriteZipResult
     }
   };
 
-  const onAbort = () => fail(new WPShipError('CANCELLED', 'The operation was cancelled.'));
+  const onAbort = () => fail(new ShipcoveError('CANCELLED', 'The operation was cancelled.'));
   options.signal?.addEventListener('abort', onAbort, { once: true });
 
   for (const file of options.files) {
@@ -112,7 +112,7 @@ export async function writeZip(options: WriteZipOptions): Promise<WriteZipResult
           },
         });
         read.on('error', (error) => {
-          const wrapped = new WPShipError('PACKAGE_INVALID', `Could not read ${file.archivePath}: ${error.message}`, { cause: error });
+          const wrapped = new ShipcoveError('PACKAGE_INVALID', `Could not read ${file.archivePath}: ${error.message}`, { cause: error });
           tap.destroy(wrapped);
           fail(wrapped);
         });
@@ -126,7 +126,7 @@ export async function writeZip(options: WriteZipOptions): Promise<WriteZipResult
   try {
     await pipeline(zip.outputStream, counter, createWriteStream(options.outFile));
   } catch (error) {
-    throw failed ?? new WPShipError('PACKAGE_INVALID', `Writing the package failed: ${(error as Error).message}`, { cause: error });
+    throw failed ?? new ShipcoveError('PACKAGE_INVALID', `Writing the package failed: ${(error as Error).message}`, { cause: error });
   } finally {
     options.signal?.removeEventListener('abort', onAbort);
   }
@@ -148,7 +148,7 @@ export interface ZipEntryInfo {
 export function listZip(file: string): Promise<ZipEntryInfo[]> {
   return new Promise((resolve, reject) => {
     yauzl.open(file, { lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true }, (err, zipfile) => {
-      if (err || !zipfile) return reject(new WPShipError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`, { cause: err }));
+      if (err || !zipfile) return reject(new ShipcoveError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`, { cause: err }));
       const entries: ZipEntryInfo[] = [];
       zipfile.on('entry', (entry: yauzl.Entry) => {
         const madeBy = entry.versionMadeBy >> 8;
@@ -164,7 +164,7 @@ export function listZip(file: string): Promise<ZipEntryInfo[]> {
         zipfile.readEntry();
       });
       zipfile.on('end', () => resolve(entries));
-      zipfile.on('error', (e: Error) => reject(new WPShipError('PACKAGE_INVALID', `Corrupt zip: ${e.message}`, { cause: e })));
+      zipfile.on('error', (e: Error) => reject(new ShipcoveError('PACKAGE_INVALID', `Corrupt zip: ${e.message}`, { cause: e })));
       zipfile.readEntry();
     });
   });
@@ -177,13 +177,13 @@ export function readZipEntries(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     yauzl.open(file, { lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true }, (err, zipfile) => {
-      if (err || !zipfile) return reject(new WPShipError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`));
+      if (err || !zipfile) return reject(new ShipcoveError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`));
       zipfile.on('entry', (entry: yauzl.Entry) => {
         if (entry.fileName.endsWith('/')) return zipfile.readEntry();
         zipfile.openReadStream(entry, (openErr, stream) => {
           if (openErr || !stream) {
             zipfile.close();
-            return reject(new WPShipError('PACKAGE_INVALID', `Cannot read ${entry.fileName}: ${openErr?.message}`));
+            return reject(new ShipcoveError('PACKAGE_INVALID', `Cannot read ${entry.fileName}: ${openErr?.message}`));
           }
           onEntry(entry.fileName, stream).then(
             () => zipfile.readEntry(),
@@ -195,7 +195,7 @@ export function readZipEntries(
         });
       });
       zipfile.on('end', () => resolve());
-      zipfile.on('error', (e: Error) => reject(new WPShipError('PACKAGE_INVALID', `Corrupt zip: ${e.message}`)));
+      zipfile.on('error', (e: Error) => reject(new ShipcoveError('PACKAGE_INVALID', `Corrupt zip: ${e.message}`)));
       zipfile.readEntry();
     });
   });

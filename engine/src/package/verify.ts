@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { WPShipError } from '../errors';
+import { ShipcoveError } from '../errors';
 import {
   CHECKSUMS_FILE,
   DATABASE_FILE,
@@ -146,8 +146,8 @@ export async function verifyPackage(
   return { manifest, entries: fileEntries, uncompressedBytes: uncompressed, problems };
 }
 
-function invalid(problems: string[]): WPShipError {
+function invalid(problems: string[]): ShipcoveError {
   const shown = problems.slice(0, 10).join('; ');
   const more = problems.length > 10 ? ` (and ${problems.length - 10} more)` : '';
-  return new WPShipError('PACKAGE_INVALID', `The package is not valid: ${shown}${more}.`, { details: { problems } });
+  return new ShipcoveError('PACKAGE_INVALID', `The package is not valid: ${shown}${more}.`, { details: { problems } });
 }

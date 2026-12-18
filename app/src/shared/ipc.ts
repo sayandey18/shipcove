@@ -14,27 +14,27 @@ import type {
 
 /** Every channel the renderer may invoke. Main registers exactly these. */
 export const IPC = {
-  appInfo: 'wpship:app:info',
-  sitesDetect: 'wpship:sites:detect',
-  sitesAddPath: 'wpship:sites:add-path',
-  sitesRemovePath: 'wpship:sites:remove-path',
-  sitesPickFolder: 'wpship:sites:pick-folder',
-  targetsList: 'wpship:targets:list',
-  targetsCreate: 'wpship:targets:create',
-  targetsUpdate: 'wpship:targets:update',
-  targetsDelete: 'wpship:targets:delete',
-  targetsTest: 'wpship:targets:test',
-  deployStart: 'wpship:deploy:start',
-  runCancel: 'wpship:run:cancel',
-  historyList: 'wpship:history:list',
-  rollbackStart: 'wpship:rollback:start',
-  pluginSaveZip: 'wpship:plugin:save-zip',
-  windowSetTheme: 'wpship:window:set-theme',
-  clipboardReadConnection: 'wpship:clipboard:read-connection',
+  appInfo: 'shipcove:app:info',
+  sitesDetect: 'shipcove:sites:detect',
+  sitesAddPath: 'shipcove:sites:add-path',
+  sitesRemovePath: 'shipcove:sites:remove-path',
+  sitesPickFolder: 'shipcove:sites:pick-folder',
+  targetsList: 'shipcove:targets:list',
+  targetsCreate: 'shipcove:targets:create',
+  targetsUpdate: 'shipcove:targets:update',
+  targetsDelete: 'shipcove:targets:delete',
+  targetsTest: 'shipcove:targets:test',
+  deployStart: 'shipcove:deploy:start',
+  runCancel: 'shipcove:run:cancel',
+  historyList: 'shipcove:history:list',
+  rollbackStart: 'shipcove:rollback:start',
+  pluginSaveZip: 'shipcove:plugin:save-zip',
+  windowSetTheme: 'shipcove:window:set-theme',
+  clipboardReadConnection: 'shipcove:clipboard:read-connection',
 } as const;
 
 /** The one channel main pushes on. */
-export const RUN_CHANNEL = 'wpship:run:message';
+export const RUN_CHANNEL = 'shipcove:run:message';
 
 export interface AppInfo {
   version: string;
@@ -57,13 +57,13 @@ export type WindowTheme = 'light' | 'dark';
 
 /**
  * What the Paste button found on the clipboard. Main only hands over text that
- * looks like a WPShip connection string, so nothing else on the clipboard
+ * looks like a Shipcove connection string, so nothing else on the clipboard
  * reaches the page.
  */
 export type ClipboardConnection = { status: 'found'; text: string } | { status: 'empty' } | { status: 'other' };
 
-/** The API the preload script exposes as window.wpship. */
-export interface WPShipApi {
+/** The API the preload script exposes as window.shipcove. */
+export interface ShipcoveApi {
   appInfo(): Promise<IpcResult<AppInfo>>;
   detectSites(): Promise<IpcResult<DetectResult>>;
   addSitePath(path: string): Promise<IpcResult<DetectResult>>;
@@ -82,7 +82,7 @@ export interface WPShipApi {
   saveReceiverPlugin(): Promise<IpcResult<string | null>>;
   /** Matches the window's title bar buttons to the app's light or dark theme. */
   setTheme(theme: WindowTheme): Promise<IpcResult<true>>;
-  /** Reads a WPShip connection string from the clipboard, for the Paste button. */
+  /** Reads a Shipcove connection string from the clipboard, for the Paste button. */
   readConnectionString(): Promise<IpcResult<ClipboardConnection>>;
   /** The folder path of a file or folder dropped on the page. */
   pathForFile(file: File): string;

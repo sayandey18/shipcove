@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Render the WPShip logo into every file the app, installer and docs use.
+"""Render the Shipcove logo into every file the app, installer and docs use.
 
     python3 -m pip install cairosvg pillow   # once
     python3 brand/build-icons.py
 
-brand/wpship-logo.svg is the master. Change it, run this script, and commit the
+brand/shipcove-logo.svg is the master. Change it, run this script, and commit the
 files it writes (they are listed at the end of its output). Each size is drawn
 from the vector, not scaled down from a big PNG, so small icons stay sharp.
 """
@@ -16,7 +16,7 @@ import cairosvg
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MASTER = ROOT / "brand" / "wpship-logo.svg"
+MASTER = ROOT / "brand" / "shipcove-logo.svg"
 ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
 
@@ -48,5 +48,5 @@ def copy(dest: pathlib.Path) -> None:
 save_ico(ROOT / "installer" / "resources" / "icon.ico")      # exe, installer, shortcuts, taskbar
 save_png(512, ROOT / "installer" / "resources" / "icon.png")  # electron-builder's fallback
 save_png(256, ROOT / "app" / "src" / "renderer" / "public" / "icon.png")  # window icon (Linux, dev)
-save_png(256, ROOT / "brand" / "wpship-logo-256.png")         # docs, release pages
-copy(ROOT / "app" / "src" / "renderer" / "assets" / "wpship-logo.svg")  # sidebar and title strip
+save_png(256, ROOT / "brand" / "shipcove-logo-256.png")         # docs, release pages
+copy(ROOT / "app" / "src" / "renderer" / "assets" / "shipcove-logo.svg")  # sidebar and title strip

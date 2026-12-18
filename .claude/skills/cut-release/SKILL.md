@@ -1,19 +1,19 @@
 ---
 name: cut-release
-description: Prepare and publish a new WPShip version (Windows installer, Linux .deb and AppImage, receiver plugin ZIP) through the Release workflow. Use only when the project owner asks for a release.
+description: Prepare and publish a new Shipcove version (Windows installer, Linux .deb and AppImage, receiver plugin ZIP) through the Release workflow. Use only when the project owner asks for a release.
 ---
 
-# Cut a WPShip release
+# Cut a Shipcove release
 
-A release is a GitHub release with `WPShip-Setup-<version>.exe`,
-`WPShip-<version>-amd64.deb`, `WPShip-<version>-x86_64.AppImage`,
-`wpship-receiver-<plugin version>.zip` and `SHA256SUMS`. It is built from the
+A release is a GitHub release with `Shipcove-Setup-<version>.exe`,
+`Shipcove-<version>-amd64.deb`, `Shipcove-<version>-x86_64.AppImage`,
+`shipcove-receiver-<plugin version>.zip` and `SHA256SUMS`. It is built from the
 artifacts of a green CI run on `main`, never on a laptop. Only release when the
 owner asks.
 
 ## 1. Prepare a version PR
 
-On a branch `wpship/release-v<version>`:
+On a branch `shipcove/release-v<version>`:
 
 1. Pick the version. Bug fixes bump the patch (`0.2.1` → `0.2.2`), new
    features the minor. The tag is `v` + the app version.
@@ -23,7 +23,7 @@ On a branch `wpship/release-v<version>`:
 3. If the plugin changed since the last release and has not been bumped yet,
    follow `.claude/skills/build-plugin-zip/SKILL.md` first.
 4. Write `docs/release-notes/v<version>.md`. Copy the shape of the latest one:
-   - the bold test-release banner (keep it while WPShip is still a test
+   - the bold test-release banner (keep it while Shipcove is still a test
      release; see the latest notes for its current wording),
    - `## What's fixed` / `## What's new`, in plain words, what a user notices,
    - `## Updating from v<previous>` (reinstall the app; upload the new plugin
@@ -42,7 +42,7 @@ On a branch `wpship/release-v<version>`:
 After the merge commit's CI run on `main` is green:
 
 ```bash
-gh api -X POST repos/sayanmatrix/WPShip/actions/workflows/release.yml/dispatches \
+gh api -X POST repos/sayandey18/shipcove/actions/workflows/release.yml/dispatches \
   -f ref=main -f 'inputs[tag]=v<version>'
 # add -F 'inputs[prerelease]=false' only when the owner says it is a full release
 ```
@@ -57,13 +57,13 @@ them.
 
 ## 3. Check it yourself
 
-1. Watch the run: `gh api repos/sayanmatrix/WPShip/actions/workflows/release.yml/runs?per_page=1`.
+1. Watch the run: `gh api repos/sayandey18/shipcove/actions/workflows/release.yml/runs?per_page=1`.
 2. List the release assets:
-   `gh api repos/sayanmatrix/WPShip/releases/tags/v<version>`.
+   `gh api repos/sayandey18/shipcove/releases/tags/v<version>`.
 3. Download each asset into a new empty folder through the REST asset API
-   (`gh api -H 'Accept: application/octet-stream' repos/sayanmatrix/WPShip/releases/assets/<id> > <name>`;
+   (`gh api -H 'Accept: application/octet-stream' repos/sayandey18/shipcove/releases/assets/<id> > <name>`;
    `gh release download` needs GraphQL, which may be blocked) and run
    `sha256sum -c SHA256SUMS`.
-4. Confirm the plugin ZIP's checksum equals `plugin/dist/wpship-receiver-<plugin version>.zip.sha256`.
+4. Confirm the plugin ZIP's checksum equals `plugin/dist/shipcove-receiver-<plugin version>.zip.sha256`.
 
 Report the release link, the file names and that the checksums matched.

@@ -20,19 +20,19 @@ update_option( 'permalink_structure', '/%postname%/' );
 update_option( 'e2efix_marker', 'marker-from-studio' );
 
 // Child theme of twentytwentythree.
-switch_theme( 'wpship-e2e-child' );
-if ( 'wpship-e2e-child' !== get_stylesheet() ) {
+switch_theme( 'shipcove-e2e-child' );
+if ( 'shipcove-e2e-child' !== get_stylesheet() ) {
 	e2e_fail( 'could not switch to child theme' );
 }
 
-$activated = activate_plugin( 'wpship-e2e-fixture/wpship-e2e-fixture.php' );
+$activated = activate_plugin( 'shipcove-e2e-fixture/shipcove-e2e-fixture.php' );
 if ( is_wp_error( $activated ) ) {
 	e2e_fail( $activated->get_error_message() );
 }
 
 // Media: one large file (above the target's 2M upload_max_filesize) and one small.
 $tmp_dir = get_temp_dir();
-$big     = $tmp_dir . 'wpship-e2e-large.png';
+$big     = $tmp_dir . 'shipcove-e2e-large.png';
 $img     = imagecreatetruecolor( 1100, 1100 );
 mt_srand( 42 );
 for ( $y = 0; $y < 1100; $y++ ) {
@@ -43,10 +43,10 @@ for ( $y = 0; $y < 1100; $y++ ) {
 imagepng( $img, $big, 0 );
 imagedestroy( $img );
 
-$small = $tmp_dir . 'wpship-e2e-small.jpg';
+$small = $tmp_dir . 'shipcove-e2e-small.jpg';
 $img   = imagecreatetruecolor( 320, 200 );
 imagefill( $img, 0, 0, imagecolorallocate( $img, 20, 120, 200 ) );
-imagestring( $img, 5, 40, 90, 'WPShip e2e', imagecolorallocate( $img, 255, 255, 255 ) );
+imagestring( $img, 5, 40, 90, 'Shipcove e2e', imagecolorallocate( $img, 255, 255, 255 ) );
 imagejpeg( $img, $small, 90 );
 imagedestroy( $img );
 
@@ -74,7 +74,7 @@ $page_id = wp_insert_post(
 		'post_type'    => 'page',
 		'post_status'  => 'publish',
 		'post_title'   => 'About Studio Source',
-		'post_content' => '<!-- wp:paragraph --><p>Read the <a href="' . $site . '/hello-from-studio/">first post</a>. [wpship_marker]</p><!-- /wp:paragraph -->',
+		'post_content' => '<!-- wp:paragraph --><p>Read the <a href="' . $site . '/hello-from-studio/">first post</a>. [shipcove_marker]</p><!-- /wp:paragraph -->',
 	),
 	true
 );
@@ -107,7 +107,7 @@ set_post_thumbnail( $post_id, $attachment_ids[1] );
 // A post of the fixture plugin's custom post type, served at /books/<slug>/.
 $book_id = wp_insert_post(
 	array(
-		'post_type'    => 'wpship_book',
+		'post_type'    => 'shipcove_book',
 		'post_status'  => 'publish',
 		'post_title'   => 'Studio Field Guide',
 		'post_name'    => 'studio-field-guide',

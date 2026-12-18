@@ -1,5 +1,5 @@
-# WPShip end-to-end environment. Started and driven by e2e/run.mjs.
-name: wpship-e2e
+# Shipcove end-to-end environment. Started and driven by e2e/run.mjs.
+name: shipcove-e2e
 
 services:
   db:

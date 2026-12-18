@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { WPShipClient, retryAfterMs } from '../src/http/client';
+import { ShipcoveClient, retryAfterMs } from '../src/http/client';
 import { uploadChunks, chunkLength, expectedChunks } from '../src/deploy/uploader';
 import { Redactor } from '../src/events';
 import { TEST_KEY, TEST_SECRET, json, startTestServer, wpError, type TestServer } from './helpers/test-server';
@@ -13,7 +13,7 @@ let tmp: string;
 
 beforeAll(async () => {
   server = await startTestServer();
-  tmp = await mkdtemp(path.join(os.tmpdir(), 'wpship-client-test-'));
+  tmp = await mkdtemp(path.join(os.tmpdir(), 'shipcove-client-test-'));
 });
 afterAll(async () => {
   await server.close();
@@ -23,27 +23,27 @@ afterEach(() => {
   server.requests.length = 0;
 });
 
-function client(extra: ConstructorParameters<typeof WPShipClient>[1] = {}) {
-  return new WPShipClient(
+function client(extra: ConstructorParameters<typeof ShipcoveClient>[1] = {}) {
+  return new ShipcoveClient(
     { url: server.url, keyId: TEST_KEY, secret: TEST_SECRET },
     { allowInsecure: true, retryBaseMs: 10, ...extra },
   );
 }
 
-describe('WPShipClient transport', () => {
-  it('sends correctly signed requests to /wp-json/wpship/v1', async () => {
+describe('ShipcoveClient transport', () => {
+  it('sends correctly signed requests to /wp-json/shipcove/v1', async () => {
     server.setHandler((req, res) => {
-      if (!req.signatureOk) return wpError(res, 401, 'wpship_bad_signature');
+      if (!req.signatureOk) return wpError(res, 401, 'shipcove_bad_signature');
       json(res, 200, { ok: true, route: req.route });
     });
     const result = await client().request<{ route: string }>('POST', '/deployments', { json: { hello: 'world' } });
-    expect(result.data.route).toBe('/wpship/v1/deployments');
+    expect(result.data.route).toBe('/shipcove/v1/deployments');
     const seen = server.requests[0]!;
     expect(seen.signatureOk).toBe(true);
-    expect(seen.url).toBe('/wp-json/wpship/v1/deployments');
+    expect(seen.url).toBe('/wp-json/shipcove/v1/deployments');
     expect(seen.headers['content-type']).toBe('application/json');
     expect(JSON.parse(seen.body.toString())).toEqual({ hello: 'world' });
-    expect(seen.headers['x-wpship-signature']).toMatch(/^[0-9a-f]{64}$/);
+    expect(seen.headers['x-shipcove-signature']).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('never puts the secret on the wire', async () => {
@@ -60,13 +60,13 @@ describe('WPShipClient transport', () => {
         res.writeHead(404, { 'Content-Type': 'text/html' });
         return res.end('<html>Not Found</html>');
       }
-      if (!req.signatureOk) return wpError(res, 401, 'wpship_bad_signature');
+      if (!req.signatureOk) return wpError(res, 401, 'shipcove_bad_signature');
       json(res, 200, { route: req.route });
     });
     const c = client();
     const job = await c.getDeployment('abc', 5, 10);
-    expect(job).toEqual({ route: '/wpship/v1/deployments/abc' });
-    expect(server.requests[1]!.url).toBe('/?rest_route=%2Fwpship%2Fv1%2Fdeployments%2Fabc&logsAfter=5&logLimit=10');
+    expect(job).toEqual({ route: '/shipcove/v1/deployments/abc' });
+    expect(server.requests[1]!.url).toBe('/?rest_route=%2Fshipcove%2Fv1%2Fdeployments%2Fabc&logsAfter=5&logLimit=10');
     // The client remembers the working form.
     await c.status();
     expect(server.requests[2]!.url.startsWith('/?rest_route=')).toBe(true);
@@ -81,8 +81,8 @@ describe('WPShipClient transport', () => {
   it('corrects for a wrong local clock once, using serverTime', async () => {
     const serverTime = Math.floor(Date.now() / 1000) + 3600;
     server.setHandler((req, res) => {
-      const ts = Number(req.headers['x-wpship-timestamp']);
-      if (Math.abs(ts - serverTime) > 300) return wpError(res, 401, 'wpship_clock_skew', 'Clock skew', { serverTime });
+      const ts = Number(req.headers['x-shipcove-timestamp']);
+      if (Math.abs(ts - serverTime) > 300) return wpError(res, 401, 'shipcove_clock_skew', 'Clock skew', { serverTime });
       json(res, 200, { ok: true });
     });
     const logs: string[] = [];
@@ -103,7 +103,7 @@ describe('WPShipClient transport', () => {
   });
 
   it('does not wait out a long rate-limit block', async () => {
-    server.setHandler((_req, res) => wpError(res, 429, 'wpship_rate_limited', 'Too many', {}, { 'Retry-After': '900' }));
+    server.setHandler((_req, res) => wpError(res, 429, 'shipcove_rate_limited', 'Too many', {}, { 'Retry-After': '900' }));
     await expect(client().status()).rejects.toMatchObject({ code: 'AUTH_FAILED', retryable: true });
     expect(server.requests).toHaveLength(1);
   });
@@ -155,15 +155,15 @@ describe('WPShipClient transport', () => {
 
   it('maps plugin error codes', async () => {
     const cases: [number, string, string][] = [
-      [401, 'wpship_bad_key', 'AUTH_FAILED'],
-      [401, 'wpship_bad_signature', 'AUTH_FAILED'],
-      [403, 'wpship_https_required', 'INSECURE_URL'],
-      [409, 'wpship_busy', 'BUSY'],
-      [410, 'wpship_backup_gone', 'BACKUP_GONE'],
-      [507, 'wpship_disk_full', 'DISK_FULL'],
-      [413, 'wpship_too_large', 'PACKAGE_TOO_LARGE'],
-      [422, 'wpship_invalid_package', 'PACKAGE_INVALID'],
-      [400, 'wpship_whatever', 'SERVER_ERROR'],
+      [401, 'shipcove_bad_key', 'AUTH_FAILED'],
+      [401, 'shipcove_bad_signature', 'AUTH_FAILED'],
+      [403, 'shipcove_https_required', 'INSECURE_URL'],
+      [409, 'shipcove_busy', 'BUSY'],
+      [410, 'shipcove_backup_gone', 'BACKUP_GONE'],
+      [507, 'shipcove_disk_full', 'DISK_FULL'],
+      [413, 'shipcove_too_large', 'PACKAGE_TOO_LARGE'],
+      [422, 'shipcove_invalid_package', 'PACKAGE_INVALID'],
+      [400, 'shipcove_whatever', 'SERVER_ERROR'],
     ];
     for (const [status, code, expected] of cases) {
       server.setHandler((_req, res) => wpError(res, status, code, 'msg', { problems: ['p1'] }));
@@ -177,7 +177,7 @@ describe('WPShipClient transport', () => {
 
   it('refuses to follow redirects', async () => {
     server.setHandler((_req, res) => {
-      res.writeHead(301, { Location: 'https://www.example.com/wp-json/wpship/v1/status' });
+      res.writeHead(301, { Location: 'https://www.example.com/wp-json/shipcove/v1/status' });
       res.end();
     });
     await expect(client().status()).rejects.toMatchObject({ code: 'CONFIG_INVALID', status: 301 });
@@ -190,11 +190,11 @@ describe('WPShipClient transport', () => {
         res.writeHead(301, { Location: `${req.url}/` });
         return res.end();
       }
-      if (!req.signatureOk) return wpError(res, 401, 'wpship_bad_signature');
+      if (!req.signatureOk) return wpError(res, 401, 'shipcove_bad_signature');
       json(res, 200, { ok: true });
     });
     await expect(client().status()).resolves.toEqual({ ok: true });
-    expect(server.requests.map((r) => r.url)).toEqual(['/wp-json/wpship/v1/status', '/?rest_route=%2Fwpship%2Fv1%2Fstatus']);
+    expect(server.requests.map((r) => r.url)).toEqual(['/wp-json/shipcove/v1/status', '/?rest_route=%2Fshipcove%2Fv1%2Fstatus']);
   });
 
   it('treats a non-JSON success as a protocol problem', async () => {
@@ -241,7 +241,7 @@ describe('chunked upload', () => {
     let inFlight = 0;
     let maxInFlight = 0;
     server.setHandler(async (req, res) => {
-      if (!req.signatureOk) return wpError(res, 401, 'wpship_bad_signature');
+      if (!req.signatureOk) return wpError(res, 401, 'shipcove_bad_signature');
       const match = /\/chunks\/(\d+)$/.exec(req.route ?? '');
       if (!match || req.headers['content-type'] !== 'application/octet-stream') return wpError(res, 400, 'bad');
       inFlight += 1;
@@ -287,7 +287,7 @@ describe('chunked upload', () => {
     await writeFile(file, randomBytes(5000));
     server.setHandler((req, res) => json(res, 200, { chunk: 0, receivedChunks: 5, totalChunks: 5, route: req.route }));
     await uploadChunks({ client: client(), deploymentId: 'job3', file, totalSize: 5000, chunkSize: 1000, totalChunks: 5, only: [3, 1] });
-    expect(server.requests.map((r) => r.route).sort()).toEqual(['/wpship/v1/deployments/job3/chunks/1', '/wpship/v1/deployments/job3/chunks/3']);
+    expect(server.requests.map((r) => r.route).sort()).toEqual(['/shipcove/v1/deployments/job3/chunks/1', '/shipcove/v1/deployments/job3/chunks/3']);
   });
 
   it('refuses a chunk plan that does not add up', async () => {
@@ -300,7 +300,7 @@ describe('chunked upload', () => {
   it('stops all workers when a chunk fails for good', async () => {
     const file = path.join(tmp, 'fail.bin');
     await writeFile(file, randomBytes(10_000));
-    server.setHandler((_req, res) => wpError(res, 400, 'wpship_bad_chunk', 'Wrong length'));
+    server.setHandler((_req, res) => wpError(res, 400, 'shipcove_bad_chunk', 'Wrong length'));
     await expect(
       uploadChunks({ client: client(), deploymentId: 'j', file, totalSize: 10_000, chunkSize: 1000, totalChunks: 10 }),
     ).rejects.toMatchObject({ code: 'PACKAGE_INVALID' });

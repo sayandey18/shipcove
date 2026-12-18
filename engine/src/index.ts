@@ -1,13 +1,14 @@
 /**
- * @wpship/engine — the part of WPShip that does the work: finds WordPress
+ * @shipcove/engine — the part of Shipcove that does the work: finds WordPress
  * Studio sites, exports them, builds a verified deployment package, and
- * publishes it to a site running the WPShip Receiver plugin.
+ * publishes it to a site running the Shipcove Receiver plugin.
  *
  * The Electron app imports everything from here. See README.md.
  */
 
 export { ENGINE_VERSION, GENERATOR } from './version';
 export * from './errors';
+export { envSetting, envSettingWithName } from './env';
 export { EventBus, Redactor, type EngineEvent, type EventListener, type LogLevel, type Phase } from './events';
 
 // WordPress Studio
@@ -48,7 +49,7 @@ export {
   normaliseSiteUrl,
   type SiteConnection,
 } from './http/connection';
-export { WPShipClient, type ClientOptions, type FetchLike } from './http/client';
+export { ShipcoveClient, type ClientOptions, type FetchLike } from './http/client';
 export { signRequest, stringToSign, makeNonce, EMPTY_BODY_SHA256 } from './http/signing';
 export * from './http/types';
 

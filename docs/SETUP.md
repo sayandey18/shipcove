@@ -1,25 +1,25 @@
-# WPShip setup guide
+# Shipcove setup guide
 
 This guide is written for someone who doesn't write code. Follow the steps in
 order. You do the setup once per website; after that, publishing is one button.
 
-**What WPShip does:** it copies a website you built in **WordPress Studio** on
+**What Shipcove does:** it copies a website you built in **WordPress Studio** on
 your Windows or Linux computer to your live WordPress website, over a secure HTTPS
 connection. It works with any host: **Plesk**, **cPanel** or another control
 panel. You don't need SSH, FTP or a database tool.
 
 **It has two parts:**
 
-- **WPShip** – a program you install on your Windows or Linux computer. You
+- **Shipcove** – a program you install on your Windows or Linux computer. You
   publish from here.
-- **WPShip Receiver** – a WordPress plugin you install once on your live site.
+- **Shipcove Receiver** – a WordPress plugin you install once on your live site.
   It receives the upload, makes a backup of the live site first, and lets you
   undo a publish.
 
 > **Read this first.** Publishing **replaces** the live site with the Studio
 > site: pages, posts, settings, theme, plugins and images. Anything added
 > directly on the live site since your last publish (comments, form entries,
-> orders, new users) is overwritten. WPShip always keeps a backup, so you can
+> orders, new users) is overwritten. Shipcove always keeps a backup, so you can
 > undo a publish (see [Undo a publish](#part-6--undo-a-publish-roll-back)).
 
 ---
@@ -35,19 +35,19 @@ panel. You don't need SSH, FTP or a database tool.
   doesn't, see [Part 1, step 4](#step-4--make-sure-the-site-has-https).
 - **WordPress Studio** installed on your Windows PC or Linux computer with
   your site in it.
-- The two WPShip files:
-  - `wpship-receiver.zip` (the plugin)
-  - the program for your computer: `WPShip-Setup-<version>.exe` on Windows;
-    on Linux `WPShip-<version>-amd64.deb` (Debian, Ubuntu, Linux Mint, Pop!_OS)
-    or `WPShip-<version>-x86_64.AppImage` (other distributions). The Linux
+- The two Shipcove files:
+  - `shipcove-receiver.zip` (the plugin)
+  - the program for your computer: `Shipcove-Setup-<version>.exe` on Windows;
+    on Linux `Shipcove-<version>-amd64.deb` (Debian, Ubuntu, Linux Mint, Pop!_OS)
+    or `Shipcove-<version>-x86_64.AppImage` (other distributions). The Linux
     files are in releases from v0.5.0 on.
 
   Where to get them: open the repository on GitHub, click **Releases** on the
   right-hand side, open the newest release and download both files under
   **Assets**. (If there is no release yet: click the **Actions** tab, open the
   newest green **CI** run, scroll to **Artifacts**, and download
-  **wpship-receiver-plugin** and **wpship-windows-installer** (or
-  **wpship-linux-packages** on Linux). Each downloads
+  **shipcove-receiver-plugin** and **shipcove-windows-installer** (or
+  **shipcove-linux-packages** on Linux). Each downloads
   as a `.zip`: right-click it → **Extract All**, and use the file inside.)
 
 ---
@@ -90,7 +90,7 @@ find one, your host can change it for you.
 
 3. Scroll to the bottom and click **OK** (or **Apply**).
 
-Lower values still work, publishing is just slower, because WPShip sends the
+Lower values still work, publishing is just slower, because Shipcove sends the
 site in smaller pieces.
 
 ### Step 3 – Check disk space
@@ -102,7 +102,7 @@ site in smaller pieces.
    folder → **Properties** → **Size**. On Linux, right-click the folder in
    your file manager → **Properties**, or run `du -sh ~/Studio/<site>`.)
 
-WPShip needs this room for the upload, a working copy, and the backup of the
+Shipcove needs this room for the upload, a working copy, and the backup of the
 live site. It checks before it starts and tells you if space is short.
 
 ### Step 4 – Make sure the site has HTTPS
@@ -117,15 +117,15 @@ live site. It checks before it starts and tells you if space is short.
 
 The hosting firewall (Plesk's **Web Application Firewall**, cPanel's
 **ModSecurity**) can block uploads. Skip this step unless
-WPShip shows an error that mentions **403** and the message does **not** start
-with `wpship_`.
+Shipcove shows an error that mentions **403** and the message does **not** start
+with `shipcove_`.
 
 1. Under your website click **Web Application Firewall**.
 2. Choose **Detection only**, click **OK**, publish, then switch it back to **On**.
 
 ---
 
-## Part 2 – Install the WPShip Receiver plugin (5 minutes)
+## Part 2 – Install the Shipcove Receiver plugin (5 minutes)
 
 ### Step 1 – Upload the plugin
 
@@ -137,21 +137,21 @@ with `wpship_`.
    same way; each one needs its own copy of the plugin and its own access key.
 2. In the left menu click **Plugins → Add New Plugin**.
 3. Click the **Upload Plugin** button at the top.
-4. Click **Choose File**, pick `wpship-receiver.zip`, and click **Install Now**.
+4. Click **Choose File**, pick `shipcove-receiver.zip`, and click **Install Now**.
 5. Click **Activate Plugin**.
 
 ### Step 2 – Create an access key
 
 The access key lets your PC (and only your PC) publish to this site.
 
-1. In the left menu click **Settings → WPShip**. Check that the badge at the
+1. In the left menu click **Settings → Shipcove**. Check that the badge at the
    top says **Ready to receive deployments**. If it says there are problems,
    **Server checks** on the **Status** tab lists each one with what to do.
 2. Open the **Access keys** tab. Type a name for the key, for example
    `Arun's laptop`, and click **Create access key**. (If the site already has
    keys, click **Create access key** first; a window asks for the name.)
 3. A window **New access key – copy it now** opens. Click
-   **Copy connection string** (the long line starting with `wpship1.`). If the
+   **Copy connection string** (the long line starting with `shipcove1.`). If the
    button doesn't work, click inside the box to select the whole text and
    press `Ctrl+C`.
 4. Paste it somewhere safe for the next few minutes, such as a Notepad window.
@@ -159,14 +159,14 @@ The access key lets your PC (and only your PC) publish to this site.
    **Done**. If you lose it, revoke the key on this page and create a new one.
 
 > Treat this connection string like a password: anyone who has it can replace
-> your website. Don't email it or put it in a shared document. Once WPShip has
+> your website. Don't email it or put it in a shared document. Once Shipcove has
 > saved it (Part 4), close Notepad without saving.
 
 ---
 
-## Part 3 – Install WPShip (3 minutes)
+## Part 3 – Install Shipcove (3 minutes)
 
-1. Double-click `WPShip-Setup-<version>.exe`.
+1. Double-click `Shipcove-Setup-<version>.exe`.
 2. Windows may show a blue box **"Windows protected your PC"**. This appears
    because the installer isn't signed with a paid certificate yet. Click
    **More info**, check that the file is the one you downloaded from your own
@@ -174,34 +174,34 @@ The access key lets your PC (and only your PC) publish to this site.
    [CODE-SIGNING.md](CODE-SIGNING.md) explains why and how to remove it.
 3. Choose **Only for me** (no administrator password needed), click **Next**,
    keep the suggested folder, and click **Install**, then **Finish**.
-4. WPShip opens. Next time, open it from the **Start menu** or the desktop icon.
+4. Shipcove opens. Next time, open it from the **Start menu** or the desktop icon.
 
 ### On Linux instead
 
-WPShip keeps your website's secret in your desktop's keyring (GNOME Keyring,
+Shipcove keeps your website's secret in your desktop's keyring (GNOME Keyring,
 or KWallet on KDE). Most desktops have one and unlock it when you sign in.
 
 - **Debian, Ubuntu and their relatives** (Linux Mint, Pop!_OS): open a
   terminal in the folder with the download and run
-  `sudo apt install ./WPShip-<version>-amd64.deb`. Then open **WPShip** from
+  `sudo apt install ./Shipcove-<version>-amd64.deb`. Then open **Shipcove** from
   your applications menu.
 - **Other distributions** (Fedora, Arch, openSUSE and others): run
-  `chmod +x WPShip-<version>-x86_64.AppImage` once, then double-click the file
-  or run `./WPShip-<version>-x86_64.AppImage`. Nothing is installed; keep the
+  `chmod +x Shipcove-<version>-x86_64.AppImage` once, then double-click the file
+  or run `./Shipcove-<version>-x86_64.AppImage`. Nothing is installed; keep the
   file wherever you like. On Ubuntu 23.10 or newer, use the `.deb` instead:
   Ubuntu blocks the AppImage's security sandbox.
 
-WPShip finds the sites WordPress Studio lists in `~/.studio/config.json`, the
+Shipcove finds the sites WordPress Studio lists in `~/.studio/config.json`, the
 same as on Windows, so your Studio sites (usually in `~/Studio`) appear by
 themselves.
 
 ---
 
-## Part 4 – Connect WPShip to your website (2 minutes)
+## Part 4 – Connect Shipcove to your website (2 minutes)
 
-1. In WPShip, click **Target hosts** in the left menu.
+1. In Shipcove, click **Target hosts** in the left menu.
 2. Click **Add target** (or **Add your first target** if you have none yet).
-3. With the `wpship1.` string copied, click **Paste** in the dashed
+3. With the `shipcove1.` string copied, click **Paste** in the dashed
    **Paste the connection string** box at the top (or click the box and press
    `Ctrl+V`). The **Production URL**, **Key ID** and **Shared secret** boxes
    fill in by themselves, and the box says **Filled from connection string**.
@@ -213,7 +213,7 @@ themselves.
    [Troubleshooting](TROUBLESHOOTING.md).
 
 The secret is stored encrypted with your Windows account (on Linux, in your
-desktop keyring); WPShip never shows
+desktop keyring); Shipcove never shows
 it again. You can add more websites the same way and pick one each time you publish.
 
 ---
@@ -221,9 +221,9 @@ it again. You can add more websites the same way and pick one each time you publ
 ## Part 5 – Publish
 
 1. In WordPress Studio, make your changes as usual.
-2. In WPShip, click **Publish** in the left menu.
+2. In Shipcove, click **Publish** in the left menu.
 3. Under **From**, click **Choose** (or **Change**) and pick your
-   Studio site. (WPShip finds Studio sites by itself. If yours is missing,
+   Studio site. (Shipcove finds Studio sites by itself. If yours is missing,
    click **Studio sites** in the left menu and use **Add a site folder** with
    the site's folder, usually `C:\Users\<you>\Studio\<site-name>`.)
 4. Under **To**, click **Choose** (or **Change**) and pick your website.
@@ -237,7 +237,7 @@ it again. You can add more websites the same way and pick one each time you publ
    (for most sites that is the one admin account). Turn it **off** only if the
    Studio site's logins should replace the live site's logins; the button then
    reads **Publish and replace users**. Click **Publish now**.
-7. Watch the progress. **Activity log** at the bottom shows each step in detail. **Keep WPShip open until it says the publish is
+7. Watch the progress. **Activity log** at the bottom shows each step in detail. **Keep Shipcove open until it says the publish is
    complete.** The live site is only offline for a few seconds near the end.
 
 When it finishes, open your website and check it.
@@ -250,7 +250,7 @@ What happens during a publish, in plain words:
 
 | Step shown | What it means | Live site affected? |
 |---|---|---|
-| Export | WPShip packs up the Studio site and converts its database for MySQL | No |
+| Export | Shipcove packs up the Studio site and converts its database for MySQL | No |
 | Upload | The package is sent to your site in pieces, each one signed | No |
 | Verify | The plugin checks every file arrived exactly as sent | No |
 | Import, URLs | The new database is loaded on the side and `localhost` addresses are changed to your real address | No |
@@ -259,14 +259,14 @@ What happens during a publish, in plain words:
 | Cleanup | Temporary files are removed | No |
 
 If anything goes wrong **before** the Swap step, the live site is not touched
-at all. If something goes wrong **during** the Swap, WPShip puts the old site
+at all. If something goes wrong **during** the Swap, Shipcove puts the old site
 back automatically.
 
 ---
 
 ## Part 6 – Undo a publish (roll back)
 
-1. In WPShip, click **History** in the left menu.
+1. In Shipcove, click **History** in the left menu.
 2. Pick your website in the box at the top right.
 3. Find the publish you want to undo, click **Roll back** next to it, then
    click **Roll back now**.
@@ -275,31 +275,80 @@ This puts the site back exactly as it was **just before** that publish:
 content, settings, theme, plugins and images. The undo itself is also backed
 up, so you can undo the undo.
 
-WPShip keeps backups of the **3 most recent** publishes. Those show
+Shipcove keeps backups of the **3 most recent** publishes. Those show
 **Backup kept**; for older ones the **Roll back** button is greyed out.
 
-> WPShip's backups are stored on the same server as your site. Keep your host's own
+> Shipcove's backups are stored on the same server as your site. Keep your host's own
 > backups switched on as well (Plesk: **Websites & Domains → Backup &
 > Restore**; cPanel: **Backup** or **JetBackup**), in case the whole server has
 > a problem.
 
 ---
 
-## Part 7 – Updating WPShip later
+## Part 7 – Updating Shipcove later
 
 - **The plugin:** in wp-admin go to **Plugins → Add New Plugin → Upload Plugin**,
-  choose the new `wpship-receiver.zip`, click **Install Now**, then
+  choose the new `shipcove-receiver.zip`, click **Install Now**, then
   **Replace current with uploaded**. Your access keys and history are kept.
-- **The Windows program:** run the new `WPShip-Setup-<version>.exe`. Your saved
+- **The Windows program:** run the new `Shipcove-Setup-<version>.exe`. Your saved
   websites are kept.
-- **On Linux:** install the new `.deb` the same way (`sudo apt install ./WPShip-<version>-amd64.deb`),
+- **On Linux:** install the new `.deb` the same way (`sudo apt install ./Shipcove-<version>-amd64.deb`),
   or replace the old AppImage with the new one. Your saved websites are kept.
+
+---
+
+## Moving from WPShip
+
+Shipcove was called **WPShip** up to app 0.5.0 and plugin 1.0.6. Because the
+names changed, Windows, Linux and WordPress treat Shipcove as a new program
+instead of an update. Do these two things once:
+
+**1. Replace the app.**
+
+- **Windows:** uninstall WPShip first (**Settings → Apps → Installed apps →
+  WPShip → Uninstall**). Then install `Shipcove-Setup-<version>.exe`. If you
+  skip the uninstall, both stay installed side by side.
+- **Debian or Ubuntu:** `sudo apt install ./Shipcove-<version>-amd64.deb`
+  removes the `wpship` package and installs Shipcove in its place.
+- **AppImage:** delete the WPShip AppImage and use the Shipcove one.
+
+Uninstalling WPShip keeps its saved data. The first time Shipcove starts, it
+copies your saved websites and settings from WPShip's folder
+(`%APPDATA%\WPShip` on Windows, `~/.config/WPShip` on Linux) and leaves
+that folder as it was. On Windows the saved secrets come along. On Linux the
+desktop keyring stores them under the app's name, so Shipcove may not be able
+to read them: if **Test connection** says the saved secret can't be read, click
+**Edit** on that website and paste its secret (or connection string) again.
+
+**2. Install Shipcove Receiver on each live site.**
+
+1. Upload `shipcove-receiver-<version>.zip` (**Plugins → Add New Plugin →
+   Upload Plugin**) and click **Activate**. It installs next to WPShip
+   Receiver, not over it.
+2. On activation it deactivates WPShip Receiver and copies its access keys,
+   publish history and backups. Your existing connection strings keep
+   working, and earlier publishes can still be rolled back. Large backups are
+   copied a little at a time; **Settings → Shipcove** shows the progress.
+3. WPShip Receiver's own data is not changed or deleted. Once you no longer
+   need it, delete WPShip Receiver under **Plugins**: that removes only its
+   own copy.
+
+Until you have done both steps, nothing breaks: Shipcove Receiver also answers
+the old WPShip app, and the Shipcove app accepts the old `wpship1.`
+connection strings. A Shipcove app talking to a site that still has only WPShip
+Receiver says so and asks you to install Shipcove Receiver.
+
+If your `wp-config.php` has `define('WPSHIP_…')` lines, they keep working
+(the `SHIPCOVE_` names below win when both are set). One exception needs
+care: with `WPSHIP_DATA_DIR`, both plugins use the same folder, and deleting
+WPShip Receiver deletes that folder. Change the line to `SHIPCOVE_DATA_DIR`
+with a new folder before you delete WPShip Receiver.
 
 ---
 
 ## If you lose your laptop
 
-In the live site's wp-admin open **Settings → WPShip** and delete (revoke) that
+In the live site's wp-admin open **Settings → Shipcove** and delete (revoke) that
 laptop's key. Nobody can publish with it after that.
 
 ---
@@ -313,11 +362,14 @@ public_html → wp-config.php → Edit**), above the line
 
 | Line to add | Effect |
 |---|---|
-| `define('WPSHIP_KEEP_BACKUPS', 5);` | Keep 5 backups instead of 3 |
-| `define('WPSHIP_DATA_DIR', '/path/outside/web/root');` | Where uploads and backups are stored (default: the hosting account's `private` folder when there is one, as on Plesk) |
-| `define('WPSHIP_TRUST_FORWARDED_PROTO', true);` | Only if Test connection says HTTPS is required although the site uses `https://` |
+| `define('SHIPCOVE_KEEP_BACKUPS', 5);` | Keep 5 backups instead of 3 |
+| `define('SHIPCOVE_DATA_DIR', '/path/outside/web/root');` | Where uploads and backups are stored (default: the hosting account's `private` folder when there is one, as on Plesk) |
+| `define('SHIPCOVE_TRUST_FORWARDED_PROTO', true);` | Only if Test connection says HTTPS is required although the site uses `https://` |
 
-Never add `WPSHIP_ALLOW_INSECURE` on a live site.
+Never add `SHIPCOVE_ALLOW_INSECURE` on a live site.
+
+The older `WPSHIP_…` names of these settings still work; when both are set,
+the `SHIPCOVE_…` one is used.
 
 See also: [Troubleshooting](TROUBLESHOOTING.md) · [Security notes](SECURITY.md) ·
 [Known limitations](KNOWN-LIMITATIONS.md) · [How it is tested](TESTING.md)

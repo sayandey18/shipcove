@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { WPShipError } from '../errors';
+import { ShipcoveError } from '../errors';
 import { checkConnection, type SiteConnection } from '../http/connection';
 import { FileLock, readJsonFile, writeJsonFile } from './json-file';
 
@@ -17,7 +17,7 @@ export interface SecretCipher {
 
 /** AES-256-GCM with a caller-held 32-byte key. Useful when the key itself lives in an OS keychain. */
 export function createAesGcmCipher(key: Uint8Array, name = 'aes-256-gcm'): SecretCipher {
-  if (key.length !== 32) throw new WPShipError('CONFIG_INVALID', 'The encryption key must be 32 bytes.');
+  if (key.length !== 32) throw new ShipcoveError('CONFIG_INVALID', 'The encryption key must be 32 bytes.');
   return {
     name,
     encrypt(plain) {
@@ -28,13 +28,13 @@ export function createAesGcmCipher(key: Uint8Array, name = 'aes-256-gcm'): Secre
     },
     decrypt(data) {
       const raw = Buffer.from(data, 'base64');
-      if (raw.length < 29) throw new WPShipError('CONFIG_INVALID', 'A stored secret is damaged.');
+      if (raw.length < 29) throw new ShipcoveError('CONFIG_INVALID', 'A stored secret is damaged.');
       const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
       decipher.setAuthTag(raw.subarray(12, 28));
       try {
         return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
       } catch {
-        throw new WPShipError('CONFIG_INVALID', 'A stored secret could not be decrypted on this computer. Enter the connection string again.');
+        throw new ShipcoveError('CONFIG_INVALID', 'A stored secret could not be decrypted on this computer. Enter the connection string again.');
       }
     },
   };
@@ -93,9 +93,9 @@ export class ProfileStore {
   /** The decrypted connection, for handing straight to deploy(). */
   async connection(id: string): Promise<SiteConnection> {
     const found = (await this.load()).profiles.find((p) => p.id === id);
-    if (!found) throw new WPShipError('CONFIG_INVALID', 'That saved site no longer exists.');
+    if (!found) throw new ShipcoveError('CONFIG_INVALID', 'That saved site no longer exists.');
     if (found.secret.cipher !== this.cipher.name) {
-      throw new WPShipError('CONFIG_INVALID', `The secret for "${found.name}" was saved with a different encryption method. Enter the connection string again.`);
+      throw new ShipcoveError('CONFIG_INVALID', `The secret for "${found.name}" was saved with a different encryption method. Enter the connection string again.`);
     }
     const secret = await this.cipher.decrypt(found.secret.data);
     return { url: found.siteUrl, keyId: found.keyId, secret };
@@ -105,15 +105,15 @@ export class ProfileStore {
     return this.lock.run(async () => {
       const data = await this.load();
       const existing = input.id ? data.profiles.find((p) => p.id === input.id) : undefined;
-      if (input.id && !existing) throw new WPShipError('CONFIG_INVALID', 'That saved site no longer exists.');
+      if (input.id && !existing) throw new ShipcoveError('CONFIG_INVALID', 'That saved site no longer exists.');
       const name = input.name.trim();
-      if (!name) throw new WPShipError('CONFIG_INVALID', 'Give the site a name.');
+      if (!name) throw new ShipcoveError('CONFIG_INVALID', 'Give the site a name.');
       let secretField = existing?.secret;
       let secret = input.connection.secret;
       if (secret === undefined) {
-        if (!existing) throw new WPShipError('CONFIG_INVALID', 'The secret is missing.');
+        if (!existing) throw new ShipcoveError('CONFIG_INVALID', 'The secret is missing.');
         if (existing.keyId !== input.connection.keyId.trim()) {
-          throw new WPShipError('CONFIG_INVALID', 'A new key ID needs its secret too.');
+          throw new ShipcoveError('CONFIG_INVALID', 'A new key ID needs its secret too.');
         }
         secret = 'x'.repeat(43); // placeholder for the format check only; the stored secret is kept
       }
@@ -157,7 +157,7 @@ export class ProfileStore {
   private async load(): Promise<ProfileFile> {
     const data = await readJsonFile<ProfileFile>(this.file, { version: 1, profiles: [] });
     if (data.version !== 1 || !Array.isArray(data.profiles)) {
-      throw new WPShipError('CONFIG_INVALID', `The saved sites file ${this.file} is from another version or damaged.`);
+      throw new ShipcoveError('CONFIG_INVALID', `The saved sites file ${this.file} is from another version or damaged.`);
     }
     return data;
   }

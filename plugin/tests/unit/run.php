@@ -10,7 +10,7 @@
  */
 
 define( 'ABSPATH', __DIR__ . '/' );
-$inc = dirname( __DIR__, 2 ) . '/wpship-receiver/includes/';
+$inc = dirname( __DIR__, 2 ) . '/shipcove-receiver/includes/';
 require $inc . 'class-package-validator.php';
 require $inc . 'class-sql-reader.php';
 require $inc . 'class-sql-importer.php';
@@ -18,6 +18,8 @@ require $inc . 'class-search-replace.php';
 require $inc . 'class-auth.php';
 require $inc . 'class-maintenance.php';
 require $inc . 'class-storage.php';
+require $inc . 'class-util.php';
+require $inc . 'class-rest.php';
 
 $GLOBALS['passed'] = 0;
 $GLOBALS['failed'] = array();
@@ -40,7 +42,7 @@ function eq( $actual, $expected, $label ) {
 	ok( $actual === $expected, $label . ( $actual === $expected ? '' : "\n          expected: " . var_export( $expected, true ) . "\n          actual:   " . var_export( $actual, true ) ) );
 }
 function tmpdir() {
-	$d = sys_get_temp_dir() . '/wpship-unit-' . bin2hex( random_bytes( 4 ) );
+	$d = sys_get_temp_dir() . '/shipcove-unit-' . bin2hex( random_bytes( 4 ) );
 	mkdir( $d );
 	register_shutdown_function(
 		function () use ( $d ) {
@@ -71,8 +73,8 @@ $cases = array(
 	'wp-content/database/.ht.sqlite'                  => 'skip',
 	'wp-content/cache/x'                              => 'skip',
 	'wp-content/other/x'                              => 'skip',
-	'wp-content/plugins/wpship-receiver/evil.php'     => 'skip',
-	'wp-content/mu-plugins/wpship-guard.php'          => 'skip',
+	'wp-content/plugins/shipcove-receiver/evil.php'     => 'skip',
+	'wp-content/mu-plugins/shipcove-guard.php'          => 'skip',
 	'wp-content/plugins/sqlite-database-integration/load.php' => 'deploy',
 	'../evil.php'                                     => 'reject',
 	'wp-content/../../evil.php'                       => 'reject',
@@ -93,7 +95,7 @@ $cases = array(
 	'wp-content/themes/' . str_repeat( 'a', 256 )     => 'reject',
 );
 foreach ( $cases as $path => $want ) {
-	$got = WPShip_Package_Validator::classify( $path );
+	$got = Shipcove_Package_Validator::classify( $path );
 	eq( $got[0], $want, var_export( $path, true ) . " -> $want" );
 }
 
@@ -151,7 +153,7 @@ function build_pkg( $dir, $name, $files, $opts = array() ) {
 	return $path;
 }
 function validate_pkg( $path ) {
-	$v = new WPShip_Package_Validator( $path, array() );
+	$v = new Shipcove_Package_Validator( $path, array() );
 	$r = $v->validate();
 	return array( $r, $v );
 }
@@ -232,7 +234,7 @@ file_put_contents( "$dir/notzip.zip", 'this is not a zip' );
 list( $r, $v ) = validate_pkg( "$dir/notzip.zip" );
 ok( ! $r['ok'] && has_problem( $v, 'not a valid zip' ), 'a non-zip file is rejected' );
 
-$v = new WPShip_Package_Validator( build_pkg( $dir, 'many', $good ), array( 'maxEntries' => 3 ) );
+$v = new Shipcove_Package_Validator( build_pkg( $dir, 'many', $good ), array( 'maxEntries' => 3 ) );
 $r = $v->validate();
 ok( ! $r['ok'] && has_problem( $v, 'entries' ), 'entry-count limit is enforced' );
 
@@ -245,7 +247,7 @@ $sql = "-- comment; with semicolon\n"
 	. "INSERT INTO `wp_a` VALUES ('semi;colon'),('it''s'),('back\\\\slash'),('esc\\'aped;'),(\"dq;\\\"x\");\n"
 	. "INSERT INTO wp_a VALUES ('multi\nline;\n')\n";
 file_put_contents( "$dir/a.sql", $sql );
-$rd    = new WPShip_SQL_Reader( "$dir/a.sql" );
+$rd    = new Shipcove_SQL_Reader( "$dir/a.sql" );
 $stmts = array();
 while ( null !== ( $s = $rd->next() ) ) {
 	$stmts[] = trim( $s );
@@ -254,11 +256,11 @@ eq( count( $stmts ), 4, 'splits into 4 statements' );
 ok( false !== strpos( $stmts[2], "('esc\\'aped;')" ), 'keeps ; inside quoted strings with escapes' );
 ok( "INSERT INTO wp_a VALUES ('multi\nline;\n')" === $stmts[3], 'last statement without ";" is returned' );
 
-$rd = new WPShip_SQL_Reader( "$dir/a.sql" );
+$rd = new Shipcove_SQL_Reader( "$dir/a.sql" );
 $rd->next();
 $rd->next();
 $off   = $rd->offset();
-$rd2   = new WPShip_SQL_Reader( "$dir/a.sql", $off );
+$rd2   = new Shipcove_SQL_Reader( "$dir/a.sql", $off );
 $rest  = array();
 while ( null !== ( $s = $rd2->next() ) ) {
 	$rest[] = trim( $s );
@@ -266,11 +268,11 @@ while ( null !== ( $s = $rd2->next() ) ) {
 eq( $rest, array_slice( $stmts, 2 ), 'resuming at offset() gives the remaining statements' );
 
 file_put_contents( "$dir/php.sql", "<?php exit; ?>\nCREATE TABLE wp_b (x int);\n" );
-$rd = new WPShip_SQL_Reader( "$dir/php.sql", 0, 16777216, true );
+$rd = new Shipcove_SQL_Reader( "$dir/php.sql", 0, 16777216, true );
 eq( trim( $rd->next() ), 'CREATE TABLE wp_b (x int)', 'skips the <?php exit; ?> header of backup dumps' );
 
 file_put_contents( "$dir/bad.sql", "INSERT INTO wp_a VALUES ('never closed);\n" );
-$rd = new WPShip_SQL_Reader( "$dir/bad.sql" );
+$rd = new Shipcove_SQL_Reader( "$dir/bad.sql" );
 try {
 	$rd->next();
 	ok( false, 'unterminated string throws' );
@@ -278,7 +280,7 @@ try {
 	ok( true, 'unterminated string throws' );
 }
 file_put_contents( "$dir/big.sql", "INSERT INTO wp_a VALUES ('" . str_repeat( 'x', 5000 ) . "');\n" );
-$rd = new WPShip_SQL_Reader( "$dir/big.sql", 0, 1000 );
+$rd = new Shipcove_SQL_Reader( "$dir/big.sql", 0, 1000 );
 try {
 	$rd->next();
 	ok( false, 'statement over the size limit throws' );
@@ -288,7 +290,7 @@ try {
 // Statement spanning the 1 MiB read block boundary.
 $long = "INSERT INTO wp_a VALUES ('" . str_repeat( 'é;', 700000 ) . "');\nINSERT INTO wp_a VALUES ('z');\n";
 file_put_contents( "$dir/long.sql", $long );
-$rd = new WPShip_SQL_Reader( "$dir/long.sql" );
+$rd = new Shipcove_SQL_Reader( "$dir/long.sql" );
 $s1 = $rd->next();
 $s2 = $rd->next();
 ok( strlen( $s1 ) > 2 * 1048576 && false !== strpos( $s2, "('z')" ), 'statement larger than the read block is kept whole' );
@@ -298,7 +300,7 @@ group( 'SQL importer: allowed statements' );
 function importer( &$ran, &$warnings, $collations = null ) {
 	$ran      = array();
 	$warnings = array();
-	return new WPShip_SQL_Importer(
+	return new Shipcove_SQL_Importer(
 		array(
 			'src_prefix' => 'wp_',
 			'dst_prefix' => 'wpt123_',
@@ -326,7 +328,7 @@ eq( $imp->handle( "INSERT INTO `wp_postmeta` VALUES (1,'k','v;\\'x',NULL,0x41,X'
 ok( 0 === strpos( end( $ran ), 'INSERT INTO `wpt123_postmeta` VALUES (1,' ), 'INSERT is rewritten to the temporary prefix' );
 eq( $imp->handle( "INSERT INTO wp_postmeta (`meta_id`, meta_key) VALUES (3,'a')" ), 'executed', 'INSERT with a column list is allowed' );
 eq( $imp->handle( "REPLACE INTO `wp_postmeta` VALUES (3,'a')" ), 'executed', 'REPLACE INTO is allowed' );
-eq( $imp->handle( 'CREATE TABLE `wp_wpship_jobs` (id int)' ), 'skipped', 'the source copy of WPShip tables is skipped' );
+eq( $imp->handle( 'CREATE TABLE `wp_shipcove_jobs` (id int)' ), 'skipped', 'the source copy of Shipcove tables is skipped' );
 $fk = "CREATE TABLE `wp_child` (\n `id` int NOT NULL,\n `p` int,\n PRIMARY KEY (`id`),\n CONSTRAINT `fk1` FOREIGN KEY (`p`) REFERENCES `wp_parent` (`id`) ON DELETE CASCADE\n) ENGINE=InnoDB";
 eq( $imp->handle( $fk ), 'executed', 'FOREIGN KEY constraints are removed, table is created' );
 ok( false === stripos( end( $ran ), 'FOREIGN' ) && (bool) $warnings, 'the constraint is gone and a warning is given' );
@@ -338,10 +340,10 @@ $imp->handle( 'CREATE TABLE `wp_c` (`a` text COLLATE utf8mb4_0900_ai_ci) DEFAULT
 ok( false === strpos( end( $ran ), '0900' ) && false !== strpos( end( $ran ), 'utf8mb4_unicode_ci' ), 'unknown collation utf8mb4_0900_ai_ci is mapped to utf8mb4_unicode_ci' );
 
 // The real mariadb-dump of the test source site, if present.
-$real = getenv( 'WPSHIP_TEST_DUMP' );
+$real = getenv( 'SHIPCOVE_TEST_DUMP' );
 if ( $real && is_file( $real ) ) {
 	$imp = importer( $ran, $warnings );
-	$rd  = new WPShip_SQL_Reader( $real );
+	$rd  = new Shipcove_SQL_Reader( $real );
 	$n   = 0;
 	while ( null !== ( $s = $rd->next() ) ) {
 		$imp->handle( $s );
@@ -399,14 +401,14 @@ foreach ( $bad as $q => $label ) {
 	try {
 		$imp->handle( $q );
 		ok( false, "rejects $label" );
-	} catch ( WPShip_SQL_Exception $e ) {
+	} catch ( Shipcove_SQL_Exception $e ) {
 		ok( empty( $ran ), "rejects $label" );
 	}
 }
 
 // ---------------------------------------------------------------------------
 group( 'URL search/replace' );
-$sr = new WPShip_Search_Replace( 'http://localhost:8881', 'https://example.com' );
+$sr = new Shipcove_Search_Replace( 'http://localhost:8881', 'https://example.com' );
 $plain_cases = array(
 	'http://localhost:8881'                              => 'https://example.com',
 	'see http://localhost:8881/about/.'                  => 'see https://example.com/about/.',
@@ -441,7 +443,7 @@ $nested = serialize( array( 'inner' => serialize( array( 'u' => 'http://localhos
 $un     = @unserialize( $sr->replace( $nested ) );
 ok( is_array( $un ) && is_array( @unserialize( $un['inner'] ) ) && 'https://example.com/in' === unserialize( $un['inner'] )['u'], 'serialized string inside serialized data is fixed too' );
 
-class WPShip_Test_Obj {
+class Shipcove_Test_Obj {
 	public $pub = 'http://localhost:8881/pub';
 	protected $prot = 'http://localhost:8881/prot';
 	private $priv = 'http://localhost:8881/priv';
@@ -449,13 +451,13 @@ class WPShip_Test_Obj {
 		return array( $this->pub, $this->prot, $this->priv );
 	}
 }
-$obj = serialize( array( 'o' => new WPShip_Test_Obj() ) );
+$obj = serialize( array( 'o' => new Shipcove_Test_Obj() ) );
 $un  = @unserialize( $sr->replace( $obj ) );
 ok( isset( $un['o'] ) && array( 'https://example.com/pub', 'https://example.com/prot', 'https://example.com/priv' ) === $un['o']->get(), 'object with public, protected and private properties' );
 
-$unknown = str_replace( 'WPShip_Test_Obj', 'Not_Loaded_Clss', $obj );
+$unknown = str_replace( 'Shipcove_Test_Obj', 'Not_A_Loaded_Clss', $obj ); // Same length, so the serialized data stays valid.
 $res     = $sr->replace( $unknown );
-ok( false !== strpos( $res, 'O:15:"Not_Loaded_Clss"' ) && false !== strpos( $res, 'https://example.com/priv' ) && false !== @unserialize( $res ), 'object of a class that is not loaded keeps its class name and is never instantiated' );
+ok( false !== strpos( $res, 'O:17:"Not_A_Loaded_Clss"' ) && false !== strpos( $res, 'https://example.com/priv' ) && false !== @unserialize( $res ), 'object of a class that is not loaded keeps its class name and is never instantiated' );
 
 $broken = 's:99:"http://localhost:8881/wrong-length";';
 $before = $sr->bad_serialized;
@@ -466,15 +468,15 @@ $json_in_ser = serialize( array( 'j' => json_encode( array( 'u' => 'http://local
 $un          = @unserialize( $sr->replace( $json_in_ser ) );
 ok( is_array( $un ) && 'https://example.com/j' === json_decode( $un['j'], true )['u'], 'JSON inside serialized data' );
 
-$sr2 = new WPShip_Search_Replace( 'http://localhost:8881', 'https://example.com/$1\\x' );
+$sr2 = new Shipcove_Search_Replace( 'http://localhost:8881', 'https://example.com/$1\\x' );
 eq( $sr2->replace( 'http://localhost:8881/a' ), 'https://example.com/$1\\x/a', 'replacement text with $ and \\ is inserted literally' );
 
-$sr3 = new WPShip_Search_Replace( 'http://localhost:8881/sub', 'https://example.com' );
+$sr3 = new Shipcove_Search_Replace( 'http://localhost:8881/sub', 'https://example.com' );
 eq( $sr3->replace( 'http://localhost:8881/sub/page http://localhost:8881/subway http://localhost:8881/other' ), 'https://example.com/page http://localhost:8881/subway http://localhost:8881/other', 'source URL with a path only replaces that path' );
 
 ok( $sr->might_match( 'xx LOCALHOST:8881 yy' ) && ! $sr->might_match( 'nothing' ), 'quick pre-check finds the host' );
 
-$sr4 = new WPShip_Search_Replace( 'http://localhost:8881', 'https://example.net/projects/site' );
+$sr4 = new Shipcove_Search_Replace( 'http://localhost:8881', 'https://example.net/projects/site' );
 eq( $sr4->replace( 'http://localhost:8881/wp-content/a.jpg http://localhost:8881' ), 'https://example.net/projects/site/wp-content/a.jpg https://example.net/projects/site', 'target in a subfolder of its domain: plain URLs' );
 eq( $sr4->replace( '{"u":"http:\\/\\/localhost:8881\\/p"}' ), '{"u":"https:\\/\\/example.net\\/projects\\/site\\/p"}', 'target in a subfolder: JSON-escaped URLs' );
 $un4 = unserialize( $sr4->replace( serialize( array( 'home' => 'http://localhost:8881/', 'img' => '//localhost:8881/x.png' ) ) ) );
@@ -487,7 +489,7 @@ group( 'Plugin headers (what WordPress sees after an upload)' );
 // finds: every .php file in the folder and one folder below it that has a
 // "Plugin Name:" header. Activation then accepts only files at most one folder
 // deep in wp-content/plugins. So the main file must be the only one.
-$plugin_dir = dirname( __DIR__, 2 ) . '/wpship-receiver';
+$plugin_dir = dirname( __DIR__, 2 ) . '/shipcove-receiver';
 $with_names = array();
 foreach ( array_merge( glob( $plugin_dir . '/*.php' ), glob( $plugin_dir . '/*/*.php' ) ) as $file ) {
 	$data = file_get_contents( $file, false, null, 0, 8192 );
@@ -497,41 +499,44 @@ foreach ( array_merge( glob( $plugin_dir . '/*.php' ), glob( $plugin_dir . '/*/*
 		$with_names[] = substr( $file, strlen( $plugin_dir ) + 1 );
 	}
 }
-eq( $with_names, array( 'wpship-receiver.php' ), 'only wpship-receiver.php carries a plugin header' );
+eq( $with_names, array( 'shipcove-receiver.php' ), 'only shipcove-receiver.php carries a plugin header' );
 
-preg_match( '/^ \* Version:\s*([0-9.]+)/m', file_get_contents( $plugin_dir . '/wpship-receiver.php' ), $vm );
-define( 'WPSHIP_RECEIVER_VERSION', $vm[1] );
-ok( false !== strpos( file_get_contents( $plugin_dir . '/wpship-receiver.php' ), "define( 'WPSHIP_RECEIVER_VERSION', '" . $vm[1] . "' );" ), 'version constant matches the header (' . $vm[1] . ')' );
+preg_match( '/^ \* Version:\s*([0-9.]+)/m', file_get_contents( $plugin_dir . '/shipcove-receiver.php' ), $vm );
+define( 'SHIPCOVE_RECEIVER_VERSION', $vm[1] );
+ok( false !== strpos( file_get_contents( $plugin_dir . '/shipcove-receiver.php' ), "define( 'SHIPCOVE_RECEIVER_VERSION', '" . $vm[1] . "' );" ), 'version constant matches the header (' . $vm[1] . ')' );
 preg_match( '/^Stable tag:\s*([0-9.]+)/m', file_get_contents( $plugin_dir . '/readme.txt' ), $sm );
 eq( isset( $sm[1] ) ? $sm[1] : null, $vm[1], 'readme.txt stable tag matches the plugin version' );
 
 group( 'Must-use guard' );
-$guard = WPShip_Maintenance::guard_contents( $plugin_dir . '/mu/wpship-guard.php' );
-ok( is_string( $guard ) && 0 === strpos( $guard, "<?php\n/**\n * Plugin Name: WPShip Guard\n" ), 'installed guard starts with its plugin header' );
-ok( false !== strpos( (string) $guard, ' * Version: ' . WPSHIP_RECEIVER_VERSION . "\n" ), 'installed guard carries the receiver version' );
+$guard = Shipcove_Maintenance::guard_contents( $plugin_dir . '/mu/shipcove-guard.php' );
+ok( is_string( $guard ) && 0 === strpos( $guard, "<?php\n/**\n * Plugin Name: Shipcove Guard\n" ), 'installed guard starts with its plugin header' );
+ok( false !== strpos( (string) $guard, ' * Version: ' . SHIPCOVE_RECEIVER_VERSION . "\n" ), 'installed guard carries the receiver version' );
 ok( 1 === substr_count( (string) $guard, 'Plugin Name:' ) && false === strpos( (string) $guard, 'has no plugin header on purpose' ), 'source comment is replaced, one header only' );
-ok( false !== strpos( (string) $guard, "define( 'WPSHIP_GUARD_LOADED', true );" ), 'installed guard keeps the code' );
-eq( WPShip_Maintenance::guard_contents( $plugin_dir . '/no-such-file.php' ), false, 'missing source gives false' );
+ok( false !== strpos( (string) $guard, "define( 'SHIPCOVE_GUARD_LOADED', true );" ), 'installed guard keeps the code' );
+eq( Shipcove_Maintenance::guard_contents( $plugin_dir . '/no-such-file.php' ), false, 'missing source gives false' );
 $gdir = tmpdir();
-file_put_contents( $gdir . '/wpship-guard.php', (string) $guard );
-exec( escapeshellarg( PHP_BINARY ) . ' -l ' . escapeshellarg( $gdir . '/wpship-guard.php' ) . ' 2>&1', $lint_out, $lint_rc );
+file_put_contents( $gdir . '/shipcove-guard.php', (string) $guard );
+exec( escapeshellarg( PHP_BINARY ) . ' -l ' . escapeshellarg( $gdir . '/shipcove-guard.php' ) . ' 2>&1', $lint_out, $lint_rc );
 eq( $lint_rc, 0, 'installed guard is valid PHP' );
 // Load it (no flags present, so it does nothing) and check its API test on
 // sites at the top of a domain and in a subfolder of one.
 define( 'WP_CONTENT_DIR', $gdir );
 define( 'WP_PLUGIN_DIR', $gdir . '/plugins' );
-require $gdir . '/wpship-guard.php';
+require $gdir . '/shipcove-guard.php';
 $api_cases = array(
-	array( '/wp-json/wpship/v1/status', array(), true ),
-	array( '/projects/site/wp-json/wpship/v1/status', array(), true ),
-	array( '/projects/site/?rest_route=/wpship/v1/status', array( 'rest_route' => '/wpship/v1/status' ), true ),
+	array( '/wp-json/shipcove/v1/status', array(), true ),
+	array( '/projects/site/wp-json/shipcove/v1/status', array(), true ),
+	array( '/projects/site/?rest_route=/shipcove/v1/status', array( 'rest_route' => '/shipcove/v1/status' ), true ),
 	array( '/projects/site/', array(), false ),
 	array( '/projects/site/wp-json/wp/v2/posts', array(), false ),
+	// The namespace older WPShip apps call.
+	array( '/wp-json/wpship/v1/status', array(), true ),
+	array( '/projects/site/?rest_route=/wpship/v1/deployments', array( 'rest_route' => '/wpship/v1/deployments' ), true ),
 );
 foreach ( $api_cases as $c ) {
 	$_SERVER['REQUEST_URI'] = $c[0];
 	$_GET                   = $c[1];
-	eq( wpship_guard_is_api_request(), $c[2], 'guard: ' . $c[0] . ( $c[2] ? ' is' : ' is not' ) . ' a WPShip API request' );
+	eq( shipcove_guard_is_api_request(), $c[2], 'guard: ' . $c[0] . ( $c[2] ? ' is' : ' is not' ) . ' a Shipcove API request' );
 }
 $_GET = array();
 unset( $_SERVER['REQUEST_URI'] );
@@ -544,24 +549,24 @@ $kind_cases = array(
 	array( '/wp-login.php?action=logout', 'login' ),
 	array( '/wp-admin', 'admin' ),
 	array( '/wp-admin/', 'admin' ),
-	array( '/projects/site/wp-admin/options-general.php?page=wpship-receiver', 'admin' ),
+	array( '/projects/site/wp-admin/options-general.php?page=shipcove-receiver', 'admin' ),
 	array( '/wp-admin/admin-ajax.php', 'admin_action' ),
 	array( '/projects/site/wp-admin/admin-post.php', 'admin_action' ),
-	array( '/wp-json/wpship/v1/status', 'api' ),
+	array( '/wp-json/shipcove/v1/status', 'api' ),
 	array( '/xmlrpc.php', 'site' ),
 	array( '/wp-cron.php', 'site' ),
 	array( '/blog/wp-admin-tips/', 'site' ),
 );
 foreach ( $kind_cases as $c ) {
 	$_SERVER['REQUEST_URI'] = $c[0];
-	eq( wpship_guard_request_kind(), $c[1], 'request kind of ' . $c[0] );
+	eq( shipcove_guard_request_kind(), $c[1], 'request kind of ' . $c[0] );
 }
 unset( $_SERVER['REQUEST_URI'] );
 
 $_COOKIE = array( 'wordpress_test_cookie' => 'WP Cookie check' );
-ok( ! wpship_guard_has_login_cookie(), 'the test cookie is not a login' );
+ok( ! shipcove_guard_has_login_cookie(), 'the test cookie is not a login' );
 $_COOKIE = array( 'wordpress_logged_in_0123456789abcdef' => 'admin|1|x|y' );
-ok( wpship_guard_has_login_cookie(), 'a wordpress_logged_in_ cookie counts as a possible login' );
+ok( shipcove_guard_has_login_cookie(), 'a wordpress_logged_in_ cookie counts as a possible login' );
 $_COOKIE = array();
 
 $decide_cases = array(
@@ -575,15 +580,15 @@ $decide_cases = array(
 	array( 'admin_action', true, 'user' ),
 );
 foreach ( $decide_cases as $c ) {
-	eq( wpship_guard_decide( $c[0], $c[1] ), $c[2], 'during maintenance, ' . $c[0] . ( $c[1] ? ' with' : ' without' ) . ' a login cookie: ' . $c[2] );
+	eq( shipcove_guard_decide( $c[0], $c[1] ), $c[2], 'during maintenance, ' . $c[0] . ( $c[1] ? ' with' : ' without' ) . ' a login cookie: ' . $c[2] );
 }
-eq( wpship_guard_login_url( '/wp-admin/' ), '/wp-login.php?redirect_to=%2Fwp-admin%2F', 'login address for wp-admin at the top of the domain' );
-eq( wpship_guard_login_url( '/projects/site/wp-admin/options-general.php?page=wpship-receiver' ), '/projects/site/wp-login.php?redirect_to=%2Fprojects%2Fsite%2Fwp-admin%2Foptions-general.php%3Fpage%3Dwpship-receiver', 'login address for wp-admin in a subfolder, coming back to the same screen' );
-ok( 0 === strpos( wpship_guard_login_url( '/x/..//evil.example/wp-admin/' ), '/x/..//evil.example/wp-login.php' ) && 0 === strpos( wpship_guard_login_url( '//evil.example/wp-admin/' ), '/wp-login.php?' ), 'login address never points at another host' );
+eq( shipcove_guard_login_url( '/wp-admin/' ), '/wp-login.php?redirect_to=%2Fwp-admin%2F', 'login address for wp-admin at the top of the domain' );
+eq( shipcove_guard_login_url( '/projects/site/wp-admin/options-general.php?page=shipcove-receiver' ), '/projects/site/wp-login.php?redirect_to=%2Fprojects%2Fsite%2Fwp-admin%2Foptions-general.php%3Fpage%3Dshipcove-receiver', 'login address for wp-admin in a subfolder, coming back to the same screen' );
+ok( 0 === strpos( shipcove_guard_login_url( '/x/..//evil.example/wp-admin/' ), '/x/..//evil.example/wp-login.php' ) && 0 === strpos( shipcove_guard_login_url( '//evil.example/wp-admin/' ), '/wp-login.php?' ), 'login address never points at another host' );
 $_SERVER['REQUEST_URI'] = '//evil.example//wp-admin/';
-ok( 0 === strpos( wpship_guard_login_url( $_SERVER['REQUEST_URI'] ), '/' ) && 0 !== strpos( wpship_guard_login_url( $_SERVER['REQUEST_URI'] ), '//' ), 'login address for a request starting with // stays on this site (' . wpship_guard_login_url( $_SERVER['REQUEST_URI'] ) . ')' );
+ok( 0 === strpos( shipcove_guard_login_url( $_SERVER['REQUEST_URI'] ), '/' ) && 0 !== strpos( shipcove_guard_login_url( $_SERVER['REQUEST_URI'] ), '//' ), 'login address for a request starting with // stays on this site (' . shipcove_guard_login_url( $_SERVER['REQUEST_URI'] ) . ')' );
 unset( $_SERVER['REQUEST_URI'] );
-eq( wpship_guard_login_url( '/projects/site/wp-admin' ), '/projects/site/wp-login.php?redirect_to=%2Fprojects%2Fsite%2Fwp-admin', 'login address for /wp-admin without a slash' );
+eq( shipcove_guard_login_url( '/projects/site/wp-admin' ), '/projects/site/wp-login.php?redirect_to=%2Fprojects%2Fsite%2Fwp-admin', 'login address for /wp-admin without a slash' );
 
 // The guard as a web server runs it: PHP's built-in server, a stand-in for
 // WordPress that loads the installed guard like wp-settings.php loads
@@ -591,7 +596,7 @@ eq( wpship_guard_login_url( '/projects/site/wp-admin' ), '/projects/site/wp-logi
 $web = tmpdir();
 mkdir( $web . '/wp-content' );
 mkdir( $web . '/wp-content/mu-plugins' );
-file_put_contents( $web . '/wp-content/mu-plugins/wpship-guard.php', (string) $guard );
+file_put_contents( $web . '/wp-content/mu-plugins/shipcove-guard.php', (string) $guard );
 file_put_contents(
 	$web . '/router.php',
 	'<?php
@@ -606,7 +611,7 @@ $role = "";
 foreach ( $_COOKIE as $k => $v ) { if ( 0 === strpos( $k, "wordpress_logged_in_" ) ) { $role = (string) $v; } }
 function is_user_logged_in() { global $role; return "administrator" === $role || "subscriber" === $role; }
 function current_user_can( $cap ) { global $role; return "manage_options" === $cap && "administrator" === $role; }
-require WP_CONTENT_DIR . "/mu-plugins/wpship-guard.php";
+require WP_CONTENT_DIR . "/mu-plugins/shipcove-guard.php";
 echo "PLUGINS-LOADING\n";
 do_action( "plugins_loaded" );
 echo "WORDPRESS-PAGE\n";
@@ -643,19 +648,19 @@ for ( $i = 0; $i < 50 && 0 === $http( '/' )[0]; $i++ ) {
 	usleep( 100000 );
 }
 eq( $http( '/' )[0], 200, 'test server: no maintenance flag, the site loads' );
-file_put_contents( $web . '/wp-content/wpship-maintenance.flag', (string) time() );
+file_put_contents( $web . '/wp-content/shipcove-maintenance.flag', (string) time() );
 $r = $http( '/' );
 ok( 503 === $r[0] && false !== strpos( $r[1], 'We are updating this site.' ) && false === strpos( $r[1], 'PLUGINS-LOADING' ), 'maintenance: a visitor gets the maintenance page before any plugin loads' );
 $r = $http( '/wp-admin/admin-ajax.php' );
 eq( $r[0], 503, 'maintenance: admin-ajax without a login is blocked' );
-$r = $http( '/wp-admin/options-general.php?page=wpship-receiver' );
-ok( 302 === $r[0] && '/wp-login.php?redirect_to=%2Fwp-admin%2Foptions-general.php%3Fpage%3Dwpship-receiver' === $r[2], 'maintenance: wp-admin without a login goes to the login page (' . $r[0] . ' ' . $r[2] . ')' );
+$r = $http( '/wp-admin/options-general.php?page=shipcove-receiver' );
+ok( 302 === $r[0] && '/wp-login.php?redirect_to=%2Fwp-admin%2Foptions-general.php%3Fpage%3Dshipcove-receiver' === $r[2], 'maintenance: wp-admin without a login goes to the login page (' . $r[0] . ' ' . $r[2] . ')' );
 $r = $http( '/wp-login.php' );
 ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: the login page works' );
-$r = $http( '/wp-json/wpship/v1/status' );
-ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: the WPShip API works' );
-$r = $http( '/wp-admin/options-general.php?page=wpship-receiver', 'administrator' );
-ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: an administrator can open Settings > WPShip' );
+$r = $http( '/wp-json/shipcove/v1/status' );
+ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: the Shipcove API works' );
+$r = $http( '/wp-admin/options-general.php?page=shipcove-receiver', 'administrator' );
+ok( 200 === $r[0] && false !== strpos( $r[1], 'WORDPRESS-PAGE' ), 'maintenance: an administrator can open Settings > Shipcove' );
 $r = $http( '/wp-admin/admin-ajax.php', 'administrator' );
 eq( $r[0], 200, 'maintenance: admin-ajax works for an administrator' );
 $r = $http( '/', 'administrator' );
@@ -666,46 +671,102 @@ $r = $http( '/wp-admin/', 'subscriber' );
 eq( $r[0], 503, 'maintenance: a subscriber cannot use wp-admin' );
 $r = $http( '/wp-admin/', 'expired' );
 ok( 302 === $r[0] && 0 === strpos( $r[2], '/wp-login.php?redirect_to=' ), 'maintenance: wp-admin with an expired login cookie goes to the login page' );
-file_put_contents( $web . '/wp-content/wpship-maintenance.flag', (string) ( time() - 1801 ) );
+file_put_contents( $web . '/wp-content/shipcove-maintenance.flag', (string) ( time() - 1801 ) );
 eq( $http( '/' )[0], 200, 'maintenance: a flag older than 30 minutes is ignored' );
-unlink( $web . '/wp-content/wpship-maintenance.flag' );
+unlink( $web . '/wp-content/shipcove-maintenance.flag' );
 proc_terminate( $server );
 proc_close( $server );
 
 group( 'Updating the plugin updates the installed guard' );
-define( 'WPSHIP_RECEIVER_DIR', $plugin_dir );
+define( 'SHIPCOVE_RECEIVER_DIR', $plugin_dir );
 $mu = tmpdir();
-file_put_contents( $mu . '/wpship-guard.php', "<?php\n/**\n * Plugin Name: WPShip Guard\n * Version: 1.0.1\n */\n// old guard that locks administrators out\n" );
-ok( WPShip_Maintenance::install_guard( $mu ), 'install_guard() over an older guard succeeds' );
-eq( file_get_contents( $mu . '/wpship-guard.php' ), $guard, 'the older guard is replaced with this version' );
-ok( WPShip_Maintenance::install_guard( $mu ), 'installing again when it is current is a no-op' );
-eq( glob( $mu . '/.wpship-guard-*' ), array(), 'no temporary files are left behind' );
+file_put_contents( $mu . '/shipcove-guard.php', "<?php\n/**\n * Plugin Name: Shipcove Guard\n * Version: 1.0.1\n */\n// old guard that locks administrators out\n" );
+ok( Shipcove_Maintenance::install_guard( $mu ), 'install_guard() over an older guard succeeds' );
+eq( file_get_contents( $mu . '/shipcove-guard.php' ), $guard, 'the older guard is replaced with this version' );
+ok( Shipcove_Maintenance::install_guard( $mu ), 'installing again when it is current is a no-op' );
+eq( glob( $mu . '/.shipcove-guard-*' ), array(), 'no temporary files are left behind' );
 
 // ---------------------------------------------------------------------------
 group( 'Data folder for packages and backups' );
-eq( WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/', '' ), array( '/var/www/vhosts/example.net/private', 'wpship' ), 'site at the top of its domain: private/wpship next to httpdocs' );
-eq( WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs', '/' ), array( '/var/www/vhosts/example.net/private', 'wpship' ), 'a bare "/" path is the top of the domain' );
-$a = WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/projects/triztek/', '/projects/triztek' );
-$b = WPShip_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/projects/other/', '/projects/other' );
-ok( is_array( $a ) && '/var/www/vhosts/example.net/private' === $a[0] && 1 === preg_match( '/^wpship-projects-triztek-[0-9a-f]{6}$/', $a[1] ), 'site in a subfolder: the domain\'s private folder, outside httpdocs (' . ( is_array( $a ) ? $a[1] : 'null' ) . ')' );
+eq( Shipcove_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/', '' ), array( '/var/www/vhosts/example.net/private', 'shipcove' ), 'site at the top of its domain: private/shipcove next to httpdocs' );
+eq( Shipcove_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs', '/' ), array( '/var/www/vhosts/example.net/private', 'shipcove' ), 'a bare "/" path is the top of the domain' );
+$a = Shipcove_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/projects/triztek/', '/projects/triztek' );
+$b = Shipcove_Storage::private_data_path( '/var/www/vhosts/example.net/httpdocs/projects/other/', '/projects/other' );
+ok( is_array( $a ) && '/var/www/vhosts/example.net/private' === $a[0] && 1 === preg_match( '/^shipcove-projects-triztek-[0-9a-f]{6}$/', $a[1] ), 'site in a subfolder: the domain\'s private folder, outside httpdocs (' . ( is_array( $a ) ? $a[1] : 'null' ) . ')' );
 ok( is_array( $a ) && is_array( $b ) && $a[0] === $b[0] && $a[1] !== $b[1], 'sites side by side in one domain get separate folders' );
-$c1 = WPShip_Storage::private_data_path( '/srv/h/projects/a-b/', '/projects/a-b' );
-$c2 = WPShip_Storage::private_data_path( '/srv/h/projects-a/b/', '/projects-a/b' );
+$c1 = Shipcove_Storage::private_data_path( '/srv/h/projects/a-b/', '/projects/a-b' );
+$c2 = Shipcove_Storage::private_data_path( '/srv/h/projects-a/b/', '/projects-a/b' );
 ok( $c1[1] !== $c2[1], 'paths that look alike as folder names still get separate folders' );
-eq( WPShip_Storage::private_data_path( 'C:\\Inetpub\\vhosts\\example.net\\httpdocs\\projects\\site\\', '/projects/site' )[0], 'C:/Inetpub/vhosts/example.net/private', 'Windows paths' );
-eq( WPShip_Storage::private_data_path( '/var/www/html/', '/projects/site' ), null, 'folder that does not match the address: no private folder' );
-eq( WPShip_Storage::private_data_path( '/site', '/site' ), null, 'no room for a document root: no private folder' );
-ok( WPShip_Storage::is_shared_legacy_dir( '/h/httpdocs/projects/private/wpship', '/h/httpdocs/projects/site/', '/projects/site' ), '1.0.0 folder of a subfolder site (shared, inside httpdocs) is not reused' );
-ok( ! WPShip_Storage::is_shared_legacy_dir( '/h/private/wpship', '/h/httpdocs/', '' ), '1.0.0 folder of a site at the top of its domain is kept' );
-ok( ! WPShip_Storage::is_shared_legacy_dir( '/h/private/wpship-projects-site-abcdef', '/h/httpdocs/projects/site/', '/projects/site' ), 'the new per-site folder is kept' );
+eq( Shipcove_Storage::private_data_path( 'C:\\Inetpub\\vhosts\\example.net\\httpdocs\\projects\\site\\', '/projects/site' )[0], 'C:/Inetpub/vhosts/example.net/private', 'Windows paths' );
+eq( Shipcove_Storage::private_data_path( '/var/www/html/', '/projects/site' ), null, 'folder that does not match the address: no private folder' );
+eq( Shipcove_Storage::private_data_path( '/site', '/site' ), null, 'no room for a document root: no private folder' );
+ok( Shipcove_Storage::is_shared_legacy_dir( '/h/httpdocs/projects/private/shipcove', '/h/httpdocs/projects/site/', '/projects/site' ), '1.0.0 folder of a subfolder site (shared, inside httpdocs) is not reused' );
+ok( ! Shipcove_Storage::is_shared_legacy_dir( '/h/private/shipcove', '/h/httpdocs/', '' ), '1.0.0 folder of a site at the top of its domain is kept' );
+ok( ! Shipcove_Storage::is_shared_legacy_dir( '/h/private/shipcove-projects-site-abcdef', '/h/httpdocs/projects/site/', '/projects/site' ), 'the new per-site folder is kept' );
+
+// ---------------------------------------------------------------------------
+group( 'Moving in from WPShip Receiver (the old name)' );
+define( 'WPSHIP_UNIT_ONLY_OLD', 'old value' );
+define( 'SHIPCOVE_UNIT_BOTH', 'new value' );
+define( 'WPSHIP_UNIT_BOTH', 'old value' );
+eq( Shipcove_Util::config( 'UNIT_ONLY_OLD' ), 'old value', 'a WPSHIP_ constant in wp-config.php still counts' );
+eq( Shipcove_Util::config( 'UNIT_BOTH' ), 'new value', 'the SHIPCOVE_ constant wins when both are set' );
+eq( Shipcove_Util::config( 'UNIT_NEITHER', 42 ), 42, 'the default when neither is set' );
+
+/** Just enough of WP_REST_Request for Shipcove_Auth::auth_headers(). */
+class Unit_Fake_Request {
+	private $h;
+	public function __construct( array $h ) {
+		$this->h = $h;
+	}
+	public function get_header( $name ) {
+		return isset( $this->h[ $name ] ) ? $this->h[ $name ] : null;
+	}
+}
+$new_h = array( 'x_shipcove_key' => 'k1', 'x_shipcove_timestamp' => '1', 'x_shipcove_nonce' => 'n1', 'x_shipcove_signature' => 's1' );
+$old_h = array( 'x_wpship_key' => 'k2', 'x_wpship_timestamp' => '2', 'x_wpship_nonce' => 'n2', 'x_wpship_signature' => 's2' );
+eq( Shipcove_Auth::auth_headers( new Unit_Fake_Request( $new_h ) ), array( 'k1', '1', 'n1', 's1' ), 'X-Shipcove-* headers are read' );
+eq( Shipcove_Auth::auth_headers( new Unit_Fake_Request( $old_h ) ), array( 'k2', '2', 'n2', 's2' ), 'X-WPShip-* headers from older apps are read' );
+eq( Shipcove_Auth::auth_headers( new Unit_Fake_Request( $new_h + $old_h ) ), array( 'k1', '1', 'n1', 's1' ), 'with both, the new headers are used, never a mix' );
+eq( Shipcove_Auth::auth_headers( new Unit_Fake_Request( array( 'x_shipcove_key' => 'k1' ) + $old_h ) ), array( 'k1', '', '', '' ), 'a partial new set is not filled up from the old one' );
+eq( Shipcove_Auth::auth_headers( new Unit_Fake_Request( array() ) ), array( '', '', '', '' ), 'no headers' );
+
+ok( Shipcove_REST::is_legacy_route( '/wpship/v1/status' ) && Shipcove_REST::is_legacy_route( '/wpship/v1' ), '/wpship/v1 routes are the old namespace' );
+ok( ! Shipcove_REST::is_legacy_route( '/shipcove/v1/status' ) && ! Shipcove_REST::is_legacy_route( '/wpship/v10/x' ), 'others are not' );
+eq(
+	Shipcove_REST::to_legacy_names(
+		array(
+			'plugin'   => 'shipcove-receiver',
+			'code'     => 'shipcove_busy',
+			'data'     => array( 'status' => 409 ),
+			'jobs'     => array( array( 'error' => array( 'code' => 'shipcove_disk_full', 'message' => 'Shipcove stays' ) ) ),
+			'other'    => array( 'code' => 'rest_no_route' ),
+		)
+	),
+	array(
+		'plugin'   => 'wpship-receiver',
+		'code'     => 'wpship_busy',
+		'data'     => array( 'status' => 409 ),
+		'jobs'     => array( array( 'error' => array( 'code' => 'wpship_disk_full', 'message' => 'Shipcove stays' ) ) ),
+		'other'    => array( 'code' => 'rest_no_route' ),
+	),
+	'answers on /wpship/v1 use the names older apps check: plugin and error codes, at any depth'
+);
+
+eq( Shipcove_Package_Validator::classify( 'wp-content/plugins/wpship-receiver/wpship-receiver.php' )[0], 'skip', 'a WPShip Receiver folder in a package is not deployed' );
+eq( Shipcove_Package_Validator::classify( 'wp-content/mu-plugins/wpship-guard.php' )[0], 'skip', 'nor its must-use guard' );
+eq( Shipcove_Package_Validator::classify( 'wp-content/plugins/wpship-receiver-addon/a.php' )[0], 'deploy', 'a different plugin whose name starts the same is deployed' );
 
 // ---------------------------------------------------------------------------
 group( 'Request signing (test vector from docs/PROTOCOL.md)' );
 $secret = 'cPTR-0rHUg1_yAjM2wEbbcjXWWIOJB2fXKTrTbKNBfg';
-$sig    = WPShip_Auth::sign( $secret, 'POST', '/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' );
-eq( WPShip_Auth::string_to_sign( 'POST', '/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' ), "POST\n/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0\n1797257733\nabcdefghijklmnopqrstuvwx\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", 'string to sign' );
-eq( $sig, hash_hmac( 'sha256', "POST\n/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0\n1797257733\nabcdefghijklmnopqrstuvwx\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", $secret ), 'signature is HMAC-SHA256 of the string with the secret as text' );
+$sig    = Shipcove_Auth::sign( $secret, 'POST', '/shipcove/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' );
+eq( Shipcove_Auth::string_to_sign( 'POST', '/shipcove/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' ), "POST\n/shipcove/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0\n1797257733\nabcdefghijklmnopqrstuvwx\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", 'string to sign' );
+eq( $sig, hash_hmac( 'sha256', "POST\n/shipcove/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0\n1797257733\nabcdefghijklmnopqrstuvwx\n2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", $secret ), 'signature is HMAC-SHA256 of the string with the secret as text' );
+eq( $sig, '1563e44f72e3b44b7dcd853cfdad77b8e881898045f25afc91ff8925cac2ee8e', 'signature matches the value in docs/PROTOCOL.md' );
 echo "  (vector signature: $sig)\n";
+$legacy = Shipcove_Auth::sign( $secret, 'POST', '/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' );
+eq( $legacy, '2433e65e342b31258aa6867293bd08e263beedb3723ed6f55c903526675abd6f', 'an older WPShip app signing /wpship/v1 gets the signature it always got (PROTOCOL.md section 8)' );
 
 // ---------------------------------------------------------------------------
 echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";

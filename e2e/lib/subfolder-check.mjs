@@ -11,7 +11,7 @@
 
 import { httpsGet } from './checks.mjs';
 
-const CUSTOM_MARK = 'Header set X-WPShip-E2E-Custom keep';
+const CUSTOM_MARK = 'Header set X-Shipcove-E2E-Custom keep';
 
 export async function runSubfolderChecks(o) {
   const { engine, sitePath, sourceUrl, caFile, log, checks, url, dir } = o;

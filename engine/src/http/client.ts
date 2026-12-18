@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { WPShipError, isAbortError, throwIfAborted, type WPShipErrorCode } from '../errors';
+import { ShipcoveError, isAbortError, throwIfAborted, type ShipcoveErrorCode } from '../errors';
 import { Redactor } from '../events';
 import { GENERATOR } from '../version';
 import { checkConnection, type SiteConnection } from './connection';
@@ -15,7 +15,7 @@ import type {
 } from './types';
 import type { PackageManifest } from '../package/manifest';
 
-export const NAMESPACE = '/wpship/v1';
+export const NAMESPACE = '/shipcove/v1';
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -69,11 +69,11 @@ export interface ApiResult<T> {
 const DETAIL_KEYS = ['problems', 'missing', 'serverTime', 'activeJob'];
 
 /**
- * Signed HTTPS client for the WPShip Receiver plugin (docs/PROTOCOL.md v1).
+ * Signed HTTPS client for the Shipcove Receiver plugin (docs/PROTOCOL.md v1).
  * Every request is signed with HMAC-SHA256; the secret itself never leaves
  * this object and is registered with the redactor so it cannot be logged.
  */
-export class WPShipClient {
+export class ShipcoveClient {
   readonly siteUrl: string;
   private readonly keyId: string;
   private readonly secret: string;
@@ -206,7 +206,7 @@ export class WPShipClient {
           continue;
         }
         if (retryMode === 'never') {
-          throw new WPShipError(
+          throw new ShipcoveError(
             wrapped.code,
             `${wrapped.message} The server may or may not have received the request; check the deployment history before trying again.`,
             { cause: error, retryable: false, details: { uncertain: true } },
@@ -218,7 +218,7 @@ export class WPShipClient {
       const parsed = parseJson(text);
       if (response.status >= 200 && response.status < 300) {
         if (parsed === undefined) {
-          throw new WPShipError('PROTOCOL_MISMATCH', `The server answered ${method} ${route} with something that is not JSON: ${snippet(text)}`, {
+          throw new ShipcoveError('PROTOCOL_MISMATCH', `The server answered ${method} ${route} with something that is not JSON: ${snippet(text)}`, {
             status: response.status,
           });
         }
@@ -235,7 +235,7 @@ export class WPShipClient {
       }
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location') ?? 'another address';
-        throw new WPShipError(
+        throw new ShipcoveError(
           'CONFIG_INVALID',
           `The site redirected the request to ${location}. Use the site's final address (for example with or without "www") as the Site URL.`,
           { status: response.status },
@@ -251,14 +251,14 @@ export class WPShipClient {
           continue;
         }
         this.routeMode = 'pretty';
-        throw new WPShipError(
+        throw new ShipcoveError(
           'PLUGIN_NOT_FOUND',
-          'The WPShip Receiver plugin did not answer on this site. Check that it is installed and active, and that the Site URL is right.',
+          'The Shipcove Receiver plugin did not answer on this site. Check that it is installed and active, and that the Site URL is right. If the site still runs WPShip Receiver (the plugin’s old name), install Shipcove Receiver 1.1.0 or newer: it takes over the access keys and backups.',
           { status: 404, details: { apiCode: apiCode ?? null } },
         );
       }
 
-      if (apiCode === 'wpship_clock_skew' && !skewFixed) {
+      if (apiCode === 'shipcove_clock_skew' && !skewFixed) {
         const serverTime = Number((parsed as { data?: { serverTime?: unknown } }).data?.serverTime);
         if (Number.isFinite(serverTime) && serverTime > 0) {
           skewFixed = true;
@@ -267,7 +267,7 @@ export class WPShipClient {
           continue;
         }
       }
-      if (apiCode === 'wpship_replay' && !replayRetried) {
+      if (apiCode === 'shipcove_replay' && !replayRetried) {
         replayRetried = true;
         continue;
       }
@@ -333,14 +333,14 @@ export class WPShipClient {
     return Math.round(base * (0.8 + Math.random() * 0.4));
   }
 
-  private transportError(error: unknown, signal: AbortSignal | undefined): WPShipError {
-    if (signal?.aborted) return new WPShipError('CANCELLED', 'The operation was cancelled.', { cause: error });
+  private transportError(error: unknown, signal: AbortSignal | undefined): ShipcoveError {
+    if (signal?.aborted) return new ShipcoveError('CANCELLED', 'The operation was cancelled.', { cause: error });
     if (isAbortError(error) || (error instanceof Error && error.name === 'TimeoutError')) {
-      return new WPShipError('TIMEOUT', 'The server took too long to answer.', { cause: error, retryable: true });
+      return new ShipcoveError('TIMEOUT', 'The server took too long to answer.', { cause: error, retryable: true });
     }
     const cause = error instanceof Error && error.cause instanceof Error ? error.cause : undefined;
     const detail = cause ? `${(cause as NodeJS.ErrnoException).code ?? cause.name}: ${cause.message}` : String(error);
-    return new WPShipError('NETWORK', `Could not reach ${this.siteUrl} (${this.redactor.redact(detail)}).`, {
+    return new ShipcoveError('NETWORK', `Could not reach ${this.siteUrl} (${this.redactor.redact(detail)}).`, {
       cause: error,
       retryable: true,
     });
@@ -353,7 +353,7 @@ export class WPShipClient {
     parsed: unknown,
     text: string,
     retryAfter: number | undefined,
-  ): WPShipError {
+  ): ShipcoveError {
     const apiCode = errorCode(parsed);
     const serverMessage = this.redactor.redact(
       typeof (parsed as { message?: unknown } | undefined)?.message === 'string'
@@ -365,45 +365,45 @@ export class WPShipClient {
     if (data && typeof data === 'object') {
       for (const key of DETAIL_KEYS) if (key in data) details[key] = data[key];
     }
-    const make = (code: WPShipErrorCode, message: string, retryable = false) =>
-      new WPShipError(code, message, { status, retryable, details });
+    const make = (code: ShipcoveErrorCode, message: string, retryable = false) =>
+      new ShipcoveError(code, message, { status, retryable, details });
 
-    if ((status === 401 || status === 403) && !(apiCode ?? '').startsWith('wpship_')) {
+    if ((status === 401 || status === 403) && !(apiCode ?? '').startsWith('shipcove_')) {
       return make(
         'AUTH_FAILED',
-        `Something in front of the WPShip plugin (a security plugin, firewall or password protection) blocked the request with HTTP ${status}. Allow requests to /wp-json/wpship/v1/ for this site. Server said: ${serverMessage}`,
+        `Something in front of the Shipcove plugin (a security plugin, firewall or password protection) blocked the request with HTTP ${status}. Allow requests to /wp-json/shipcove/v1/ for this site. Server said: ${serverMessage}`,
       );
     }
     switch (apiCode) {
-      case 'wpship_bad_key':
-        return make('AUTH_FAILED', 'The site does not recognise this access key. It may have been revoked; create a new key in Settings → WPShip.');
-      case 'wpship_bad_signature':
-        return make('AUTH_FAILED', 'The secret does not match this access key. Copy the connection string again from Settings → WPShip.');
-      case 'wpship_clock_skew':
+      case 'shipcove_bad_key':
+        return make('AUTH_FAILED', 'The site does not recognise this access key. It may have been revoked; create a new key in Settings → Shipcove.');
+      case 'shipcove_bad_signature':
+        return make('AUTH_FAILED', 'The secret does not match this access key. Copy the connection string again from Settings → Shipcove.');
+      case 'shipcove_clock_skew':
         return make('AUTH_FAILED', "This computer's clock is too far from the server's. Set the clock to update automatically and try again.");
-      case 'wpship_replay':
+      case 'shipcove_replay':
         return make('AUTH_FAILED', 'The server rejected a repeated request signature.', true);
-      case 'wpship_rate_limited':
+      case 'shipcove_rate_limited':
         return make(
           'AUTH_FAILED',
           `The site is temporarily blocking requests after too many failed sign-ins${retryAfter ? `; try again in ${seconds(retryAfter)}` : ''}.`,
           true,
         );
-      case 'wpship_https_required':
+      case 'shipcove_https_required':
         return make('INSECURE_URL', 'The plugin only accepts HTTPS requests. Use the https:// address of the site.');
-      case 'wpship_busy':
+      case 'shipcove_busy':
         return make('BUSY', `Another deployment is already in progress on this site. ${serverMessage}`);
-      case 'wpship_backup_gone':
+      case 'shipcove_backup_gone':
         return make('BACKUP_GONE', 'The backup for this deployment is no longer on the server, so it cannot be rolled back.');
-      case 'wpship_disk_full':
+      case 'shipcove_disk_full':
         return make('DISK_FULL', `The server does not have enough free disk space. ${serverMessage}`);
-      case 'wpship_too_large':
+      case 'shipcove_too_large':
         return make('PACKAGE_TOO_LARGE', `The package is larger than the site allows. ${serverMessage}`);
-      case 'wpship_bad_manifest':
-      case 'wpship_invalid_package':
-      case 'wpship_checksum_mismatch':
-      case 'wpship_missing_chunks':
-      case 'wpship_bad_chunk':
+      case 'shipcove_bad_manifest':
+      case 'shipcove_invalid_package':
+      case 'shipcove_checksum_mismatch':
+      case 'shipcove_missing_chunks':
+      case 'shipcove_bad_chunk':
         return make('PACKAGE_INVALID', `The server rejected the package: ${serverMessage}`);
       default:
         break;
@@ -417,15 +417,15 @@ export class WPShipClient {
 
 function encodeId(id: string): string {
   if (!/^[0-9a-z]{1,64}$/.test(id)) {
-    throw new WPShipError('CONFIG_INVALID', `"${id}" is not a valid deployment id.`);
+    throw new ShipcoveError('CONFIG_INVALID', `"${id}" is not a valid deployment id.`);
   }
   return id;
 }
 
 function isPutBlocked(error: unknown): boolean {
-  if (!(error instanceof WPShipError) || error.status === undefined) return false;
+  if (!(error instanceof ShipcoveError) || error.status === undefined) return false;
   const apiCode = (error.details?.apiCode as string | null | undefined) ?? '';
-  return error.status === 405 || error.status === 501 || (error.status === 403 && !apiCode.startsWith('wpship_'));
+  return error.status === 405 || error.status === 501 || (error.status === 403 && !apiCode.startsWith('shipcove_'));
 }
 
 function parseJson(text: string): unknown {
@@ -439,9 +439,14 @@ function parseJson(text: string): unknown {
 
 function errorCode(parsed: unknown): string | undefined {
   if (parsed && typeof parsed === 'object' && typeof (parsed as { code?: unknown }).code === 'string') {
-    return (parsed as { code: string }).code;
+    return normaliseErrorCode((parsed as { code: string }).code);
   }
   return undefined;
+}
+
+/** Error codes from WPShip Receiver (the plugin's old name) start with wpship_; read them as shipcove_. */
+export function normaliseErrorCode(code: string): string {
+  return code.startsWith('wpship_') ? `shipcove_${code.slice('wpship_'.length)}` : code;
 }
 
 function snippet(text: string): string {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type Theme = 'light' | 'dark';
 
-const KEY = 'wpship.theme';
+const KEY = 'shipcove.theme';
 
 export function storedTheme(): Theme {
   try {
@@ -17,7 +17,7 @@ export function storedTheme(): Theme {
 export function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark');
   // Tell the window so the title bar buttons match. Best effort.
-  void window.wpship?.setTheme?.(theme).catch?.(() => undefined);
+  void window.shipcove?.setTheme?.(theme).catch?.(() => undefined);
 }
 
 /** The light/dark choice, remembered on this computer. */

@@ -59,7 +59,7 @@ export type EngineEvent =
 
 export type EventListener = (event: EngineEvent) => void;
 
-const SIGNATURE_HEADER = /(x-wpship-(?:signature|key)\s*[:=]\s*)([^\s,;]+)/gi;
+const SIGNATURE_HEADER = /(x-shipcove-(?:signature|key)\s*[:=]\s*)([^\s,;]+)/gi;
 const KEY_VALUE_SECRET = /((?:secret|password|passwd|token|signature)["']?\s*[:=]\s*["']?)([^\s"',;&]+)/gi;
 const BEARER = /(authorization\s*[:=]\s*(?:bearer|basic)\s+)([^\s,;]+)/gi;
 

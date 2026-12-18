@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "wpship/**"]
+    branches: [main, "shipcove/**"]
   pull_request:
   workflow_dispatch:
 
@@ -163,8 +163,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.php == '8.3'
         with:
-          name: wpship-receiver-plugin
-          path: dist/wpship-receiver.zip
+          name: shipcove-receiver-plugin
+          path: dist/shipcove-receiver.zip
           if-no-files-found: error
 
   e2e:
@@ -188,7 +188,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
-          name: wpship-receiver-plugin
+          name: shipcove-receiver-plugin
           path: dist
       - name: Build engine
         working-directory: engine
@@ -212,7 +212,7 @@ jobs:
         env:
           SQLITE_PLUGIN_VERSION: ${{ matrix.sqlite }}
           E2E_DB_IMAGE: ${{ matrix.db }}
-          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+          SHIPCOVE_PLUGIN_ZIP: ${{ github.workspace }}/dist/shipcove-receiver.zip
         run: |
           if [ "${{ matrix.via }}" = app ]; then
             e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app --report e2e/work/report-${{ matrix.slug }}.json
@@ -262,7 +262,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
-          name: wpship-receiver-plugin
+          name: shipcove-receiver-plugin
           path: dist
       - name: Build engine
         working-directory: engine
@@ -286,7 +286,7 @@ jobs:
         env:
           SQLITE_PLUGIN_VERSION: ${{ matrix.sqlite }}
           E2E_DB_IMAGE: ${{ matrix.db }}
-          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+          SHIPCOVE_PLUGIN_ZIP: ${{ github.workspace }}/dist/shipcove-receiver.zip
         run: |
           if [ "${{ matrix.via }}" = app ]; then
             e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app --report e2e/work/report-${{ matrix.slug }}.json
@@ -327,37 +327,37 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
-          name: wpship-receiver-plugin
+          name: shipcove-receiver-plugin
           path: dist
       - name: Build installer
         shell: bash
         env:
-          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+          SHIPCOVE_PLUGIN_ZIP: ${{ github.workspace }}/dist/shipcove-receiver.zip
         run: node installer/build-win.mjs
       - name: Install silently, launch, uninstall
         shell: pwsh
         run: |
-          $setup = Get-ChildItem dist-installer -Filter 'WPShip-Setup-*.exe' | Select-Object -First 1
+          $setup = Get-ChildItem dist-installer -Filter 'Shipcove-Setup-*.exe' | Select-Object -First 1
           if (-not $setup) { throw 'installer not built' }
           $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs\WPShip\WPShip.exe'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Shipcove\Shipcove.exe'
           if (-not (Test-Path $exe)) { throw "installed app not found at $exe" }
           node installer/scripts/smoke-packaged.mjs $exe
           if ($LASTEXITCODE -ne 0) { throw 'packaged smoke test failed' }
-          $un = Join-Path $env:LOCALAPPDATA 'Programs\WPShip\Uninstall WPShip.exe'
+          $un = Join-Path $env:LOCALAPPDATA 'Programs\Shipcove\Uninstall Shipcove.exe'
           $u = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
           Start-Sleep -Seconds 5
-          if (Test-Path $exe) { throw 'uninstall left WPShip.exe behind' }
+          if (Test-Path $exe) { throw 'uninstall left Shipcove.exe behind' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: wpship-windows-smoke-screenshot
+          name: shipcove-windows-smoke-screenshot
           path: dist-installer/smoke-packaged.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: wpship-windows-installer
+          name: shipcove-windows-installer
           path: |
             dist-installer/*.exe
             dist-installer/*.exe.blockmap
@@ -376,13 +376,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
-          name: wpship-receiver-plugin
+          name: shipcove-receiver-plugin
           path: dist
       - name: Desktop session tools (display, keyring)
         run: sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
       - name: Build the .deb and the AppImage
         env:
-          WPSHIP_PLUGIN_ZIP: ${{ github.workspace }}/dist/wpship-receiver.zip
+          SHIPCOVE_PLUGIN_ZIP: ${{ github.workspace }}/dist/shipcove-receiver.zip
         run: node installer/build-linux.mjs
       - name: Install the .deb, launch it, remove it
         # Ubuntu 24.04 as users have it: AppArmor still restricts unprivileged
@@ -390,44 +390,44 @@ jobs:
         env:
           # A GNOME session picks the GNOME keyring, as on a real desktop.
           XDG_CURRENT_DESKTOP: GNOME
-          WPSHIP_SMOKE_REQUIRE_STORAGE: "1"
+          SHIPCOVE_SMOKE_REQUIRE_STORAGE: "1"
         run: |
           set -euo pipefail
           sysctl kernel.apparmor_restrict_unprivileged_userns || true
-          sudo apt-get install -y -q ./dist-installer/WPShip-*-amd64.deb
-          test -x /opt/WPShip/wpship
-          test -L /usr/bin/wpship
-          test -f /usr/share/applications/wpship.desktop
-          test -f /opt/WPShip/resources/wpship-receiver.zip
-          if sudo aa-status --enabled 2>/dev/null; then test -f /etc/apparmor.d/wpship; fi
-          e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs /usr/bin/wpship
+          sudo apt-get install -y -q ./dist-installer/Shipcove-*-amd64.deb
+          test -x /opt/Shipcove/shipcove
+          test -L /usr/bin/shipcove
+          test -f /usr/share/applications/shipcove.desktop
+          test -f /opt/Shipcove/resources/shipcove-receiver.zip
+          if sudo aa-status --enabled 2>/dev/null; then test -f /etc/apparmor.d/shipcove; fi
+          e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs /usr/bin/shipcove
           mv dist-installer/smoke-packaged.png dist-installer/smoke-deb.png || true
-          sudo apt-get remove -y -q wpship
-          if [ -e /opt/WPShip/wpship ]; then echo "::error::removing the .deb left /opt/WPShip/wpship behind"; exit 1; fi
+          sudo apt-get remove -y -q shipcove
+          if [ -e /opt/Shipcove/shipcove ]; then echo "::error::removing the .deb left /opt/Shipcove/shipcove behind"; exit 1; fi
       - name: Launch the AppImage
         # Distributions that allow unprivileged user namespaces (Fedora, Debian,
         # Ubuntu 22.04). The runner has no FUSE, so the AppImage unpacks itself.
         env:
           XDG_CURRENT_DESKTOP: GNOME
-          WPSHIP_SMOKE_REQUIRE_STORAGE: "1"
+          SHIPCOVE_SMOKE_REQUIRE_STORAGE: "1"
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           set -euo pipefail
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          IMAGE=$(ls dist-installer/WPShip-*-x86_64.AppImage)
+          IMAGE=$(ls dist-installer/Shipcove-*-x86_64.AppImage)
           chmod +x "$IMAGE"
           e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs "$PWD/$IMAGE"
           mv dist-installer/smoke-packaged.png dist-installer/smoke-appimage.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: wpship-linux-smoke-screenshots
+          name: shipcove-linux-smoke-screenshots
           path: dist-installer/smoke-*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: wpship-linux-packages
+          name: shipcove-linux-packages
           path: |
-            dist-installer/WPShip-*-amd64.deb
-            dist-installer/WPShip-*-x86_64.AppImage
+            dist-installer/Shipcove-*-amd64.deb
+            dist-installer/Shipcove-*-x86_64.AppImage
           if-no-files-found: error
