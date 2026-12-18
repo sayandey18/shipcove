@@ -3,12 +3,14 @@
  * Plugin Name:       Shipcove Receiver
  * Plugin URI:        https://github.com/sayandey18/shipcove
  * Description:       Receives signed deployments from the Shipcove desktop app (WordPress Studio → this site) over HTTPS, with backups and rollback.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Sayan Dey
  * License:           GPL-2.0-or-later
  * Text Domain:       shipcove-receiver
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -26,10 +28,10 @@ if ( defined( 'SHIPCOVE_RECEIVER_VERSION' ) ) {
 // installed or listed as active never loads next to this one.
 define( 'SHIPCOVE_OLD_RECEIVER_LOADED', defined( 'WPSHIP_RECEIVER_VERSION' ) );
 if ( ! defined( 'WPSHIP_RECEIVER_VERSION' ) ) {
-	define( 'WPSHIP_RECEIVER_VERSION', '1.1.0' );
+	define( 'WPSHIP_RECEIVER_VERSION', '1.1.1' );
 }
 
-define( 'SHIPCOVE_RECEIVER_VERSION', '1.1.0' );
+define( 'SHIPCOVE_RECEIVER_VERSION', '1.1.1' );
 define( 'SHIPCOVE_PROTOCOL', 1 );
 define( 'SHIPCOVE_RECEIVER_FILE', __FILE__ );
 define( 'SHIPCOVE_RECEIVER_DIR', __DIR__ );
@@ -45,6 +47,7 @@ require_once __DIR__ . '/includes/class-auth.php';
 require_once __DIR__ . '/includes/class-maintenance.php';
 require_once __DIR__ . '/includes/class-package-validator.php';
 require_once __DIR__ . '/includes/class-sql-reader.php';
+require_once __DIR__ . '/includes/class-sql-exception.php';
 require_once __DIR__ . '/includes/class-sql-importer.php';
 require_once __DIR__ . '/includes/class-sql-dumper.php';
 require_once __DIR__ . '/includes/class-search-replace.php';

@@ -14,7 +14,7 @@ treat every change as one that can break a live website.
   `class-rest.php` (routes under `shipcove/v1`),
   `class-jobs.php`, `class-runner.php` (time-sliced, resumable steps),
   `class-package-validator.php`, `class-sql-reader.php`,
-  `class-sql-importer.php`, `class-sql-dumper.php`,
+  `class-sql-exception.php`, `class-sql-importer.php`, `class-sql-dumper.php`,
   `class-search-replace.php`, `class-file-ops.php`, `class-db.php`,
   `class-storage.php`, `class-maintenance.php`, `class-permalinks.php`,
   `class-keys.php`, `class-admin.php` (Settings › Shipcove page), `class-util.php`.

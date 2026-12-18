@@ -5,12 +5,17 @@
  * Serialized PHP is parsed by hand (never unserialize()), so no object is ever
  * instantiated and classes that are not loaded keep their data. String lengths
  * are recomputed after replacement. No WordPress dependency.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Replaces the source site URL with the production URL in database values.
+ */
 class Shipcove_Search_Replace {
 
 	/**
@@ -21,25 +26,55 @@ class Shipcove_Search_Replace {
 	const BOUNDARY  = '(?![A-Za-z0-9\-]|\.[A-Za-z0-9])';
 	const MAX_DEPTH = 256;
 
-	private $patterns     = array();
-	private $replacements = array();
-	private $needles      = array();
+	/**
+	 * Regular expressions for each form of the source URL.
+	 *
+	 * @var string[]
+	 */
+	private $patterns = array();
 
-	/** Number of values that looked serialized but could not be parsed (left unchanged). */
+	/**
+	 * The replacement for each pattern.
+	 *
+	 * @var string[]
+	 */
+	private $replacements = array();
+
+	/**
+	 * Text that any value needing a change must contain.
+	 *
+	 * @var string[]
+	 */
+	private $needles = array();
+
+	/**
+	 * Number of values that looked serialized but could not be parsed (left unchanged).
+	 *
+	 * @var int
+	 */
 	public $bad_serialized = 0;
-	/** Number of values changed. */
+
+	/**
+	 * Number of values changed.
+	 *
+	 * @var int
+	 */
 	public $changed = 0;
 
 	/**
+	 * Prepares the replacements for one pair of URLs.
+	 *
 	 * @param string $from Source site URL, e.g. http://localhost:8881 (no trailing slash).
 	 * @param string $to   Production URL, e.g. https://example.com.
+	 *
+	 * @throws InvalidArgumentException When either URL is not usable.
 	 */
 	public function __construct( $from, $to ) {
 		$from = rtrim( $from, '/' );
 		$to   = rtrim( $to, '/' );
-		$fp   = preg_replace( '#^https?://#i', '', $from ); // host[:port][/path]
+		$fp   = preg_replace( '#^https?://#i', '', $from ); // Host, port and path.
 		$tp   = preg_replace( '#^https?://#i', '', $to );
-		$ts   = strtolower( (string) parse_url( $to, PHP_URL_SCHEME ) );
+		$ts   = strtolower( (string) parse_url( $to, PHP_URL_SCHEME ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- No WordPress here (unit-tested on its own).
 		if ( '' === $fp || '' === $tp || ! in_array( $ts, array( 'http', 'https' ), true ) ) {
 			throw new InvalidArgumentException( 'Bad URLs for search/replace.' );
 		}
@@ -68,6 +103,12 @@ class Shipcove_Search_Replace {
 		return $this->needles;
 	}
 
+	/**
+	 * Whether a value contains the source host at all.
+	 *
+	 * @param string $s The value.
+	 * @return bool
+	 */
 	public function might_match( $s ) {
 		foreach ( $this->needles as $n ) {
 			if ( false !== stripos( $s, $n ) ) {
@@ -77,11 +118,23 @@ class Shipcove_Search_Replace {
 		return false;
 	}
 
+	/**
+	 * Replaces the URLs in plain text.
+	 *
+	 * @param string $s The text.
+	 * @return string
+	 */
 	public function plain( $s ) {
 		$out = preg_replace( $this->patterns, $this->replacements, $s );
 		return null === $out ? $s : $out; // null on invalid UTF-8 is impossible (no /u), but be safe.
 	}
 
+	/**
+	 * Whether a value looks like PHP serialized data.
+	 *
+	 * @param string $s The value.
+	 * @return bool
+	 */
 	public static function looks_serialized( $s ) {
 		$s = trim( $s );
 		if ( strlen( $s ) < 4 ) {
@@ -94,18 +147,30 @@ class Shipcove_Search_Replace {
 		return 1 === preg_match( '/^(?:[aOC]:\d+:[{"]|s:\d+:"|[id]:-?[0-9.eE+\-INFA]+;|b:[01];|N;|E:\d+:")/', $s );
 	}
 
-	/** Replace in one database value. Returns the new value (same string when unchanged). */
+	/**
+	 * Replace in one database value. Returns the new value (same string when
+	 * unchanged).
+	 *
+	 * @param mixed $s The value.
+	 */
 	public function replace( $s ) {
 		if ( ! is_string( $s ) || '' === $s || ! $this->might_match( $s ) ) {
 			return $s;
 		}
 		$out = $this->value( $s, 0 );
 		if ( $out !== $s ) {
-			$this->changed++;
+			++$this->changed;
 		}
 		return $out;
 	}
 
+	/**
+	 * Replaces in a value, parsing it first when it looks serialized.
+	 *
+	 * @param string $s     The value.
+	 * @param int    $depth How deep in serialized data this value is.
+	 * @return string
+	 */
 	private function value( $s, $depth ) {
 		if ( ! $this->might_match( $s ) ) {
 			return $s;
@@ -121,7 +186,7 @@ class Shipcove_Search_Replace {
 				$new = null;
 			}
 			if ( null === $new || strlen( $body ) !== $i ) {
-				$this->bad_serialized++;
+				++$this->bad_serialized;
 				return $s;
 			}
 			return substr( $s, 0, $lead ) . $new . $trail;
@@ -129,6 +194,14 @@ class Shipcove_Search_Replace {
 		return $this->plain( $s );
 	}
 
+	/**
+	 * Moves past fixed text in serialized data.
+	 *
+	 * @param string $s   The serialized data.
+	 * @param int    $i   The position, moved past the text.
+	 * @param string $lit The text that must come next.
+	 * @throws UnexpectedValueException When other text comes next.
+	 */
 	private static function expect( $s, &$i, $lit ) {
 		if ( substr( $s, $i, strlen( $lit ) ) !== $lit ) {
 			throw new UnexpectedValueException( 'bad serialized data' );
@@ -136,6 +209,15 @@ class Shipcove_Search_Replace {
 		$i += strlen( $lit );
 	}
 
+	/**
+	 * Reads a whole number in serialized data, up to an end mark.
+	 *
+	 * @param string $s   The serialized data.
+	 * @param int    $i   The position, moved past the end mark.
+	 * @param string $end The end mark.
+	 * @return int
+	 * @throws UnexpectedValueException When there is no whole number there.
+	 */
 	private static function int_until( $s, &$i, $end ) {
 		$p = strpos( $s, $end, $i );
 		if ( false === $p ) {
@@ -149,7 +231,15 @@ class Shipcove_Search_Replace {
 		return (int) $num;
 	}
 
-	/** Parse one serialized value at $i and return it rewritten. */
+	/**
+	 * Parse one serialized value at $i and return it rewritten.
+	 *
+	 * @param string $s     The serialized data.
+	 * @param int    $i     The position, moved past the value.
+	 * @param int    $depth How deep in serialized data this value is.
+	 * @return string
+	 * @throws UnexpectedValueException For data that is not valid.
+	 */
 	private function ser( $s, &$i, $depth ) {
 		if ( $depth > self::MAX_DEPTH || ! isset( $s[ $i ] ) ) {
 			throw new UnexpectedValueException( 'bad serialized data' );
@@ -230,7 +320,15 @@ class Shipcove_Search_Replace {
 		throw new UnexpectedValueException( 'bad serialized data' );
 	}
 
-	/** Array/object keys are ints or strings; keys are never rewritten (lengths stay valid). */
+	/**
+	 * Array/object keys are ints or strings; keys are never rewritten (lengths
+	 * stay valid).
+	 *
+	 * @param string $s The serialized data.
+	 * @param int    $i The position, moved past the key.
+	 * @return string
+	 * @throws UnexpectedValueException For data that is not valid.
+	 */
 	private function key( $s, &$i ) {
 		$start = $i;
 		if ( isset( $s[ $i ] ) && 'i' === $s[ $i ] ) {

@@ -17,17 +17,25 @@
  * that finishes a job still runs the old site's code, so it only leaves a
  * flag; the next request (the desktop app's own status call right after the
  * job, or the first visitor) does a full flush on wp_loaded, once.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Rebuilds permalinks once after a deployment or rollback.
+ */
 class Shipcove_Permalinks {
 
 	/** Option that asks the next request to rebuild permalinks. Holds JSON {job, at}. */
 	const FLAG = 'shipcove_flush_rewrite';
 
+	/**
+	 * Hooks the permalink rebuild into WordPress.
+	 */
 	public static function init() {
 		// Late on wp_loaded: every plugin and the theme have registered their
 		// post types, taxonomies and rewrite rules on init by then.
@@ -151,7 +159,12 @@ class Shipcove_Permalinks {
 		);
 	}
 
-	/** Writes the result to the job's log, and its warning, if any, to the job. */
+	/**
+	 * Writes the result to the job's log, and its warning, if any, to the job.
+	 *
+	 * @param string $job_id The job to report to, or an empty string for none.
+	 * @param array  $result What the flush did, from describe().
+	 */
 	private static function report( $job_id, array $result ) {
 		if ( '' === $job_id ) {
 			return;

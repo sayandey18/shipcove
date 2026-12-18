@@ -2,12 +2,23 @@
 /**
  * Resumable SQL dump of the production tables, written in the same SQL subset
  * the importer accepts, so a backup is restored with the same code path.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// The dump streams tables of any size into a file in Shipcove's data folder, so it
+// uses PHP's file functions and reads rows through Shipcove_DB's mysqli connection
+// (see class-db.php for why). WP_Filesystem cannot append to a file, and it may need
+// FTP details that a REST request does not have.
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.DB.RestrictedFunctions
+
+/**
+ * Writes a resumable SQL backup of production tables.
+ */
 class Shipcove_SQL_Dumper {
 
 	const HEADER     = "<?php exit; ?>\n";
@@ -17,7 +28,11 @@ class Shipcove_SQL_Dumper {
 	/**
 	 * Start a dump.
 	 *
+	 * @param string   $file    The dump file.
+	 * @param string[] $tables  The tables to dump.
+	 * @param string   $charset The connection character set.
 	 * @return array State to pass to step().
+	 * @throws RuntimeException When the file cannot be written.
 	 */
 	public static function start( $file, array $tables, $charset ) {
 		$head = self::HEADER
@@ -41,6 +56,12 @@ class Shipcove_SQL_Dumper {
 
 	/**
 	 * Dump until $has_time() returns false. Returns true when the dump is complete.
+	 *
+	 * @param string   $file     The dump file.
+	 * @param array    $state    State from start(), updated as the dump goes on.
+	 * @param callable $has_time Returns false when the slice is over.
+	 * @return bool
+	 * @throws RuntimeException When the file cannot be written or a table cannot be read.
 	 */
 	public static function step( $file, array &$state, callable $has_time ) {
 		// Discard anything a crashed slice wrote after the last saved point.
@@ -54,8 +75,9 @@ class Shipcove_SQL_Dumper {
 		if ( ! $fh ) {
 			throw new RuntimeException( 'Cannot append to the backup file.' );
 		}
+		$table_count = count( $state['tables'] );
 		try {
-			while ( $state['ti'] < count( $state['tables'] ) ) {
+			while ( $state['ti'] < $table_count ) {
 				if ( ! $has_time() ) {
 					return false;
 				}
@@ -77,7 +99,7 @@ class Shipcove_SQL_Dumper {
 				}
 				$done = self::dump_rows( $fh, $state, $table, $has_time );
 				if ( $done ) {
-					$state['ti']++;
+					++$state['ti'];
 					$state['phase'] = 'schema';
 				}
 			}
@@ -87,6 +109,14 @@ class Shipcove_SQL_Dumper {
 		}
 	}
 
+	/**
+	 * Writes to the dump and records the new end in the state.
+	 *
+	 * @param resource $fh    The open dump file.
+	 * @param array    $state Dump state.
+	 * @param string   $data  What to write.
+	 * @throws RuntimeException When the write fails.
+	 */
 	private static function write( $fh, array &$state, $data ) {
 		$len = strlen( $data );
 		if ( fwrite( $fh, $data ) !== $len ) {
@@ -99,6 +129,8 @@ class Shipcove_SQL_Dumper {
 	/**
 	 * Columns that give a stable row order for LIMIT/OFFSET paging: the primary
 	 * key columns, or every column when the table has no primary key.
+	 *
+	 * @param string $table The table.
 	 */
 	public static function order_columns( $table ) {
 		$cols = array();
@@ -114,12 +146,25 @@ class Shipcove_SQL_Dumper {
 		return array_values( $cols );
 	}
 
-	/** Name of a single-column primary key, or null. */
+	/**
+	 * Name of a single-column primary key, or null.
+	 *
+	 * @param string $table The table.
+	 */
 	public static function single_pk( $table ) {
 		$keys = Shipcove_DB::rows( 'SHOW KEYS FROM ' . Shipcove_DB::ident( $table ) . " WHERE Key_name = 'PRIMARY'" );
 		return 1 === count( $keys ) ? $keys[0]['Column_name'] : null;
 	}
 
+	/**
+	 * Writes a table's rows as INSERT statements until time runs out.
+	 *
+	 * @param resource $fh       The open dump file.
+	 * @param array    $state    Dump state.
+	 * @param string   $table    The table.
+	 * @param callable $has_time Returns false when the slice is over.
+	 * @return bool True when the table is done.
+	 */
 	private static function dump_rows( $fh, array &$state, $table, callable $has_time ) {
 		$qt  = Shipcove_DB::ident( $table );
 		$pk  = isset( $state['pk'] ) ? $state['pk'] : null;
@@ -152,7 +197,7 @@ class Shipcove_SQL_Dumper {
 			$size    = 0;
 			$count   = 0;
 			$last_pk = $state['last'];
-			while ( $row = mysqli_fetch_row( $res ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition
+			while ( $row = mysqli_fetch_row( $res ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
 				$vals = array();
 				foreach ( $row as $k => $v ) {
 					$vals[] = self::literal( $v, $fields[ $k ], $dbh );
@@ -160,7 +205,7 @@ class Shipcove_SQL_Dumper {
 				$tuple    = '(' . implode( ',', $vals ) . ')';
 				$values[] = $tuple;
 				$size    += strlen( $tuple ) + 1;
-				$count++;
+				++$count;
 				if ( $pk ) {
 					foreach ( $fields as $k => $f ) {
 						if ( $f->name === $pk ) {
@@ -178,8 +223,8 @@ class Shipcove_SQL_Dumper {
 			if ( $values ) {
 				self::write( $fh, $state, $head . implode( ",\n", $values ) . ";\n" );
 			}
-			$state['rows']  += $count;
-			$state['last']   = $last_pk;
+			$state['rows']   += $count;
+			$state['last']    = $last_pk;
 			$state['offset'] += $count;
 			if ( $count < self::ROW_BATCH ) {
 				return true;
@@ -187,6 +232,14 @@ class Shipcove_SQL_Dumper {
 		}
 	}
 
+	/**
+	 * A value as a SQL literal for its column type.
+	 *
+	 * @param string|null $v     The value.
+	 * @param object      $field Column information from mysqli.
+	 * @param mysqli      $dbh   The connection.
+	 * @return string
+	 */
 	private static function literal( $v, $field, $dbh ) {
 		if ( null === $v ) {
 			return 'NULL';

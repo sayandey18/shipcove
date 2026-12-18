@@ -6,16 +6,24 @@
  * concept A). The tabs are plain links, so the page works without
  * JavaScript. Styles and behaviour live in assets/admin.css and
  * assets/admin.js, loaded on this screen only.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * The Settings > Shipcove screen in wp-admin.
+ */
 class Shipcove_Admin {
 
 	const SLUG = 'shipcove-receiver';
 
+	/**
+	 * Hooks the settings screen, its notice and its assets into wp-admin.
+	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'maintenance_notice' ) );
@@ -23,6 +31,11 @@ class Shipcove_Admin {
 		add_filter( 'plugin_action_links_' . plugin_basename( SHIPCOVE_RECEIVER_FILE ), array( __CLASS__, 'links' ) );
 	}
 
+	/**
+	 * The address of the settings screen.
+	 *
+	 * @return string
+	 */
 	public static function page_url() {
 		return admin_url( 'options-general.php?page=' . self::SLUG );
 	}
@@ -44,15 +57,29 @@ class Shipcove_Admin {
 			. '<a href="' . esc_url( self::page_url() ) . '">' . esc_html__( 'Turn it off under Settings › Shipcove', 'shipcove-receiver' ) . '</a></p></div>';
 	}
 
+	/**
+	 * Adds a Settings link to the plugin's row on the Plugins screen.
+	 *
+	 * @param string[] $links The row's links.
+	 * @return string[]
+	 */
 	public static function links( $links ) {
 		array_unshift( $links, '<a href="' . esc_url( self::page_url() ) . '">' . esc_html__( 'Settings', 'shipcove-receiver' ) . '</a>' );
 		return $links;
 	}
 
+	/**
+	 * Adds the screen under Settings.
+	 */
 	public static function menu() {
 		add_options_page( 'Shipcove', 'Shipcove', 'manage_options', self::SLUG, array( __CLASS__, 'page' ) );
 	}
 
+	/**
+	 * Loads the screen's styles and script on that screen only.
+	 *
+	 * @param string $hook The current admin screen.
+	 */
 	public static function assets( $hook ) {
 		if ( 'settings_page_' . self::SLUG !== $hook ) {
 			return;
@@ -84,6 +111,8 @@ class Shipcove_Admin {
 	/**
 	 * The Shipcove logo (brand/shipcove-logo.svg in the repository) as inline SVG,
 	 * so the page needs no image file.
+	 *
+	 * @param int $size Width and height in pixels.
 	 */
 	public static function logo( $size = 36 ) {
 		$size = (int) $size;
@@ -99,6 +128,8 @@ class Shipcove_Admin {
 	/**
 	 * The Shipcove boat mark (brand/shipcove-mark.svg) in the accent colour, the
 	 * same drawing the maintenance page uses.
+	 *
+	 * @param int $size Width and height in pixels.
 	 */
 	public static function mark( $size = 36 ) {
 		$size = (int) $size;
@@ -112,20 +143,23 @@ class Shipcove_Admin {
 	/**
 	 * A Lucide icon (ISC licence, lucide.dev) as inline SVG. Only the shapes
 	 * this page uses.
+	 *
+	 * @param string $name The icon.
+	 * @param int    $size Width and height in pixels.
 	 */
 	public static function icon( $name, $size = 16 ) {
 		$shapes = array(
-			'check'    => '<path d="M20 6 9 17l-5-5"/>',
-			'alert'    => '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-			'copy'     => '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
-			'plus'     => '<path d="M5 12h14"/><path d="M12 5v14"/>',
-			'key'      => '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
-			'upload'   => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
-			'undo'     => '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
-			'info'     => '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
-			'eye'      => '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
-			'eye-off'  => '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
-			'wrench'   => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+			'check'   => '<path d="M20 6 9 17l-5-5"/>',
+			'alert'   => '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+			'copy'    => '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+			'plus'    => '<path d="M5 12h14"/><path d="M12 5v14"/>',
+			'key'     => '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+			'upload'  => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+			'undo'    => '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+			'info'    => '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+			'eye'     => '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+			'eye-off' => '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+			'wrench'  => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
 		);
 		if ( ! isset( $shapes[ $name ] ) ) {
 			return '';
@@ -141,37 +175,37 @@ class Shipcove_Admin {
 	 * @return array
 	 */
 	public static function checks() {
-		$out   = array();
-		$https = 0 === strpos( home_url(), 'https://' );
-		$out[] = array(
+		$out      = array();
+		$https    = 0 === strpos( home_url(), 'https://' );
+		$out[]    = array(
 			'id'   => 'https',
 			'ok'   => $https,
 			'text' => $https ? __( 'The site address uses HTTPS.', 'shipcove-receiver' ) : __( 'The site address does not use HTTPS.', 'shipcove-receiver' ),
 			'hint' => __( 'Shipcove refuses to publish without HTTPS. Turn on a certificate in your hosting control panel (Plesk: SSL/TLS Certificates, cPanel: SSL/TLS Status), then change both addresses under Settings › General to https://.', 'shipcove-receiver' ),
 		);
-		$zip   = class_exists( 'ZipArchive' );
-		$out[] = array(
+		$zip      = class_exists( 'ZipArchive' );
+		$out[]    = array(
 			'id'   => 'zip',
 			'ok'   => $zip,
 			'text' => $zip ? __( 'PHP zip extension is available.', 'shipcove-receiver' ) : __( 'PHP zip extension is missing.', 'shipcove-receiver' ),
 			'hint' => __( 'Turn on the PHP zip extension in your hosting control panel’s PHP settings, or ask your host to enable it.', 'shipcove-receiver' ),
 		);
-		$single = ! is_multisite();
-		$out[]  = array(
+		$single   = ! is_multisite();
+		$out[]    = array(
 			'id'   => 'single',
 			'ok'   => $single,
 			'text' => $single ? __( 'Single site.', 'shipcove-receiver' ) : __( 'This is a multisite network.', 'shipcove-receiver' ),
 			'hint' => __( 'Shipcove can only publish to a single WordPress site, not to a multisite network.', 'shipcove-receiver' ),
 		);
-		$writable = is_writable( WP_CONTENT_DIR );
+		$writable = is_writable( WP_CONTENT_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Deploys rename folders here with PHP itself.
 		$out[]    = array(
 			'id'   => 'writable',
 			'ok'   => $writable,
 			'text' => $writable ? __( 'wp-content is writable.', 'shipcove-receiver' ) : __( 'wp-content is not writable.', 'shipcove-receiver' ),
 			'hint' => __( 'PHP must be able to write to wp-content. Check the folder’s permissions in your hosting control panel’s file manager, or ask your host.', 'shipcove-receiver' ),
 		);
-		$guard = is_file( WPMU_PLUGIN_DIR . '/' . Shipcove_Maintenance::GUARD );
-		$out[] = array(
+		$guard    = is_file( WPMU_PLUGIN_DIR . '/' . Shipcove_Maintenance::GUARD );
+		$out[]    = array(
 			'id'   => 'guard',
 			'ok'   => $guard,
 			'text' => $guard ? __( 'Maintenance guard (must-use plugin) is installed.', 'shipcove-receiver' ) : __( 'Maintenance guard (must-use plugin) is not installed.', 'shipcove-receiver' ),
@@ -197,7 +231,11 @@ class Shipcove_Admin {
 		return $out;
 	}
 
-	/** @return array List of array( label, value ). */
+	/**
+	 * Server limits shown on the status tab.
+	 *
+	 * @return array List of array( label, value ).
+	 */
 	private static function limits() {
 		$free = Shipcove_Storage::disk_free();
 		$l    = Shipcove_REST::limits();
@@ -210,14 +248,38 @@ class Shipcove_Admin {
 		);
 	}
 
+	/**
+	 * A small coloured label.
+	 *
+	 * @param string $text  The label.
+	 * @param string $tone  success, warning, danger or neutral.
+	 * @param string $icon  An icon name, or empty for none.
+	 * @param string $extra Another CSS class, or empty.
+	 * @return string HTML.
+	 */
 	private static function badge( $text, $tone, $icon = '', $extra = '' ) {
 		return '<span class="shipcove-badge shipcove-badge--' . esc_attr( $tone ) . ( $extra ? ' ' . esc_attr( $extra ) : '' ) . '">' . ( $icon ? self::icon( $icon, 14 ) : '' ) . esc_html( $text ) . '</span>';
 	}
 
-	private static function copy_button( $text, $label, $class = 'shipcove-icon-button' ) {
-		return '<button type="button" class="' . esc_attr( $class ) . '" data-shipcove-copy="' . esc_attr( $text ) . '" aria-label="' . esc_attr( $label ) . '" title="' . esc_attr( $label ) . '">' . self::icon( 'copy', 16 ) . '</button>';
+	/**
+	 * A button that copies text to the clipboard.
+	 *
+	 * @param string $text      The text to copy.
+	 * @param string $label     What the button does, for screen readers and its
+	 *                          tooltip.
+	 * @param string $css_class The button's CSS class.
+	 * @return string HTML.
+	 */
+	private static function copy_button( $text, $label, $css_class = 'shipcove-icon-button' ) {
+		return '<button type="button" class="' . esc_attr( $css_class ) . '" data-shipcove-copy="' . esc_attr( $text ) . '" aria-label="' . esc_attr( $label ) . '" title="' . esc_attr( $label ) . '">' . self::icon( 'copy', 16 ) . '</button>';
 	}
 
+	/**
+	 * A Unix time as a date and time in the site's time zone.
+	 *
+	 * @param int $ts The Unix time.
+	 * @return string
+	 */
 	private static function date( $ts ) {
 		return wp_date( 'Y-m-d H:i', (int) $ts );
 	}
@@ -268,27 +330,41 @@ class Shipcove_Admin {
 		);
 	}
 
+	/**
+	 * The address of one tab of the screen.
+	 *
+	 * @param string $tab The tab.
+	 * @return string
+	 */
 	public static function tab_url( $tab ) {
 		return 'status' === $tab ? self::page_url() : add_query_arg( 'tab', $tab, self::page_url() );
 	}
 
+	/**
+	 * The tab the address asks for, or the status tab.
+	 *
+	 * @return string
+	 */
 	private static function current_tab() {
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		return array_key_exists( $tab, self::tabs() ) ? $tab : 'status';
 	}
 
+	/**
+	 * Prints the settings screen.
+	 */
 	public static function page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'shipcove-receiver' ) );
 		}
 		list( $new_key, $notice, $after_post ) = self::handle_post();
-		$tab                                    = $after_post ? $after_post : self::current_tab();
+		$tab                                   = $after_post ? $after_post : self::current_tab();
 
 		$checks   = self::checks();
 		$problems = 0;
 		foreach ( $checks as $c ) {
 			if ( ! $c['ok'] ) {
-				$problems++;
+				++$problems;
 			}
 		}
 		$maint = Shipcove_Maintenance::is_on();
@@ -358,6 +434,11 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints a notice after a form post.
+	 *
+	 * @param array $notice array( 'success'|'plain', text ).
+	 */
 	private static function render_notice( $notice ) {
 		if ( 'success' === $notice[0] ) {
 			echo '<div class="shipcove-banner shipcove-banner--success" role="status">' . self::icon( 'check', 18 ) . '<p class="shipcove-banner__title">' . esc_html( $notice[1] ) . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
@@ -366,6 +447,9 @@ class Shipcove_Admin {
 		echo '<div class="notice notice-success is-dismissible shipcove-notice"><p>' . esc_html( $notice[1] ) . '</p></div>';
 	}
 
+	/**
+	 * Prints the banner that says maintenance mode is on.
+	 */
 	private static function render_maintenance_banner() {
 		?>
 		<div class="shipcove-banner shipcove-banner--warning" role="status">
@@ -383,6 +467,12 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the status tab: the checks, server limits and data folder.
+	 *
+	 * @param array $checks   The checks.
+	 * @param int   $problems How many checks failed.
+	 */
 	private static function render_checks( $checks, $problems ) {
 		try {
 			$dir = Shipcove_Storage::data_dir();
@@ -394,7 +484,7 @@ class Shipcove_Admin {
 		$shown = 0;
 		foreach ( $checks as $c ) {
 			if ( empty( $c['hidden'] ) ) {
-				$shown++;
+				++$shown;
 			}
 		}
 		$passed = $shown - $problems;
@@ -457,6 +547,9 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the steps to connect the desktop app.
+	 */
 	private static function render_connect() {
 		$steps = array(
 			__( 'Create an access key on the Access keys tab', 'shipcove-receiver' ),
@@ -480,6 +573,11 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the maintenance mode tab.
+	 *
+	 * @param bool $on Whether maintenance mode is on.
+	 */
 	private static function render_maintenance_tab( $on ) {
 		?>
 		<section class="shipcove-section" aria-labelledby="shipcove-maint-title">
@@ -518,6 +616,9 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the access keys tab.
+	 */
 	private static function render_keys() {
 		$keys = Shipcove_Keys::all();
 		$n    = count( $keys );
@@ -558,7 +659,12 @@ class Shipcove_Admin {
 								<td class="shipcove-nowrap"><?php echo esc_html( self::date( $k['created'] ) ); ?></td>
 								<td class="shipcove-nowrap">
 									<?php if ( $k['last_used'] ) : ?>
-										<span class="shipcove-stack"><span><?php echo esc_html( self::date( $k['last_used'] ) ); ?></span><?php if ( '' !== (string) $k['last_ip'] ) : ?><code class="shipcove-mono shipcove-muted"><?php echo esc_html( $k['last_ip'] ); ?></code><?php endif; ?></span>
+										<span class="shipcove-stack">
+											<span><?php echo esc_html( self::date( $k['last_used'] ) ); ?></span>
+											<?php if ( '' !== (string) $k['last_ip'] ) : ?>
+												<code class="shipcove-mono shipcove-muted"><?php echo esc_html( $k['last_ip'] ); ?></code>
+											<?php endif; ?>
+										</span>
 									<?php else : ?>
 										<?php esc_html_e( 'Never', 'shipcove-receiver' ); ?>
 									<?php endif; ?>
@@ -593,6 +699,11 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the form that creates an access key.
+	 *
+	 * @param string $input_id The id for its label field.
+	 */
 	private static function render_create_form( $input_id ) {
 		?>
 		<form method="post" class="shipcove-inline-form">
@@ -605,6 +716,9 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the deployment history tab.
+	 */
 	private static function render_jobs() {
 		list( $jobs ) = Shipcove_Jobs::page( 1, 20 );
 		$statuses     = array(
@@ -677,6 +791,11 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the dialog that shows a new key and its connection string, once.
+	 *
+	 * @param array $new_key array( key id, secret ).
+	 */
 	private static function render_new_key( $new_key ) {
 		$site = Shipcove_Util::normalize_url( home_url() );
 		$conn = Shipcove_Keys::connection_string( $site, $new_key[0], $new_key[1] );
@@ -722,6 +841,9 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the dialog that creates an access key.
+	 */
 	private static function render_create_dialog() {
 		?>
 		<div class="shipcove-modal" id="shipcove-create-dialog" hidden>
@@ -747,6 +869,9 @@ class Shipcove_Admin {
 		<?php
 	}
 
+	/**
+	 * Prints the dialog that confirms revoking a key.
+	 */
 	private static function render_revoke_dialog() {
 		?>
 		<div class="shipcove-modal" id="shipcove-revoke-dialog" hidden>
