@@ -9,8 +9,8 @@ values; this file explains them and says how to use them.
 - Shell: `app/src/renderer/App.tsx`
 - Screens: `app/src/renderer/screens/`
 - Run view (progress, steps, log, result): `app/src/renderer/components/RunPanel.tsx`
-- Design reference: [`docs/design/`](docs/design/) (PNG exports of every
-  Figma frame, plus measured values)
+- Design reference: [`docs/design/studio-frame/`](docs/design/studio-frame/)
+  (screenshots of the current app and plugin page)
 
 ## Principles
 
@@ -203,15 +203,15 @@ are `aria-hidden` when they sit next to text.
 
 ## Screen patterns
 
-The Figma frames for each are in `docs/design/screens/` (names in brackets).
+Screenshots of the main screens are in `docs/design/studio-frame/`. The
+smoke test saves the rest (see [Changing the design](#changing-the-design)).
 
 ### Publish
 
-- **First run / setup** [A1.1, A1.2]: a "Get set up" checklist (install the
-  plugin, add a target, pick a site) with a hero button. Secure storage missing
-  [A1.3] and engine not connected [A1.4] are blocking alerts with the fix.
-- **Ready** (built as "option B", which replaced the single-column A2.1 frame):
-  two columns at ≥ 1100 px window width, one below that.
+- **First run / setup**: a "Get set up" checklist (install the plugin, add a
+  target, pick a site) with a hero button. Secure storage missing and engine
+  not connected are blocking alerts with the fix.
+- **Ready**: two columns at ≥ 1100 px window width, one below that.
   - Left: the **route card**, "From · Studio site on this computer" → "To ·
     Target host", each with a `Change` picker, database and WordPress/PHP
     badges, "Sent over HTTPS" between them; then **Before you publish**, a
@@ -224,14 +224,14 @@ The Figma frames for each are in `docs/design/screens/` (names in brackets).
     replace the live site at <host>", the full-width `lg` primary button
     "Publish to live site", three safety lines (backed up first, can roll back,
     users kept), and the last publish with a link to History.
-- **Blocked** [A2.5]: the button stays visible but disabled, and the status
+- **Blocked**: the button stays visible but disabled, and the status
   tile says the one thing to fix with a button for it.
-- **Confirm** [A2.3, A2.4]: a dialog naming the site and target, the "keep
+- **Confirm**: a dialog naming the site and target, the "keep
   production's users" switch, and a danger callout when users will be
   replaced. The confirm button says what will happen ("Publish now",
   "Publish and replace users").
 
-### Publishing, result, cancel [A3.1–A3.3, A4.1–A4.4]
+### Publishing, result, cancel
 
 The run takes over the screen (`RunPanel`):
 
@@ -250,30 +250,30 @@ The run takes over the screen (`RunPanel`):
   "Follow" to stick to the newest line.
 - Result: success, failed (with "What to do", the step it stopped at and the
   error code), or cancelled, each with the next action. Cancel always asks for
-  confirmation first [A3.3].
+  confirmation first.
 
-### Studio sites [A5.1–A5.4]
+### Studio sites
 
 List of detected sites with path (mono, truncated with a `title`), database
 badge and WordPress/PHP versions; "Add a site folder" for sites Studio does not
 list; path-not-found warning per row; empty and loading (skeleton rows) states.
 
-### Target hosts [A6.1–A6.8]
+### Target hosts
 
 List of targets with connection badge and last check, "Test", and a menu with
 Edit and Remove. First-time tip to install the plugin, with "Save plugin ZIP…".
 Add/Edit dialog: paste the connection string first ("Paste the connection
 string"), which fills Name, Production URL, Key ID and Shared secret; field
-errors under each field [A6.5]. Remove asks for confirmation [A6.7].
+errors under each field. Remove asks for confirmation.
 
-### History [A7.1–A7.5]
+### History
 
 Target picker, then a list of jobs with status badge, time, job ID (copyable)
 and "Roll back" on completed jobs whose backup still exists. Rolling back uses
 the same confirm dialog and run view as publishing, with "Roll back production?"
 and "Roll back now".
 
-### Dark mode [A8.1–A8.3]
+### Dark mode
 
 Same layouts with the dark tokens. The log panel looks the same in both themes.
 
@@ -355,17 +355,15 @@ Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" (now
 
 ## Changing the design
 
-1. Start from this file and the frames in `docs/design/screens/`. Measured
-   values from Figma are in `docs/design/figma-notes.md`.
+1. Start from this file and the screenshots in `docs/design/studio-frame/`.
+   The code is the source of truth for every value.
 2. Change tokens only in `styles.css`, components only in `ui.tsx`, and keep
    screens built from those.
 3. Build and run the smoke test; it saves a screenshot of every screen to
    `app/screenshots/`. Compare light and dark, and the narrow layout (960 px).
 4. Put before/after screenshots in the PR description.
-5. The Figma file lives in the owner's Figma account, which has a limited
-   plan. Work from the exported frames here and avoid Figma API calls unless
-   the owner asks for a design change in Figma itself. If you do update Figma,
-   export the changed frames into `docs/design/screens/` in the same PR.
+5. When a change alters what a picture in `docs/design/studio-frame/` shows,
+   replace that picture in the same PR, with made-up data only.
 
 ## Plugin admin page and visitor page
 
