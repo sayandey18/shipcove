@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialRunState, MAX_LOG_LINES, PLANNED_STEPS, runReducer, type RunState } from '../src/renderer/state/run';
+import { canChooseSite, initialRunState, MAX_LOG_LINES, PLANNED_STEPS, runReducer, siteLockReason, type RunState } from '../src/renderer/state/run';
 import type { RunMessage } from '../src/shared/types';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
@@ -71,5 +71,34 @@ describe('runReducer', () => {
     const s = runReducer(started(), msg({ kind: 'event', event: { type: 'error', code: 'wpship_busy', message: 'Busy', hint: 'Wait' } }));
     expect(s.current?.errors).toEqual([{ code: 'wpship_busy', message: 'Busy', hint: 'Wait' }]);
     expect(s.current?.logs.at(-1)?.level).toBe('error');
+  });
+});
+
+describe('choosing a site while a run is going', () => {
+  it('lets any site be chosen when nothing is running', () => {
+    expect(canChooseSite(null, 's1', 's2')).toBe(true);
+    expect(canChooseSite(null, null, 's2')).toBe(true);
+    expect(siteLockReason(null)).toBeNull();
+  });
+
+  it('keeps the site being published while the publish runs', () => {
+    const run = started().current;
+    expect(canChooseSite(run, 's1', 's2')).toBe(false);
+    expect(canChooseSite(run, 's1', null)).toBe(false);
+    expect(canChooseSite(run, 's1', 's1')).toBe(true);
+    expect(siteLockReason(run)).toBe('You can switch sites when the publish finishes');
+  });
+
+  it('names a rollback when a rollback is running', () => {
+    const run = runReducer(initialRunState, { type: 'started', info: { ...info, kind: 'rollback' }, targetLabel: 'https://example.com' }).current;
+    expect(canChooseSite(run, 's1', 's2')).toBe(false);
+    expect(siteLockReason(run)).toBe('You can switch sites when the rollback finishes');
+  });
+
+  it('frees the choice once the run has an outcome', () => {
+    const s = runReducer(started(), msg({ kind: 'finished', outcome: { status: 'succeeded', finishedAt: 'now' } }));
+    expect(s.current?.outcome?.status).toBe('succeeded');
+    expect(canChooseSite(s.current, 's1', 's2')).toBe(true);
+    expect(siteLockReason(s.current)).toBeNull();
   });
 });

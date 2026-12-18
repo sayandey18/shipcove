@@ -3,13 +3,16 @@ import { ChevronDown, CircleAlert, Download, ExternalLink, Folder, RefreshCw, Tr
 import { call, errorPayload, getApi } from '../api';
 import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, PageHeader, Skeleton } from '../components/ui';
 import { useStore } from '../state/store';
+import { siteLockReason } from '../state/run';
 import { SiteAvatar } from '../components/SiteAvatar';
 import type { AppErrorPayload, StudioSite } from '../../shared/types';
 
 const STUDIO_URL = 'https://developer.wordpress.com/studio/';
 
 export function SitesScreen() {
-  const { sites, refreshSites, setSites, setSelectedSiteId, setScreen } = useStore();
+  const { sites, refreshSites, setSites, selectedSiteId, setSelectedSiteId, setScreen, run } = useStore();
+  // While a publish or rollback runs, only the site being worked on can be opened, and it can't be removed.
+  const lockReason = siteLockReason(run.current);
   const [manualPath, setManualPath] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ payload: AppErrorPayload; path?: string } | null>(null);
@@ -105,6 +108,7 @@ export function SitesScreen() {
                   }}
                   onRemove={site.source === 'manual' ? () => void removePath(site.path) : undefined}
                   busy={busy}
+                  locked={lockReason ? (site.id === selectedSiteId ? { publish: null, remove: lockReason } : { publish: lockReason, remove: lockReason }) : undefined}
                 />
               ))}
             </ul>
@@ -138,7 +142,20 @@ export function SitesScreen() {
 
 /* ------------------------------------------------------------------ rows */
 
-function SiteRow({ site, onPublish, onRemove, busy }: { site: StudioSite; onPublish: () => void; onRemove?: () => void; busy: boolean }) {
+function SiteRow({
+  site,
+  onPublish,
+  onRemove,
+  busy,
+  locked,
+}: {
+  site: StudioSite;
+  onPublish: () => void;
+  onRemove?: () => void;
+  busy: boolean;
+  /** Why the row's buttons can't be used while a run is going. */
+  locked?: { publish: string | null; remove: string | null };
+}) {
   const meta = [site.localUrl, site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ');
   return (
     <li className="flex items-center gap-3 px-4 py-2">
@@ -156,11 +173,11 @@ function SiteRow({ site, onPublish, onRemove, busy }: { site: StudioSite; onPubl
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {onRemove && (
-          <Button variant="ghost" onClick={onRemove} disabled={busy}>
+          <Button variant="ghost" onClick={onRemove} disabled={busy || !!locked?.remove} title={locked?.remove ?? undefined}>
             Remove
           </Button>
         )}
-        <Button variant="primary" onClick={onPublish}>
+        <Button variant="primary" onClick={onPublish} disabled={!!locked?.publish} title={locked?.publish ?? undefined}>
           Publish…
         </Button>
       </div>
