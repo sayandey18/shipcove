@@ -66,7 +66,7 @@ export function SitesScreen() {
     <div>
       <PageHeader
         title="Studio sites"
-        description="WordPress Studio sites on this computer. WPShip reads each site's own database (Studio uses SQLite) and never assumes MySQL."
+        description="WordPress Studio sites on this computer. Shipcove reads each site's own database (Studio uses SQLite) and never assumes MySQL."
         actions={
           <Button icon={RefreshCw} onClick={() => void refreshSites()} busy={sites.loading}>
             Refresh
@@ -220,7 +220,7 @@ function WhereWeLooked({ searched, warnings }: { searched: string[]; warnings: s
         className="flex h-11 w-full items-center gap-2.5 rounded-lg px-4 text-left text-body font-semibold text-ink hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <Folder size={16} className="text-ink-2" aria-hidden="true" />
-        Where WPShip looked
+        Where Shipcove looked
         {warnings.length > 0 && !open && (
           <Badge tone="warn">
             {warnings.length} {warnings.length === 1 ? 'note' : 'notes'}

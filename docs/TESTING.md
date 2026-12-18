@@ -2,17 +2,17 @@
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and `wpship/**` branches
+`.github/workflows/ci.yml` runs on every push to `main` and `shipcove/**` branches
 and on pull requests:
 
 | Job | Runs on | What it does |
 |---|---|---|
 | Engine | Ubuntu, Windows | `npm ci`, lint, type-check, unit tests, build in `engine/` |
 | App | Ubuntu, Windows | Same in `app/` (after building the engine) |
-| Plugin | PHP 7.4, 8.1, 8.3 | `php -l` on every file, the plugin's unit tests (`php plugin/tests/unit/run.php`), checks the committed ZIP matches a fresh build, builds `wpship-receiver.zip` (artifact `wpship-receiver-plugin`) |
+| Plugin | PHP 7.4, 8.1, 8.3 | `php -l` on every file, the plugin's unit tests (`php plugin/tests/unit/run.php`), checks the committed ZIP matches a fresh build, builds `shipcove-receiver.zip` (artifact `shipcove-receiver-plugin`) |
 | End-to-end | Ubuntu: SQLite plugin v3.2.1 and v2.2.23 on MySQL 8.0, v3.2.1 on MariaDB 10.11, and v3.2.1 driven through the desktop app | The full suite below |
-| Windows installer | Windows | Builds the NSIS installer with the engine bundled (artifact `wpship-windows-installer`), installs it silently, launches it and checks the engine is wired and Windows secret storage works, then uninstalls it |
-| Linux packages | Ubuntu 24.04 | Builds the `.deb` and AppImage with the engine bundled (artifact `wpship-linux-packages`). Installs the `.deb` with Ubuntu's AppArmor restriction on user namespaces left on, so the profile the `.deb` installs is what lets the sandbox start. Launches it from `/usr/bin/wpship` in a session with an unlocked GNOME keyring and a stand-in home folder holding Studio's `~/.studio/config.json` and a site in `~/Studio`, and checks the engine is wired, the keyring is used (not `basic_text`), the plugin ZIP is bundled and the site is listed. Removes the `.deb`. Then the same launch check for the AppImage, with the restriction off as on Fedora or Debian. Screenshots in `wpship-linux-smoke-screenshots` |
+| Windows installer | Windows | Builds the NSIS installer with the engine bundled (artifact `shipcove-windows-installer`), installs it silently, launches it and checks the engine is wired and Windows secret storage works, then uninstalls it |
+| Linux packages | Ubuntu 24.04 | Builds the `.deb` and AppImage with the engine bundled (artifact `shipcove-linux-packages`). Installs the `.deb` with Ubuntu's AppArmor restriction on user namespaces left on, so the profile the `.deb` installs is what lets the sandbox start. Launches it from `/usr/bin/shipcove` in a session with an unlocked GNOME keyring and a stand-in home folder holding Studio's `~/.studio/config.json` and a site in `~/Studio`, and checks the engine is wired, the keyring is used (not `basic_text`), the plugin ZIP is bundled and the site is listed. Removes the `.deb`. Then the same launch check for the AppImage, with the restriction off as on Fedora or Debian. Screenshots in `shipcove-linux-smoke-screenshots` |
 
 Jobs for a component are skipped while that component's folder doesn't exist; the end-to-end run driven through the desktop app is its own job and is skipped until `app/` exists.
 
@@ -27,7 +27,7 @@ node e2e/run.mjs                 # full run, writes e2e/work/report.json
 node e2e/run.mjs --env-only --keep   # just build both sites and leave them running
 SQLITE_PLUGIN_VERSION=v2.2.23 node e2e/run.mjs   # older Studio database layout
 E2E_DB_IMAGE=mariadb:10.11 node e2e/run.mjs     # MariaDB as the production database
-WPSHIP_PLUGIN_ZIP=/path/to/wpship-receiver.zip node e2e/run.mjs
+SHIPCOVE_PLUGIN_ZIP=/path/to/shipcove-receiver.zip node e2e/run.mjs
 # Press the desktop app's own buttons (build app/ first; Linux needs
 # xvfb, gnome-keyring and dbus):
 e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app
@@ -126,7 +126,7 @@ listed in [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 
 On 14 December 2026, on the four final branches merged together (release
 97f88e2, plugin 7c3595f, engine 2b240c2, app 35c0bfe), in GitHub Actions run
-[49316706670](https://github.com/sayanmatrix/WPShip/actions/runs/49316706670):
+[49316706670](https://github.com/sayandey18/shipcove/actions/runs/49316706670):
 every job passed.
 
 | Setup | Result |
@@ -139,5 +139,5 @@ every job passed.
 Also in that run: the plugin on PHP 7.4, 8.1 and 8.3 (`php -l`, 156 unit
 tests, committed ZIP matches a fresh build), engine and app lint, type checks
 and tests on Ubuntu and Windows, and the Windows installer
-(`WPShip-Setup-0.1.0.exe`, 116 MB) built, installed silently, launched with
+(`Shipcove-Setup-0.1.0.exe`, 116 MB) built, installed silently, launched with
 the engine wired and Windows secret storage working, and uninstalled.

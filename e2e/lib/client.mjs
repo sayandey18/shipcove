@@ -1,4 +1,4 @@
-// A small, independent client for the WPShip wire protocol (docs/PROTOCOL.md).
+// A small, independent client for the Shipcove wire protocol (docs/PROTOCOL.md).
 // The e2e suite uses it for the negative cases (bad key, bad signature, replay,
 // tampered package) and to read history, so those checks don't depend on the
 // engine under test signing its own requests correctly.
@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import https from 'node:https';
 
 export function parseConnectionString(str) {
-  if (!str.startsWith('wpship1.')) throw new Error('not a wpship1 connection string');
-  const json = JSON.parse(Buffer.from(str.slice('wpship1.'.length), 'base64url').toString('utf8'));
+  if (!str.startsWith('shipcove1.')) throw new Error('not a shipcove1 connection string');
+  const json = JSON.parse(Buffer.from(str.slice('shipcove1.'.length), 'base64url').toString('utf8'));
   return { url: json.url, keyId: json.keyId, secret: json.secret };
 }
 
@@ -19,7 +19,7 @@ export function sign({ secret, method, path, timestamp, nonce, body }) {
   return createHmac('sha256', Buffer.from(secret, 'utf8')).update(stringToSign).digest('hex');
 }
 
-export class WpshipClient {
+export class ShipcoveClient {
   constructor({ url, keyId, secret, caFile }) {
     this.url = url.replace(/\/+$/, '');
     this.keyId = keyId;
@@ -45,12 +45,12 @@ export class WpshipClient {
 
   async detectRoute() {
     if (this.restRoute !== null) return;
-    const res = await this.rawGet(`${this.url}/wp-json/wpship/v1/status`);
+    const res = await this.rawGet(`${this.url}/wp-json/shipcove/v1/status`);
     let code = '';
     try {
       code = JSON.parse(res.body).code || '';
     } catch {}
-    this.restRoute = !code.startsWith('wpship_') && res.status !== 200;
+    this.restRoute = !code.startsWith('shipcove_') && res.status !== 200;
   }
 
   // overrides: { secret, keyId, nonce, timestamp, signature } to forge bad requests.
@@ -61,16 +61,16 @@ export class WpshipClient {
 
   requestOnce(method, route, { json, raw, overrides = {}, query = '' } = {}) {
     const body = raw ? raw : json !== undefined ? Buffer.from(JSON.stringify(json)) : Buffer.alloc(0);
-    const path = `/wpship/v1${route}`;
+    const path = `/shipcove/v1${route}`;
     const timestamp = overrides.timestamp ?? Math.floor(Date.now() / 1000);
     const nonce = overrides.nonce ?? randomBytes(24).toString('base64url');
     const signature =
       overrides.signature ?? sign({ secret: overrides.secret ?? this.secret, method, path, timestamp, nonce, body });
     const headers = {
-      'X-WPShip-Key': overrides.keyId ?? this.keyId,
-      'X-WPShip-Timestamp': String(timestamp),
-      'X-WPShip-Nonce': nonce,
-      'X-WPShip-Signature': signature,
+      'X-Shipcove-Key': overrides.keyId ?? this.keyId,
+      'X-Shipcove-Timestamp': String(timestamp),
+      'X-Shipcove-Nonce': nonce,
+      'X-Shipcove-Signature': signature,
       'Content-Length': String(body.length),
     };
     if (raw) headers['Content-Type'] = 'application/octet-stream';
@@ -108,7 +108,7 @@ export class WpshipClient {
     for (let n = 0; n < totalChunks; n++) {
       const part = bytes.subarray(n * chunkSize, Math.min(bytes.length, (n + 1) * chunkSize));
       let res = await this.request('PUT', `/deployments/${id}/chunks/${n}`, { raw: part });
-      if (res.status === 405 || (res.status === 403 && !String(res.data?.code || '').startsWith('wpship_'))) {
+      if (res.status === 405 || (res.status === 403 && !String(res.data?.code || '').startsWith('shipcove_'))) {
         res = await this.request('POST', `/deployments/${id}/chunks/${n}`, { raw: part });
       }
       if (res.status !== 200) return { init, chunk: res };

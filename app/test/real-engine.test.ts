@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import * as engine from '@wpship/engine';
+import * as engine from '@shipcove/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventTranslator, RealEngine, toHistoryEntry, type EngineModule } from '../src/main/engine/real';
 import { AppError } from '../src/main/errors';
@@ -19,7 +19,7 @@ const target = { productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-real-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-real-'));
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -37,7 +37,7 @@ async function makeSite(folder: string) {
   await writeFile(path.join(folder, 'wp-content', 'database', '.ht.sqlite'), '');
 }
 
-describe('RealEngine with the real @wpship/engine', () => {
+describe('RealEngine with the real @shipcove/engine', () => {
   it('reports itself as wired with the engine version', () => {
     expect(new RealEngine().status()).toEqual({ wired: true, version: engine.ENGINE_VERSION });
   });
@@ -83,10 +83,10 @@ describe('RealEngine with the real @wpship/engine', () => {
     const mod = {
       ...engine,
       connect: vi.fn(async () => {
-        throw new engine.WPShipError('AUTH_FAILED', 'The site rejected the signature.', { status: 401 });
+        throw new engine.ShipcoveError('AUTH_FAILED', 'The site rejected the signature.', { status: 401 });
       }),
       deploy: vi.fn(async () => {
-        throw new engine.WPShipError('DEPLOY_FAILED', 'The server could not finish: disk full. The live site was not changed.', {
+        throw new engine.ShipcoveError('DEPLOY_FAILED', 'The server could not finish: disk full. The live site was not changed.', {
           details: { deploymentId: '01jabcdefghijklmnopqrstuvw', step: 'extract', untouched: true },
         });
       }),
@@ -95,7 +95,7 @@ describe('RealEngine with the real @wpship/engine', () => {
 
     const test = real.testConnection(target);
     await expect(test).rejects.toBeInstanceOf(AppError);
-    await expect(test).rejects.toMatchObject({ code: 'AUTH_FAILED', hint: expect.stringContaining('Settings → WPShip') });
+    await expect(test).rejects.toMatchObject({ code: 'AUTH_FAILED', hint: expect.stringContaining('Settings → Shipcove') });
 
     const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const };
     await expect(

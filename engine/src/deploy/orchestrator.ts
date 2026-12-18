@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { stat } from 'node:fs/promises';
-import { WPShipError, isWPShipError, throwIfAborted, toWPShipError } from '../errors';
+import { ShipcoveError, isShipcoveError, throwIfAborted, toShipcoveError } from '../errors';
 import { EventBus, type EngineEvent, type LogLevel, type Phase } from '../events';
-import { WPShipClient, type ClientOptions } from '../http/client';
+import { ShipcoveClient, type ClientOptions } from '../http/client';
 import type { SiteConnection } from '../http/connection';
 import { PROTOCOL_VERSION, type ApplyResponse, type Job, type ServerStatus } from '../http/types';
 import { buildPackage, formatBytes, type BuildPackageOptions, type BuiltPackage } from '../package/builder';
@@ -76,12 +76,12 @@ export interface RunJobResult {
 }
 
 /** Opens a client and checks that the receiver speaks our protocol. */
-export async function connect(options: ConnectOptions): Promise<{ client: WPShipClient; status: ServerStatus }> {
+export async function connect(options: ConnectOptions): Promise<{ client: ShipcoveClient; status: ServerStatus }> {
   const bus = options.bus ?? new EventBus();
   if (!options.bus && options.onEvent) bus.on(options.onEvent);
   bus.redactor.add(options.connection.secret);
   bus.phase('connect', 'start', `Connecting to ${options.connection.url}`);
-  const client = new WPShipClient(options.connection, {
+  const client = new ShipcoveClient(options.connection, {
     ...options.client,
     redactor: bus.redactor,
     log: (level, message) => {
@@ -97,27 +97,27 @@ export async function connect(options: ConnectOptions): Promise<{ client: WPShip
   bus.phase(
     'connect',
     'done',
-    `Connected to ${status.siteUrl}: WPShip Receiver ${status.pluginVersion}, WordPress ${status.wpVersion}, PHP ${status.phpVersion}`,
+    `Connected to ${status.siteUrl}: Shipcove Receiver ${status.pluginVersion}, WordPress ${status.wpVersion}, PHP ${status.phpVersion}`,
   );
   return { client, status };
 }
 
 export function checkServerStatus(status: ServerStatus): void {
-  if (!status || typeof status !== 'object' || status.plugin !== 'wpship-receiver') {
-    throw new WPShipError('PROTOCOL_MISMATCH', 'The site answered, but not as the WPShip Receiver plugin.');
+  if (!status || typeof status !== 'object' || status.plugin !== 'shipcove-receiver') {
+    throw new ShipcoveError('PROTOCOL_MISMATCH', 'The site answered, but not as the Shipcove Receiver plugin.');
   }
   if (status.protocol !== PROTOCOL_VERSION) {
-    throw new WPShipError(
+    throw new ShipcoveError(
       'PROTOCOL_MISMATCH',
       `The plugin speaks protocol version ${status.protocol}, this app speaks version ${PROTOCOL_VERSION}. Update whichever is older.`,
     );
   }
   const limits = status.limits;
   if (!limits || !(limits.chunkSize > 0) || !(limits.maxPackageBytes > 0)) {
-    throw new WPShipError('PROTOCOL_MISMATCH', 'The plugin did not report its upload limits.');
+    throw new ShipcoveError('PROTOCOL_MISMATCH', 'The plugin did not report its upload limits.');
   }
   if (!Array.isArray(status.capabilities) || !status.capabilities.includes('chunked-upload')) {
-    throw new WPShipError('PROTOCOL_MISMATCH', 'The plugin does not support chunked uploads.');
+    throw new ShipcoveError('PROTOCOL_MISMATCH', 'The plugin does not support chunked uploads.');
   }
 }
 
@@ -132,9 +132,9 @@ export function limitsFromStatus(status: ServerStatus): PackageLimits {
 
 /**
  * Publishes a Studio site (or a package built earlier) to a site running the
- * WPShip Receiver: build → upload → finalize → apply until done. Resolves only
+ * Shipcove Receiver: build → upload → finalize → apply until done. Resolves only
  * when the server reports the job `completed`; every other outcome throws a
- * WPShipError whose `details.deploymentId` names the job on the server.
+ * ShipcoveError whose `details.deploymentId` names the job on the server.
  */
 export async function deploy(options: DeployOptions): Promise<DeployResult> {
   return withEvents(options, (bus) => deployWith(options, bus));
@@ -144,12 +144,12 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
   const started = Date.now();
   const signal = options.signal;
   if (!options.site === !options.packageFile) {
-    throw new WPShipError('CONFIG_INVALID', 'Give either a Studio site or a package file to deploy, not both.');
+    throw new ShipcoveError('CONFIG_INVALID', 'Give either a Studio site or a package file to deploy, not both.');
   }
 
   const { client, status } = await connect({ ...options, bus });
   if (status.activeJob) {
-    throw new WPShipError(
+    throw new ShipcoveError(
       'BUSY',
       `Another ${status.activeJob.kind} (${status.activeJob.id}) is ${status.activeJob.status} on this site. Let it finish, or cancel it first.`,
       { details: { activeJob: status.activeJob } },
@@ -189,7 +189,7 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
   let deploymentId: string | undefined;
   try {
     if (bytes > status.limits.maxPackageBytes) {
-      throw new WPShipError(
+      throw new ShipcoveError(
         'PACKAGE_TOO_LARGE',
         `The package is ${formatBytes(bytes)}, but the site accepts at most ${formatBytes(status.limits.maxPackageBytes)}.`,
       );
@@ -233,7 +233,7 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
       durationMs: Date.now() - started,
     };
   } catch (error) {
-    const wrapped = toWPShipError(error, 'DEPLOY_FAILED');
+    const wrapped = toShipcoveError(error, 'DEPLOY_FAILED');
     if (deploymentId && wrapped.code === 'CANCELLED') {
       await cancelQuietly(client, deploymentId, bus);
     }
@@ -246,7 +246,7 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
 
 /** Uploads every chunk, finalizes, and re-sends any chunks the server says are missing. */
 async function uploadAndFinalize(args: {
-  client: WPShipClient;
+  client: ShipcoveClient;
   bus: EventBus;
   deploymentId: string;
   file: string;
@@ -258,7 +258,7 @@ async function uploadAndFinalize(args: {
 }): Promise<void> {
   const { client, bus, deploymentId, signal } = args;
   if (args.totalChunks !== expectedChunks(args.bytes, args.chunkSize)) {
-    throw new WPShipError('PROTOCOL_MISMATCH', 'The server and the app disagree on the number of chunks.');
+    throw new ShipcoveError('PROTOCOL_MISMATCH', 'The server and the app disagree on the number of chunks.');
   }
   bus.phase('upload', 'start', `Uploading ${formatBytes(args.bytes)}`);
   let only = args.only;
@@ -282,7 +282,7 @@ async function uploadAndFinalize(args: {
       bus.phase('finalize', 'done', 'The server accepted the package');
       return;
     } catch (error) {
-      const missing = isWPShipError(error) && error.details?.apiCode === 'wpship_missing_chunks' ? error.details.missing : undefined;
+      const missing = isShipcoveError(error) && error.details?.apiCode === 'shipcove_missing_chunks' ? error.details.missing : undefined;
       if (Array.isArray(missing) && missing.length > 0 && round < 2) {
         bus.log('warn', `The server is missing ${missing.length} chunk(s); sending them again.`, 'finalize');
         only = missing.map(Number);
@@ -302,7 +302,7 @@ async function uploadAndFinalize(args: {
  * maintenance mode, so the loop finishes the job first.
  */
 export async function runJob(args: {
-  client: WPShipClient;
+  client: ShipcoveClient;
   bus: EventBus;
   jobId: string;
   phase: Extract<Phase, 'apply' | 'rollback'>;
@@ -326,7 +326,7 @@ export async function runJob(args: {
   while (!final) {
     const pastNoReturn = lastStep !== null && POINT_OF_NO_RETURN.has(lastStep);
     if (signal?.aborted && !pastNoReturn) {
-      throw new WPShipError('CANCELLED', 'The operation was cancelled.', { cause: signal.reason });
+      throw new ShipcoveError('CANCELLED', 'The operation was cancelled.', { cause: signal.reason });
     }
     let answer: ApplyResponse;
     try {
@@ -334,12 +334,12 @@ export async function runJob(args: {
       answer = await client.apply(jobId, pastNoReturn ? undefined : signal);
       failingSince = undefined;
     } catch (error) {
-      const wrapped = toWPShipError(error, 'SERVER_ERROR');
+      const wrapped = toShipcoveError(error, 'SERVER_ERROR');
       if (wrapped.code === 'CANCELLED' && !pastNoReturn) throw wrapped;
       if (!wrapped.retryable && wrapped.code !== 'CANCELLED') throw wrapped;
       failingSince ??= Date.now();
       if (Date.now() - failingSince > unreachableLimit) {
-        throw new WPShipError(
+        throw new ShipcoveError(
           phase === 'apply' ? 'DEPLOY_FAILED' : 'ROLLBACK_FAILED',
           `Lost contact with the server while the job was running (${wrapped.message}). The job is paused on the server; resume it to finish.`,
           { cause: error, retryable: true, details: { paused: true, step: lastStep } },
@@ -415,14 +415,14 @@ export function stepsBetween(order: readonly string[], from: string | null, to: 
   return order.slice(start, Math.max(start, end));
 }
 
-async function pullLogs(client: WPShipClient, bus: EventBus, jobId: string, after: number, phase: Phase): Promise<number> {
+async function pullLogs(client: ShipcoveClient, bus: EventBus, jobId: string, after: number, phase: Phase): Promise<number> {
   try {
     const job = await client.getDeployment(jobId, after, 1000);
     const logs = job.logs ?? [];
     emitLogs(bus, logs, phase);
     return logs.reduce((max, line) => Math.max(max, line.id), after);
   } catch (error) {
-    bus.log('debug', `Could not fetch server log lines: ${toWPShipError(error, 'SERVER_ERROR').message}`, phase);
+    bus.log('debug', `Could not fetch server log lines: ${toShipcoveError(error, 'SERVER_ERROR').message}`, phase);
     return after;
   }
 }
@@ -434,14 +434,14 @@ function emitLogs(bus: EventBus, logs: NonNullable<Job['logs']>, phase: Phase): 
   }
 }
 
-function jobFailure(final: ApplyResponse, job: Job, code: 'DEPLOY_FAILED' | 'ROLLBACK_FAILED'): WPShipError {
+function jobFailure(final: ApplyResponse, job: Job, code: 'DEPLOY_FAILED' | 'ROLLBACK_FAILED'): ShipcoveError {
   const reason = final.error ?? job.error ?? `the job ended as ${final.status}`;
   const effect = final.untouched || job.untouched
     ? 'The live site was not changed.'
     : final.reverted || job.reverted
       ? 'The live site was restored to how it was before.'
       : 'Check the live site: the server did not confirm that it was restored.';
-  return new WPShipError(code, `The server could not finish: ${reason} ${effect}`, {
+  return new ShipcoveError(code, `The server could not finish: ${reason} ${effect}`, {
     details: {
       status: final.status,
       step: final.step,
@@ -451,9 +451,9 @@ function jobFailure(final: ApplyResponse, job: Job, code: 'DEPLOY_FAILED' | 'ROL
   });
 }
 
-function withDeploymentId(error: WPShipError, deploymentId: string | undefined): WPShipError {
+function withDeploymentId(error: ShipcoveError, deploymentId: string | undefined): ShipcoveError {
   if (!deploymentId) return error;
-  return new WPShipError(error.code, error.message, {
+  return new ShipcoveError(error.code, error.message, {
     cause: error.cause ?? error,
     retryable: error.retryable,
     ...(error.status !== undefined ? { status: error.status } : {}),
@@ -461,12 +461,12 @@ function withDeploymentId(error: WPShipError, deploymentId: string | undefined):
   });
 }
 
-async function cancelQuietly(client: WPShipClient, id: string, bus: EventBus): Promise<void> {
+async function cancelQuietly(client: ShipcoveClient, id: string, bus: EventBus): Promise<void> {
   try {
     await client.cancel(id);
     bus.log('info', `Cancelled deployment ${id} on the server.`);
   } catch (error) {
-    bus.log('warn', `Could not cancel deployment ${id} on the server: ${toWPShipError(error, 'SERVER_ERROR').message}`);
+    bus.log('warn', `Could not cancel deployment ${id} on the server: ${toShipcoveError(error, 'SERVER_ERROR').message}`);
   }
 }
 
@@ -478,12 +478,12 @@ export async function rollback(options: ConnectOptions & { deploymentId: string 
 async function rollbackWith(options: ConnectOptions & { deploymentId: string }, bus: EventBus): Promise<RunJobResult & { rollbackId: string }> {
   const { client, status } = await connect({ ...options, bus });
   if (status.activeJob) {
-    throw new WPShipError('BUSY', `Another ${status.activeJob.kind} (${status.activeJob.id}) is ${status.activeJob.status} on this site.`, {
+    throw new ShipcoveError('BUSY', `Another ${status.activeJob.kind} (${status.activeJob.id}) is ${status.activeJob.status} on this site.`, {
       details: { activeJob: status.activeJob },
     });
   }
   if (!status.capabilities.includes('rollback')) {
-    throw new WPShipError('PROTOCOL_MISMATCH', 'This version of the plugin does not support rollback.');
+    throw new ShipcoveError('PROTOCOL_MISMATCH', 'This version of the plugin does not support rollback.');
   }
   throwIfAborted(options.signal);
   const job = await client.createRollback(options.deploymentId, options.signal);
@@ -494,7 +494,7 @@ async function rollbackWith(options: ConnectOptions & { deploymentId: string }, 
     bus.phase('done', 'done', 'Rollback completed');
     return { ...result, rollbackId: job.id };
   } catch (error) {
-    const wrapped = toWPShipError(error, 'ROLLBACK_FAILED');
+    const wrapped = toShipcoveError(error, 'ROLLBACK_FAILED');
     if (wrapped.code === 'CANCELLED') await cancelQuietly(client, job.id, bus);
     bus.error(wrapped.code, wrapped.message, wrapped.retryable, 'rollback');
     throw withDeploymentId(wrapped, job.id);
@@ -521,18 +521,18 @@ async function resumeWith(
   const phase = job.kind === 'rollback' ? 'rollback' : 'apply';
   if (job.status === 'uploading') {
     if (!options.packageFile) {
-      throw new WPShipError('CONFIG_INVALID', 'This deployment was still uploading; give the same package file to finish the upload.');
+      throw new ShipcoveError('CONFIG_INVALID', 'This deployment was still uploading; give the same package file to finish the upload.');
     }
     const bytes = (await stat(options.packageFile)).size;
     if (job.totalSize !== undefined && bytes !== job.totalSize) {
-      throw new WPShipError('PACKAGE_INVALID', 'This is not the package that was being uploaded (the size differs).');
+      throw new ShipcoveError('PACKAGE_INVALID', 'This is not the package that was being uploaded (the size differs).');
     }
     const totalChunks = job.totalChunks ?? 0;
     // The job does not repeat its chunk size; it is the server's chunkSize from GET /status.
     const status = await client.status(options.signal);
     const size = status.limits.chunkSize;
     if (expectedChunks(bytes, size) !== totalChunks) {
-      throw new WPShipError('PROTOCOL_MISMATCH', 'The server changed its chunk size since the upload started; start a new deployment.');
+      throw new ShipcoveError('PROTOCOL_MISMATCH', 'The server changed its chunk size since the upload started; start a new deployment.');
     }
     await uploadAndFinalize({
       client,
@@ -546,7 +546,7 @@ async function resumeWith(
       signal: options.signal,
     });
   } else if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
-    throw new WPShipError('CONFIG_INVALID', `Deployment ${job.id} has already ended (${job.status}).`);
+    throw new ShipcoveError('CONFIG_INVALID', `Deployment ${job.id} has already ended (${job.status}).`);
   }
   const result = await runJob({ client, bus, jobId: job.id, phase, signal: options.signal });
   if (result.final.status !== 'completed') {
@@ -557,12 +557,12 @@ async function resumeWith(
 
 /** The server's deployment history, newest first. */
 export async function history(options: ConnectOptions & { page?: number; perPage?: number }) {
-  const client = new WPShipClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
+  const client = new ShipcoveClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
   return client.listDeployments(options.page ?? 1, options.perPage ?? 20, options.signal);
 }
 
 /** Cancels a job that has not started applying. */
 export async function cancelDeployment(options: ConnectOptions & { deploymentId: string }): Promise<Job> {
-  const client = new WPShipClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
+  const client = new ShipcoveClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
   return client.cancel(options.deploymentId, options.signal);
 }

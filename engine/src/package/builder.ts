@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { WPShipError, throwIfAborted } from '../errors';
+import { ShipcoveError, throwIfAborted } from '../errors';
 import { EventBus, type EngineEvent } from '../events';
 import { checkAndCleanDump } from '../db/dump';
 import { inspectSite, studioPhpVersionFor, type DetectOptions, type StudioSite } from '../studio/detect';
@@ -74,7 +74,7 @@ export async function buildPackage(options: BuildPackageOptions): Promise<BuiltP
 async function build(options: BuildPackageOptions, bus: EventBus): Promise<BuiltPackage> {
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
   const warnings: string[] = [];
-  const work = await mkdtemp(path.join(os.tmpdir(), 'wpship-build-'));
+  const work = await mkdtemp(path.join(os.tmpdir(), 'shipcove-build-'));
   const cleanup = () => rm(work, { recursive: true, force: true });
   const outFile = options.outFile ?? path.join(work, 'package.zip');
 
@@ -87,18 +87,18 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       versionOrUndefined(options.site.phpVersion) ??
       versionOrUndefined(await studioPhpVersionFor(options.site.path, options.studio ?? {}));
     if (!inspection.isWordPress) {
-      throw new WPShipError('SITE_INVALID', inspection.problems.join(' ') || 'Not a WordPress site.');
+      throw new ShipcoveError('SITE_INVALID', inspection.problems.join(' ') || 'Not a WordPress site.');
     }
     if (inspection.database !== 'sqlite') {
-      throw new WPShipError(
+      throw new ShipcoveError(
         'DB_UNSUPPORTED',
         inspection.database === 'mysql'
-          ? 'This site uses MySQL, not the SQLite database WordPress Studio sites use. WPShip only publishes Studio (SQLite) sites.'
+          ? 'This site uses MySQL, not the SQLite database WordPress Studio sites use. Shipcove only publishes Studio (SQLite) sites.'
           : 'Could not find the SQLite database integration in this site, so its database type is unknown.',
       );
     }
     const tablePrefix = inspection.tablePrefix;
-    if (!tablePrefix) throw new WPShipError('SITE_INVALID', 'Could not read $table_prefix from wp-config.php.');
+    if (!tablePrefix) throw new ShipcoveError('SITE_INVALID', 'Could not read $table_prefix from wp-config.php.');
     for (const problem of inspection.problems) bus.log('warn', problem, 'detect');
 
     let sourceUrl = options.sourceUrl;
@@ -111,7 +111,7 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     }
     sourceUrl = stripSlash(sourceUrl ?? options.site.localUrl ?? '');
     if (!isPlainHttpUrl(sourceUrl)) {
-      throw new WPShipError('SITE_INVALID', `Could not work out the site's local URL (got "${sourceUrl}").`);
+      throw new ShipcoveError('SITE_INVALID', `Could not work out the site's local URL (got "${sourceUrl}").`);
     }
     bus.phase('detect', 'done', `SQLite site, table prefix ${tablePrefix}, URL ${sourceUrl}`);
 
@@ -167,10 +167,10 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     const entryCount = collected.files.length + 3;
     const uncompressed = collected.totalBytes + dump.bytes;
     if (entryCount > limits.maxEntries) {
-      throw new WPShipError('PACKAGE_TOO_LARGE', `The site has ${entryCount} files; the server accepts at most ${limits.maxEntries}.`);
+      throw new ShipcoveError('PACKAGE_TOO_LARGE', `The site has ${entryCount} files; the server accepts at most ${limits.maxEntries}.`);
     }
     if (uncompressed > limits.maxUncompressedBytes) {
-      throw new WPShipError(
+      throw new ShipcoveError(
         'PACKAGE_TOO_LARGE',
         `The site is ${formatBytes(uncompressed)}; the server accepts at most ${formatBytes(limits.maxUncompressedBytes)}. ` +
           'Exclude large folders with a .deployignore file.',
@@ -195,7 +195,7 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       onProgress: (done) => bus.progress('build-package', done, totalBytes, 'bytes'),
       finish: (hashes) => {
         if (hashes.get(DATABASE_FILE) !== dump.sha256) {
-          throw new WPShipError('PACKAGE_INVALID', 'database.sql changed while it was being packaged.');
+          throw new ShipcoveError('PACKAGE_INVALID', 'database.sql changed while it was being packaged.');
         }
         const checksums = Buffer.from(
           formatChecksums([...hashes].map(([p, sha256]) => ({ path: p, sha256 }))),
@@ -246,9 +246,9 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       bus.log('info', `Storing ${[...tooCompressible].join(', ')} without compression, because it compresses more than ${limits.maxRatio}:1 and the server would refuse it.`);
       written = await writePackage(zipFiles.map((f) => (tooCompressible.has(f.archivePath) ? { ...f, store: true } : f)));
     }
-    if (!manifest) throw new WPShipError('PACKAGE_INVALID', 'The manifest was not written.');
+    if (!manifest) throw new ShipcoveError('PACKAGE_INVALID', 'The manifest was not written.');
     if (written.bytes > limits.maxPackageBytes) {
-      throw new WPShipError(
+      throw new ShipcoveError(
         'PACKAGE_TOO_LARGE',
         `The package is ${formatBytes(written.bytes)}; the server accepts at most ${formatBytes(limits.maxPackageBytes)}.`,
       );

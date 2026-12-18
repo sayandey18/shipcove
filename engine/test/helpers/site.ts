@@ -8,7 +8,7 @@ import path from 'node:path';
  * SQLite Database Integration 3.2.0, table prefix wp_).
  */
 export async function makeStudioSite(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'wpship-site-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'shipcove-site-'));
   const put = async (rel: string, content: string | Buffer) => {
     const file = path.join(root, rel);
     await mkdir(path.dirname(file), { recursive: true });

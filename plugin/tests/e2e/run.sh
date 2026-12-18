@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# End-to-end test of the WPShip receiver against real WordPress + MySQL/MariaDB.
+# End-to-end test of the Shipcove receiver against real WordPress + MySQL/MariaDB.
 #
 # It installs two WordPress sites from a WordPress core folder (a "Studio"
 # source site and a "production" site with the receiver), builds real packages
 # with tools/make-package.php, and drives the API with the signed reference
-# client (tools/wpship-client.php). Nothing is mocked.
+# client (tools/shipcove-client.php). Nothing is mocked.
 #
 # Requirements: PHP 7.4+ CLI with mysqli, zip, sodium, curl; a MySQL or MariaDB
 # server; mysqldump or mariadb-dump; two empty databases the DB user owns.
 #
 # Usage:
 #   WP_CORE_DIR=/path/to/wordpress DB_USER=wp DB_PASS=wp \
-#   DB_PROD=wpship_prod DB_SRC=wpship_src plugin/tests/e2e/run.sh
+#   DB_PROD=shipcove_prod DB_SRC=shipcove_src plugin/tests/e2e/run.sh
 #
-# Optional: DB_HOST (127.0.0.1), WORK_DIR (/tmp/wpship-e2e), PORT_PROD (8880),
+# Optional: DB_HOST (127.0.0.1), WORK_DIR (/tmp/shipcove-e2e), PORT_PROD (8880),
 # PORT_SRC (8881), E2E_BIG_ROWS (150000, rows in the multi-slice/crash test),
 # KEEP=1 to leave the sites and servers running afterwards.
 #
@@ -26,7 +26,7 @@ PLUGIN_ROOT="$(cd "$HERE/../.." && pwd)"
 : "${WP_CORE_DIR:?Set WP_CORE_DIR to a WordPress core folder}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 : "${DB_USER:?}" "${DB_PASS:?}" "${DB_PROD:?}" "${DB_SRC:?}"
-WORK_DIR="${WORK_DIR:-/tmp/wpship-e2e}"
+WORK_DIR="${WORK_DIR:-/tmp/shipcove-e2e}"
 PORT_PROD="${PORT_PROD:-8880}"
 PORT_SRC="${PORT_SRC:-8881}"
 PROD_URL="http://localhost:$PORT_PROD"
@@ -82,9 +82,9 @@ write_config() { # dir db prefix extra
 	} > "$1/wp-config.php"
 }
 # Production uses a different table prefix than the source, like a real host.
-write_config "$WORK_DIR/prod" "$DB_PROD" "prd_" "define('WPSHIP_ALLOW_INSECURE', true); /*E2E_INSECURE*/
-define('WPSHIP_DATA_DIR', '$WORK_DIR/prod-private/wpship');
-define('WPSHIP_STEP_SECONDS', 5);"
+write_config "$WORK_DIR/prod" "$DB_PROD" "prd_" "define('SHIPCOVE_ALLOW_INSECURE', true); /*E2E_INSECURE*/
+define('SHIPCOVE_DATA_DIR', '$WORK_DIR/prod-private/shipcove');
+define('SHIPCOVE_STEP_SECONDS', 5);"
 write_config "$WORK_DIR/src" "$DB_SRC" "wp_" ""
 
 echo "== Emptying databases $DB_PROD and $DB_SRC"
@@ -120,12 +120,12 @@ PIDS+=("$(start_server "$WORK_DIR/src" "$PORT_SRC" "$WORK_DIR/src-server.log")")
 sleep 1
 
 echo "== Installing the receiver on production"
-cp -r "$PLUGIN_ROOT/wpship-receiver" "$WORK_DIR/prod/wp-content/plugins/"
+cp -r "$PLUGIN_ROOT/shipcove-receiver" "$WORK_DIR/prod/wp-content/plugins/"
 php "$HERE/lib/wpeval.php" "$WORK_DIR/prod" '
-$r = activate_plugin( "wpship-receiver/wpship-receiver.php" );
+$r = activate_plugin( "shipcove-receiver/shipcove-receiver.php" );
 if ( is_wp_error( $r ) ) { echo $r->get_error_message(); exit( 1 ); }
-list( $id, $secret ) = WPShip_Keys::create( "e2e" );
-file_put_contents( getenv( "WORK_DIR" ) . "/conn.txt", WPShip_Keys::connection_string( home_url(), $id, $secret ) );
+list( $id, $secret ) = Shipcove_Keys::create( "e2e" );
+file_put_contents( getenv( "WORK_DIR" ) . "/conn.txt", Shipcove_Keys::connection_string( home_url(), $id, $secret ) );
 wp_insert_post( array( "post_title" => "PROD ONLY POST", "post_status" => "publish" ) );
 echo "receiver active\n";'
 export WORK_DIR
@@ -141,7 +141,7 @@ status=0
 php "$HERE/lib/wpeval.php" "$WORK_DIR/prod" "$PLUGIN_ROOT/tests/wp/auth-check-twice.php" || status=1
 
 echo "== Running API tests"
-export WPSHIP_CONN="$(cat "$WORK_DIR/conn.txt")"
+export SHIPCOVE_CONN="$(cat "$WORK_DIR/conn.txt")"
 export E2E_WORK_DIR="$WORK_DIR" E2E_PROD_DIR="$WORK_DIR/prod" E2E_SRC_DIR="$WORK_DIR/src" E2E_PLUGIN_ROOT="$PLUGIN_ROOT"
 export E2E_DB_HOST="$DB_HOST" E2E_DB_USER="$DB_USER" E2E_DB_PASS="$DB_PASS" E2E_DB_PROD="$DB_PROD" E2E_DB_SRC="$DB_SRC"
 export E2E_PROD_URL="$PROD_URL" E2E_SRC_URL="$SRC_URL" E2E_DUMP_BIN="$DUMP_BIN"
@@ -152,33 +152,33 @@ php "$HERE/lib/wpeval.php" "$WORK_DIR/src" "$HERE/lib/big-table.php"
 "$DUMP_BIN" -h"$DB_HOST" -u"$DB_USER" -p"$DB_PASS" --single-transaction --default-character-set=utf8mb4 "$DB_SRC" > "$WORK_DIR/pkgs/big.sql"
 php "$PLUGIN_ROOT/tools/make-package.php" --wp-dir="$WORK_DIR/src" --sql="$WORK_DIR/pkgs/big.sql" \
 	--source-url="$SRC_URL" --out="$WORK_DIR/pkgs/big.zip" --dirs=themes,plugins,uploads >/dev/null
-CLIENT="php $PLUGIN_ROOT/tools/wpship-client.php"
+CLIENT="php $PLUGIN_ROOT/tools/shipcove-client.php"
 id=$($CLIENT upload "$WORK_DIR/pkgs/big.zip" --quiet | php -r 'echo json_decode(stream_get_contents(STDIN), true)["id"];')
 echo "uploaded $id"
 # Start applying, then kill the production web server in the middle of a slice.
 $CLIENT apply "$id" --quiet > "$WORK_DIR/crash-apply.json" 2>&1 &
 apply_pid=$!
 for i in $(seq 1 60); do
-	step=$(mysql_q "$DB_PROD" -e "SELECT step FROM prd_wpship_jobs WHERE id='$id'")
+	step=$(mysql_q "$DB_PROD" -e "SELECT step FROM prd_shipcove_jobs WHERE id='$id'")
 	[ "$step" = "db_import" ] && break
 	sleep 0.5
 done
 sleep 2
 pkill -9 -f "php -c $WORK_DIR/php.ini -S localhost:$PORT_PROD" || true
 wait "$apply_pid" 2>/dev/null || true
-echo "killed the production server during step: $(mysql_q "$DB_PROD" -e "SELECT step FROM prd_wpship_jobs WHERE id='$id'")"
+echo "killed the production server during step: $(mysql_q "$DB_PROD" -e "SELECT step FROM prd_shipcove_jobs WHERE id='$id'")"
 PIDS+=("$(start_server "$WORK_DIR/prod" "$PORT_PROD" "$WORK_DIR/prod-server2.log")")
 sleep 1
 result=$($CLIENT apply "$id" --quiet || true)
 echo "$result"
 crash_ok=1
 echo "$result" | grep -q '"status":"completed"' || crash_ok=0
-crash_seen=$(mysql_q "$DB_PROD" -e "SELECT COUNT(*) FROM prd_wpship_log WHERE job_id='$id' AND message LIKE '%stopped unexpectedly%'")
+crash_seen=$(mysql_q "$DB_PROD" -e "SELECT COUNT(*) FROM prd_shipcove_log WHERE job_id='$id' AND message LIKE '%stopped unexpectedly%'")
 if [ "$crash_seen" = "0" ]; then echo "note: no interrupted slice was detected (the kill landed between slices)"; else echo "the receiver detected the interrupted slice and resumed"; fi
 src_rows=$(mysql_q "$DB_SRC" -e "SELECT COUNT(*), COUNT(DISTINCT id) FROM wp_big")
 prod_rows=$(mysql_q "$DB_PROD" -e "SELECT COUNT(*), COUNT(DISTINCT id) FROM prd_big")
 left=$(mysql_q "$DB_PROD" -e "SELECT COUNT(*) FROM prd_big WHERE url LIKE '%localhost:$PORT_SRC%' OR payload LIKE '%localhost:$PORT_SRC%'")
-slices=$(mysql_q "$DB_PROD" -e "SELECT COUNT(*) FROM prd_wpship_log WHERE job_id='$id' AND message LIKE 'Step % finished.'")
+slices=$(mysql_q "$DB_PROD" -e "SELECT COUNT(*) FROM prd_shipcove_log WHERE job_id='$id' AND message LIKE 'Step % finished.'")
 echo "source rows: $src_rows / production rows: $prod_rows / unreplaced: $left"
 [ "$src_rows" = "$prod_rows" ] || crash_ok=0
 [ "$left" = "0" ] || crash_ok=0

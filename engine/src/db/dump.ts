@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { once } from 'node:events';
-import { WPShipError, throwIfAborted } from '../errors';
+import { ShipcoveError, throwIfAborted } from '../errors';
 
 /**
  * Checks a MySQL dump against the SQL subset the receiver accepts
@@ -58,13 +58,13 @@ export class SqlStatementSplitter {
     this.scan(true);
     const rest = this.statement.trim();
     if (this.state === 'single' || this.state === 'double' || this.state === 'backtick') {
-      throw new WPShipError('DUMP_INVALID', 'The SQL dump ends inside a quoted string.');
+      throw new ShipcoveError('DUMP_INVALID', 'The SQL dump ends inside a quoted string.');
     }
     if (this.state === 'block-comment') {
-      throw new WPShipError('DUMP_INVALID', 'The SQL dump ends inside a /* comment */.');
+      throw new ShipcoveError('DUMP_INVALID', 'The SQL dump ends inside a /* comment */.');
     }
     if (rest) {
-      throw new WPShipError('DUMP_INVALID', `The SQL dump ends with a statement that has no closing semicolon: ${excerpt(rest)}`);
+      throw new ShipcoveError('DUMP_INVALID', `The SQL dump ends with a statement that has no closing semicolon: ${excerpt(rest)}`);
     }
   }
 
@@ -173,7 +173,7 @@ export function classifyStatement(sql: string, prefix: string): Classified {
 
   if (/^SET\s/i.test(head)) {
     if (/^SET\s+(GLOBAL|PERSIST|PERSIST_ONLY|PASSWORD|ROLE|DEFAULT\s+ROLE|@@GLOBAL)\b/i.test(head)) {
-      throw new WPShipError('DUMP_INVALID', `The dump contains a statement that changes server settings: ${excerpt(sql)}`);
+      throw new ShipcoveError('DUMP_INVALID', `The dump contains a statement that changes server settings: ${excerpt(sql)}`);
     }
     return { action: 'drop', kind: 'SET' };
   }
@@ -189,27 +189,27 @@ export function classifyStatement(sql: string, prefix: string): Classified {
     const options = sql.slice(sql.lastIndexOf(')') + 1);
     const engine = /ENGINE\s*=\s*(\w+)/i.exec(options)?.[1];
     if (engine && !/^(InnoDB|MyISAM|Aria)$/i.test(engine)) {
-      throw new WPShipError('DUMP_INVALID', `Table ${tables[0]} uses the ${engine} engine, which the receiver does not accept.`);
+      throw new ShipcoveError('DUMP_INVALID', `Table ${tables[0]} uses the ${engine} engine, which the receiver does not accept.`);
     }
     if (/\b(DATA|INDEX)\s+DIRECTORY\b|\bCONNECTION\s*=/i.test(options)) {
-      throw new WPShipError('DUMP_INVALID', `Table ${tables[0]} has storage options the receiver does not accept.`);
+      throw new ShipcoveError('DUMP_INVALID', `Table ${tables[0]} has storage options the receiver does not accept.`);
     }
     return { action: 'keep', kind: 'create', tables };
   }
   if (/^CREATE\s+TABLE\b/i.test(head)) {
-    throw new WPShipError('DUMP_INVALID', `Unsupported CREATE TABLE form: ${excerpt(sql)}`);
+    throw new ShipcoveError('DUMP_INVALID', `Unsupported CREATE TABLE form: ${excerpt(sql)}`);
   }
 
   m = /^(?:INSERT(?:\s+IGNORE)?|REPLACE)\s+INTO\s+(`(?:[^`]|``)+`)/i.exec(head);
   if (m?.[1]) {
     const tables = checkTables([unquote(m[1])], prefix, sql);
     if (/^\S+(?:\s+IGNORE)?\s+INTO\s+`(?:[^`]|``)+`\s*(?:\([^)]*\)\s*)?SELECT\b/i.test(head)) {
-      throw new WPShipError('DUMP_INVALID', `INSERT … SELECT is not accepted: ${excerpt(sql)}`);
+      throw new ShipcoveError('DUMP_INVALID', `INSERT … SELECT is not accepted: ${excerpt(sql)}`);
     }
     return { action: 'keep', kind: 'insert', tables };
   }
 
-  throw new WPShipError('DUMP_INVALID', `The dump contains a statement the receiver does not accept: ${excerpt(sql)}`);
+  throw new ShipcoveError('DUMP_INVALID', `The dump contains a statement the receiver does not accept: ${excerpt(sql)}`);
 }
 
 function parseIdentifierList(text: string): string[] {
@@ -223,7 +223,7 @@ function unquote(identifier: string): string {
 function checkTables(tables: string[], prefix: string, sql: string): string[] {
   for (const table of tables) {
     if (!table.startsWith(prefix)) {
-      throw new WPShipError(
+      throw new ShipcoveError(
         'DUMP_INVALID',
         `Table ${table} does not start with the site's table prefix "${prefix}": ${excerpt(sql)}`,
       );
@@ -256,7 +256,7 @@ export async function checkAndCleanDump(options: DumpCheckOptions): Promise<Dump
     try {
       // latin1: one char per byte.
       if (sql.length > maxStatement) {
-        throw new WPShipError(
+        throw new ShipcoveError(
           'DUMP_INVALID',
           `A statement in the dump is ${sql.length} bytes, over the ${maxStatement}-byte limit: ${excerpt(sql)}`,
         );
@@ -310,7 +310,7 @@ export async function checkAndCleanDump(options: DumpCheckOptions): Promise<Dump
   await once(out, 'finish');
 
   if (tables.size === 0) {
-    throw new WPShipError('DUMP_INVALID', 'The database dump creates no tables.');
+    throw new ShipcoveError('DUMP_INVALID', 'The database dump creates no tables.');
   }
   for (const core of ['options', 'posts', 'users']) {
     if (!tables.has(options.tablePrefix + core)) {
@@ -318,7 +318,7 @@ export async function checkAndCleanDump(options: DumpCheckOptions): Promise<Dump
     }
   }
   if (!tables.has(options.tablePrefix + 'options')) {
-    throw new WPShipError('DUMP_INVALID', `The dump has no ${options.tablePrefix}options table, so it is not a complete WordPress database.`);
+    throw new ShipcoveError('DUMP_INVALID', `The dump has no ${options.tablePrefix}options table, so it is not a complete WordPress database.`);
   }
 
   return {

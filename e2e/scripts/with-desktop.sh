@@ -4,8 +4,8 @@
 # without real OS encryption) and a virtual display.
 # Usage: e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app
 set -euo pipefail
-if [ -z "${WPSHIP_DESKTOP_INNER:-}" ]; then
-  export WPSHIP_DESKTOP_INNER=1
+if [ -z "${SHIPCOVE_DESKTOP_INNER:-}" ]; then
+  export SHIPCOVE_DESKTOP_INNER=1
   exec dbus-run-session -- "$0" "$@"
 fi
 # Throwaway keyring for this session only.

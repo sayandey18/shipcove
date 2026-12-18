@@ -1,6 +1,6 @@
 ---
 name: run-e2e-locally
-description: Run WPShip's Docker end-to-end suite (Studio-style SQLite source → TLS WordPress target on MySQL or MariaDB) locally, through the engine or the real desktop app, and read its report. Use before opening a PR that changes deploy, rollback, maintenance, storage, permalinks or the app's publish flow.
+description: Run Shipcove's Docker end-to-end suite (Studio-style SQLite source → TLS WordPress target on MySQL or MariaDB) locally, through the engine or the real desktop app, and read its report. Use before opening a PR that changes deploy, rollback, maintenance, storage, permalinks or the app's publish flow.
 ---
 
 # Run the end-to-end suite
@@ -33,7 +33,7 @@ bash e2e/scripts/with-desktop.sh node e2e/run.mjs --via-app
 Options: `--env-only` (set up both sites and stop), `--keep` (leave containers
 running: source on `http://localhost:8881`, target on `https://localhost:8443`),
 `--report <file>` (JSON report; default `e2e/work/report.json`).
-`WPSHIP_PLUGIN_ZIP=<zip>` tests a given plugin ZIP instead of building one.
+`SHIPCOVE_PLUGIN_ZIP=<zip>` tests a given plugin ZIP instead of building one.
 
 ## Read the result
 

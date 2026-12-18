@@ -49,9 +49,9 @@ jobs:
           if [ "v$APP_VERSION" != "$TAG" ]; then
             echo "::error::Tag $TAG does not match app/package.json version $APP_VERSION"; exit 1
           fi
-          PLUGIN_VERSION=$(sed -n 's/^[[:space:]]*\*[[:space:]]*Version:[[:space:]]*//p' plugin/wpship-receiver/wpship-receiver.php | tr -d '\r' | head -1)
+          PLUGIN_VERSION=$(sed -n 's/^[[:space:]]*\*[[:space:]]*Version:[[:space:]]*//p' plugin/shipcove-receiver/shipcove-receiver.php | tr -d '\r' | head -1)
           [ -n "$PLUGIN_VERSION" ] || { echo "::error::Plugin version not found"; exit 1; }
-          [ -f "plugin/dist/wpship-receiver-$PLUGIN_VERSION.zip.sha256" ] || { echo "::error::Missing plugin/dist/wpship-receiver-$PLUGIN_VERSION.zip.sha256"; exit 1; }
+          [ -f "plugin/dist/shipcove-receiver-$PLUGIN_VERSION.zip.sha256" ] || { echo "::error::Missing plugin/dist/shipcove-receiver-$PLUGIN_VERSION.zip.sha256"; exit 1; }
           [ -f "docs/release-notes/$TAG.md" ] || { echo "::error::Missing docs/release-notes/$TAG.md"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
             echo "::error::Tag $TAG already exists"; exit 1
@@ -76,7 +76,7 @@ jobs:
       - name: Download the Windows installer from CI
         uses: actions/download-artifact@v4
         with:
-          name: wpship-windows-installer
+          name: shipcove-windows-installer
           path: artifacts/installer
           run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -84,7 +84,7 @@ jobs:
       - name: Download the Linux packages from CI
         uses: actions/download-artifact@v4
         with:
-          name: wpship-linux-packages
+          name: shipcove-linux-packages
           path: artifacts/linux
           run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -92,7 +92,7 @@ jobs:
       - name: Download the plugin ZIP from CI
         uses: actions/download-artifact@v4
         with:
-          name: wpship-receiver-plugin
+          name: shipcove-receiver-plugin
           path: artifacts/plugin
           run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -104,24 +104,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          EXE="artifacts/installer/WPShip-Setup-$APP_VERSION.exe"
+          EXE="artifacts/installer/Shipcove-Setup-$APP_VERSION.exe"
           [ -f "$EXE" ] || { echo "::error::$EXE not found in the CI artifact"; ls -la artifacts/installer; exit 1; }
           cp "$EXE" out/
-          DEB="WPShip-$APP_VERSION-amd64.deb"
-          APPIMAGE="WPShip-$APP_VERSION-x86_64.AppImage"
+          DEB="Shipcove-$APP_VERSION-amd64.deb"
+          APPIMAGE="Shipcove-$APP_VERSION-x86_64.AppImage"
           for f in "$DEB" "$APPIMAGE"; do
             [ -f "artifacts/linux/$f" ] || { echo "::error::$f not found in the CI artifact"; ls -la artifacts/linux; exit 1; }
             cp "artifacts/linux/$f" out/
           done
           chmod +x "out/$APPIMAGE"
-          PLUGIN="wpship-receiver-$PLUGIN_VERSION.zip"
-          cp artifacts/plugin/wpship-receiver.zip "out/$PLUGIN"
+          PLUGIN="shipcove-receiver-$PLUGIN_VERSION.zip"
+          cp artifacts/plugin/shipcove-receiver.zip "out/$PLUGIN"
           EXPECTED=$(awk '{print $1}' "plugin/dist/$PLUGIN.sha256")
           ACTUAL=$(sha256sum "out/$PLUGIN" | awk '{print $1}')
           if [ "$EXPECTED" != "$ACTUAL" ]; then
             echo "::error::Plugin ZIP checksum $ACTUAL does not match the committed $EXPECTED"; exit 1
           fi
-          (cd out && sha256sum "WPShip-Setup-$APP_VERSION.exe" "$DEB" "$APPIMAGE" "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
+          (cd out && sha256sum "Shipcove-Setup-$APP_VERSION.exe" "$DEB" "$APPIMAGE" "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
 
       - name: Create the tag and publish the release
         env:
@@ -133,7 +133,7 @@ jobs:
           gh release create "$TAG" out/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "WPShip $TAG" \
+            --title "Shipcove $TAG" \
             --notes-file "docs/release-notes/$TAG.md" \
             "${FLAGS[@]}"
 

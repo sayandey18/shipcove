@@ -1,4 +1,4 @@
-// Drives the real WPShip desktop app (app/, built with `npm run build`) the way
+// Drives the real Shipcove desktop app (app/, built with `npm run build`) the way
 // a person would: add the target host by pasting the connection string, pick
 // the Studio site, press "Publish to live site", confirm, and later roll back from
 // History. Used by `node e2e/run.mjs --via-app`, so every check in checks.mjs
@@ -98,7 +98,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
   const armOutcome = (win, timeoutMs) =>
     win.evaluate((t) => {
       window.__e2eOutcome = new Promise((resolve) => {
-        const stop = window.wpship.onRunMessage((m) => {
+        const stop = window.shipcove.onRunMessage((m) => {
           if (m.kind === 'finished') {
             stop();
             resolve(m.outcome);
@@ -109,10 +109,10 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     }, timeoutMs);
 
   async function ensureTarget(win, snap, credentials) {
-    const info = await win.evaluate(() => window.wpship.appInfo());
+    const info = await win.evaluate(() => window.shipcove.appInfo());
     if (!info.ok || !info.value.engine.wired) throw new Error(`app reports the engine is not wired: ${JSON.stringify(info)}`);
     if (!info.value.storage.available) throw new Error('app reports secure storage is unavailable (no unlocked keyring?)');
-    let targets = await win.evaluate(() => window.wpship.listTargets());
+    let targets = await win.evaluate(() => window.shipcove.listTargets());
     if (!targets.ok) throw new Error(`listTargets: ${JSON.stringify(targets)}`);
     if (targets.value.length === 0) {
       await win.getByRole('button', { name: 'Target hosts', exact: true }).click();
@@ -128,14 +128,14 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       await snap('add-target');
       await win.getByRole('button', { name: 'Save target' }).click();
       await win.waitForTimeout(800);
-      targets = await win.evaluate(() => window.wpship.listTargets());
+      targets = await win.evaluate(() => window.shipcove.listTargets());
       if (!targets.ok || targets.value.length !== 1) throw new Error(`target was not saved: ${JSON.stringify(targets)}`);
       const t = targets.value[0];
       if ('secret' in t || 'secretEnc' in t) throw new Error('the shared secret reached the app window');
       if (t.productionUrl.replace(/\/$/, '') !== credentials.url.replace(/\/$/, '') || t.keyId !== credentials.keyId) {
         throw new Error(`pasted connection string filled the wrong values: ${t.productionUrl} ${t.keyId}`);
       }
-      const test = await win.evaluate((id) => window.wpship.testTarget(id), t.id);
+      const test = await win.evaluate((id) => window.shipcove.testTarget(id), t.id);
       await snap('target-tested');
       if (!test.ok) throw new Error(`Test connection failed: ${JSON.stringify(test.error)}`);
     }

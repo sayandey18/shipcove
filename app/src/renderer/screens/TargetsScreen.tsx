@@ -12,8 +12,8 @@ import type { AppErrorPayload, TargetInput, TargetPublic } from '../../shared/ty
 
 type Editing = { mode: 'create' } | { mode: 'edit'; target: TargetPublic };
 
-const TIP_KEY = 'wpship.pluginTipHidden';
-const NOT_A_STRING = 'This is not a WPShip connection string. It starts with "wpship1.".';
+const TIP_KEY = 'shipcove.pluginTipHidden';
+const NOT_A_STRING = 'This is not a Shipcove connection string. It starts with "shipcove1.".';
 
 export function TargetsScreen() {
   const { targets, refreshTargets, info, run, targetsIntent, clearTargetsIntent } = useStore();
@@ -67,7 +67,7 @@ export function TargetsScreen() {
     <div>
       <PageHeader
         title="Target hosts"
-        description={`Production WordPress sites running the WPShip receiver plugin. Secrets are encrypted with ${secretProtection(info.data?.platform)} and never shown again after you save them.`}
+        description={`Production WordPress sites running the Shipcove receiver plugin. Secrets are encrypted with ${secretProtection(info.data?.platform)} and never shown again after you save them.`}
         actions={
           !empty && (
             <Button variant="primary" icon={Plus} onClick={() => setEditing({ mode: 'create' })} disabled={anyTesting}>
@@ -90,7 +90,7 @@ export function TargetsScreen() {
               </>
             }
           >
-            Save the plugin ZIP, upload it in WordPress under Plugins › Add New › Upload Plugin, activate it, then create an access key under Settings › WPShip.
+            Save the plugin ZIP, upload it in WordPress under Plugins › Add New › Upload Plugin, activate it, then create an access key under Settings › Shipcove.
           </Alert>
         )}
         <PluginSaveResult saved={plugin.saved} error={plugin.error} />
@@ -114,7 +114,7 @@ export function TargetsScreen() {
               </>
             }
           >
-            Install the WPShip receiver plugin on your live WordPress site, then add its URL, key ID and secret here.
+            Install the Shipcove receiver plugin on your live WordPress site, then add its URL, key ID and secret here.
           </EmptyState>
         ) : (
           <ul className="space-y-4">
@@ -413,7 +413,7 @@ function TargetForm({
     >
       {isCreate && !storageOk && (
         <Alert tone="warning" title="Secure storage isn't available" className="mb-4">
-          WPShip can't encrypt the secret on this computer, so it can't save a new target.
+          Shipcove can't encrypt the secret on this computer, so it can't save a new target.
           {secureStorageFix(platform) ? ` ${secureStorageFix(platform)}` : ''}
         </Alert>
       )}
@@ -462,7 +462,7 @@ function TargetForm({
           spellCheck={false}
           help={
             <>
-              Shown when you create an access key under Settings › WPShip, for example <span className="font-mono">wpk_3f9a1c2b7d4e5f60</span>.
+              Shown when you create an access key under Settings › Shipcove, for example <span className="font-mono">wpk_3f9a1c2b7d4e5f60</span>.
             </>
           }
         />
@@ -509,7 +509,7 @@ function PasteBox({ error, pasting, onPaste, onPasteText }: { error?: string; pa
       <div className="min-w-0 flex-1">
         <p className="text-body font-semibold text-ink">Paste the connection string</p>
         <p className="mt-0.5 text-body text-ink-2">
-          Copy the <span className="font-mono text-small">wpship1.…</span> string from Settings › WPShip on the production site. We'll fill in the fields below.
+          Copy the <span className="font-mono text-small">shipcove1.…</span> string from Settings › Shipcove on the production site. We'll fill in the fields below.
         </p>
         {error && (
           <p role="alert" className="mt-1.5 flex items-center gap-1.5 text-small text-danger-ink">

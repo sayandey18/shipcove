@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { WpshipClient, sign } from './client.mjs';
+import { ShipcoveClient, sign } from './client.mjs';
 import { tamperPackage } from './tamper.mjs';
 
 const OLD_HOST = 'localhost:8881';
@@ -93,7 +93,7 @@ export async function runChecks(ctx, checks) {
   check('active theme matches Studio', after.options.template === source.options.template && after.options.stylesheet === source.options.stylesheet, `${after.options.template}/${after.options.stylesheet}`);
   check('child theme files arrived intact', after.files.child_theme_functions_sha256 === source.files.child_theme_functions_sha256);
   check('permalink structure matches Studio', after.options.permalink_structure === source.options.permalink_structure);
-  check('custom plugin files present and active', after.files.fixture_plugin_present && after.options.active_plugins.includes('wpship-e2e-fixture/wpship-e2e-fixture.php'), after.options.active_plugins.join(', '));
+  check('custom plugin files present and active', after.files.fixture_plugin_present && after.options.active_plugins.includes('shipcove-e2e-fixture/shipcove-e2e-fixture.php'), after.options.active_plugins.join(', '));
   check('receiver plugin still active after deploy', after.options.active_plugins.includes(receiverBasename), receiverBasename);
   check('posts and pages match Studio exactly', sameJson(postSet(after), postSet(source)), `target: ${postSet(after).length}, source: ${postSet(source).length}`);
   check('production-only post was replaced', !after.posts.some((p) => p.title === 'Production-only post'));
@@ -139,7 +139,7 @@ export async function runChecks(ctx, checks) {
   const books = httpsGet(`${targetUrl}/books/`, caFile);
   check('custom post type archive resolves with no manual flush', books.status === 200 && books.body.toString().includes('Studio Field Guide'), `HTTP ${books.status}`);
   const htaccess = ctx.readHtaccess('/var/www/html');
-  check('.htaccess gets the WordPress block and keeps the host\'s own rules', htaccess.includes('# BEGIN WordPress') && htaccess.includes('RewriteBase /') && htaccess.includes('X-WPShip-E2E-Custom'), htaccess.split('\n').filter((l) => /BEGIN|RewriteBase/.test(l)).join(' | '));
+  check('.htaccess gets the WordPress block and keeps the host\'s own rules', htaccess.includes('# BEGIN WordPress') && htaccess.includes('RewriteBase /') && htaccess.includes('X-Shipcove-E2E-Custom'), htaccess.split('\n').filter((l) => /BEGIN|RewriteBase/.test(l)).join(' | '));
   if (big) {
     const file = httpsGet(`${targetUrl}/wp-content/uploads/${big.file}`, caFile);
     check('large media file served over HTTPS byte for byte', file.status === 200 && sha256(file.body) === big.sha256, `HTTP ${file.status}`);
@@ -148,7 +148,7 @@ export async function runChecks(ctx, checks) {
   // ------------------------------------------------------------- negatives
   // Run with an independent protocol client so a bug shared by the engine's
   // signer and the plugin's verifier can't make these pass.
-  const client = new WpshipClient({ ...credentials, caFile });
+  const client = new ShipcoveClient({ ...credentials, caFile });
   const unchangedSince = (name, ref) => {
     const snap = ctx.snapshot(name);
     return sameJson(postSet(snap), postSet(ref)) && snap.options.blogdescription === ref.options.blogdescription && sameJson(snap.files.plugins, ref.files.plugins);
@@ -159,21 +159,21 @@ export async function runChecks(ctx, checks) {
   try {
     const ok = await client.request('GET', '/status');
     check('signed status request is accepted', ok.status === 200 && ok.data.protocol === 1, `HTTP ${ok.status}`);
-    expectRefused('wrong HMAC secret is refused', await client.request('GET', '/status', { overrides: { secret: 'x'.repeat(43) } }), 401, 'wpship_bad_signature');
-    expectRefused('unknown key ID is refused', await client.request('GET', '/status', { overrides: { keyId: 'wpk_0000000000000000' } }), 401, 'wpship_bad_key');
-    expectRefused('stale timestamp is refused', await client.request('GET', '/status', { overrides: { timestamp: Math.floor(Date.now() / 1000) - 3600 } }), 401, 'wpship_clock_skew');
+    expectRefused('wrong HMAC secret is refused', await client.request('GET', '/status', { overrides: { secret: 'x'.repeat(43) } }), 401, 'shipcove_bad_signature');
+    expectRefused('unknown key ID is refused', await client.request('GET', '/status', { overrides: { keyId: 'wpk_0000000000000000' } }), 401, 'shipcove_bad_key');
+    expectRefused('stale timestamp is refused', await client.request('GET', '/status', { overrides: { timestamp: Math.floor(Date.now() / 1000) - 3600 } }), 401, 'shipcove_clock_skew');
     const nonce = `e2e-replay-${Date.now()}`;
     const first = await client.request('GET', '/status', { overrides: { nonce } });
     const second = await client.request('GET', '/status', { overrides: { nonce } });
-    check('replayed request is refused', first.status === 200 && second.status === 401 && second.data?.code === 'wpship_replay', `first HTTP ${first.status}, replay HTTP ${second.status} ${second.data?.code || ''}`);
+    check('replayed request is refused', first.status === 200 && second.status === 401 && second.data?.code === 'shipcove_replay', `first HTTP ${first.status}, replay HTTP ${second.status} ${second.data?.code || ''}`);
     // A signed request whose body was changed after signing.
     const forged = await client.request('POST', '/deployments', {
       json: { manifest: {}, totalSize: 1, sha256: '0'.repeat(64) },
-      overrides: { signature: sign({ secret: credentials.secret, method: 'POST', path: '/wpship/v1/deployments', timestamp: Math.floor(Date.now() / 1000), nonce: 'e2e-forged-body-nonce', body: Buffer.from('{}') }), nonce: 'e2e-forged-body-nonce' },
+      overrides: { signature: sign({ secret: credentials.secret, method: 'POST', path: '/shipcove/v1/deployments', timestamp: Math.floor(Date.now() / 1000), nonce: 'e2e-forged-body-nonce', body: Buffer.from('{}') }), nonce: 'e2e-forged-body-nonce' },
     });
-    expectRefused('request body changed after signing is refused', forged, 401, 'wpship_bad_signature');
-    const insecure = ctx.httpInsideTarget('/wp-json/wpship/v1/status');
-    check('plain HTTP is refused', insecure.status === 403 && insecure.code === 'wpship_https_required', `HTTP ${insecure.status} ${insecure.code || ''}`);
+    expectRefused('request body changed after signing is refused', forged, 401, 'shipcove_bad_signature');
+    const insecure = ctx.httpInsideTarget('/wp-json/shipcove/v1/status');
+    check('plain HTTP is refused', insecure.status === 403 && insecure.code === 'shipcove_https_required', `HTTP ${insecure.status} ${insecure.code || ''}`);
   } catch (err) {
     check('authentication negative cases ran', false, String(err.message || err));
   }
@@ -188,7 +188,7 @@ export async function runChecks(ctx, checks) {
         const res = await client.upload(file, pkg.manifest, kind === 'flip-byte' ? { sha256Override: pkg.sha256 } : {});
         // Only a refusal for the right reason counts: a rate limit or a busy
         // server means the case did not really run.
-        const VALIDATION = ['wpship_checksum_mismatch', 'wpship_invalid_package', 'wpship_bad_manifest', 'wpship_missing_chunks', 'wpship_bad_chunk'];
+        const VALIDATION = ['shipcove_checksum_mismatch', 'shipcove_invalid_package', 'shipcove_bad_manifest', 'shipcove_missing_chunks', 'shipcove_bad_chunk'];
         let refused = false;
         let detail = '';
         if (res.init.status !== 201) {

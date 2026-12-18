@@ -10,10 +10,10 @@ here so Claude Code loads it automatically:
 - Before any UI work, read [DESIGN.md](DESIGN.md).
 - Project skills live in `.claude/skills/`. Load the one that matches the job
   before starting it:
-  - `cut-release`: publish a new WPShip version.
+  - `cut-release`: publish a new Shipcove version.
   - `build-plugin-zip`: change the receiver plugin, bump its version and
     rebuild the committed ZIP.
-  - `add-rest-endpoint`: add or change a `wpship/v1` route on both sides of
+  - `add-rest-endpoint`: add or change a `shipcove/v1` route on both sides of
     the wire.
   - `safe-db-change`: change how the database is imported, replaced, backed up
     or swapped.

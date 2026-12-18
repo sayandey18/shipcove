@@ -1,18 +1,18 @@
-# WPShip wire protocol (v1)
+# Shipcove wire protocol (v1)
 
-This document is the contract between the WPShip desktop engine (`/engine`, `/app`)
-and the WPShip Receiver WordPress plugin (`/plugin`). Anything not written here is
+This document is the contract between the Shipcove desktop engine (`/engine`, `/app`)
+and the Shipcove Receiver WordPress plugin (`/plugin`). Anything not written here is
 not part of the contract. Changes bump the version line at the end of this file.
 
 - Protocol version: **1**
-- REST namespace: **`wpship/v1`**
+- REST namespace: **`shipcove/v1`**
 - Package schema version: **1**
 
 ---
 
 ## 1. Connecting to a site
 
-The plugin adds **Settings → WPShip** to wp-admin. An administrator creates an
+The plugin adds **Settings → Shipcove** to wp-admin. An administrator creates an
 access key there. The key is shown **once** as three values and as one
 connection string:
 
@@ -21,7 +21,7 @@ connection string:
 | Site URL | `https://example.com` | The site's `home` URL. |
 | Key ID | `wpk_3f9a1c2b7d4e5f60` | Public identifier, `wpk_` + 16 lowercase hex. |
 | Secret | `Zt0…` | 43 chars, base64url (32 random bytes). Never sent over the wire. |
-| Connection string | `wpship1.eyJ1cmwiOi…` | `wpship1.` + base64url(JSON `{"v":1,"url":…,"keyId":…,"secret":…}`), no padding. |
+| Connection string | `shipcove1.eyJ1cmwiOi…` | `shipcove1.` + base64url(JSON `{"v":1,"url":…,"keyId":…,"secret":…}`), no padding. |
 
 The app should accept either the connection string or the three fields, and must
 store the secret encrypted (e.g. Windows DPAPI / Electron `safeStorage`).
@@ -32,18 +32,18 @@ keys stop working and must be re-created. Keys can be revoked in wp-admin.
 
 ### Locating the API
 
-Base URL: `{siteUrl}/wp-json/wpship/v1`.
+Base URL: `{siteUrl}/wp-json/shipcove/v1`.
 If the site has plain permalinks, `/wp-json/` returns 404; the client then uses
-`{siteUrl}/?rest_route=/wpship/v1/...`. The signed PATH (below) is identical in
+`{siteUrl}/?rest_route=/shipcove/v1/...`. The signed PATH (below) is identical in
 both cases.
 
 ### HTTPS
 
 The plugin refuses every API call that does not arrive over HTTPS
-(`403 wpship_https_required`), unless the site defines
-`define('WPSHIP_ALLOW_INSECURE', true);` in `wp-config.php` (local testing only).
+(`403 shipcove_https_required`), unless the site defines
+`define('SHIPCOVE_ALLOW_INSECURE', true);` in `wp-config.php` (local testing only).
 Behind a TLS-terminating proxy that hides HTTPS from PHP, define
-`WPSHIP_TRUST_FORWARDED_PROTO` to trust `X-Forwarded-Proto: https`.
+`SHIPCOVE_TRUST_FORWARDED_PROTO` to trust `X-Forwarded-Proto: https`.
 
 ---
 
@@ -53,10 +53,10 @@ Every request (including `GET /status`) carries four headers:
 
 | Header | Value |
 |---|---|
-| `X-WPShip-Key` | Key ID |
-| `X-WPShip-Timestamp` | Unix time in seconds (integer, UTC) |
-| `X-WPShip-Nonce` | 16–64 chars of `[A-Za-z0-9_-]`, unique per request (use 24+ random bytes, base64url) |
-| `X-WPShip-Signature` | lowercase hex `HMAC-SHA256(secret, stringToSign)` |
+| `X-Shipcove-Key` | Key ID |
+| `X-Shipcove-Timestamp` | Unix time in seconds (integer, UTC) |
+| `X-Shipcove-Nonce` | 16–64 chars of `[A-Za-z0-9_-]`, unique per request (use 24+ random bytes, base64url) |
+| `X-Shipcove-Signature` | lowercase hex `HMAC-SHA256(secret, stringToSign)` |
 
 The HMAC key is the **secret string exactly as displayed** (its ASCII bytes; do
 not base64-decode it).
@@ -67,20 +67,20 @@ stringToSign = METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + h
 
 - `METHOD`: upper-case HTTP method as the server routes it (`GET`, `POST`, `PUT`, `DELETE`).
   Do not use `X-HTTP-Method-Override`; if you do, sign the overridden method.
-- `PATH`: the REST route, starting with `/wpship/v1`, **without** `/wp-json`, without
-  query string, exactly as in the endpoint table, e.g. `/wpship/v1/deployments/01j…/chunks/3`.
+- `PATH`: the REST route, starting with `/shipcove/v1`, **without** `/wp-json`, without
+  query string, exactly as in the endpoint table, e.g. `/shipcove/v1/deployments/01j…/chunks/3`.
   No endpoint takes a security-relevant query parameter.
 - `TIMESTAMP`, `NONCE`: the header values, verbatim.
 - `body`: the exact raw bytes of the request body. Empty body → `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
 
 Server rules:
 
-- Timestamp must be within **±300 s** of server time, else `401 wpship_clock_skew`
+- Timestamp must be within **±300 s** of server time, else `401 shipcove_clock_skew`
   (the error data includes `serverTime` so the client can report the skew).
-- Each nonce is accepted once per key within the skew window, else `401 wpship_replay`.
+- Each nonce is accepted once per key within the skew window, else `401 shipcove_replay`.
 - Signatures are compared in constant time (`hash_equals`).
-- Unknown/revoked key → `401 wpship_bad_key`; wrong signature → `401 wpship_bad_signature`.
-- Rate limits: 30 failed authentications per IP per 5 minutes → `429 wpship_rate_limited`
+- Unknown/revoked key → `401 shipcove_bad_key`; wrong signature → `401 shipcove_bad_signature`.
+- Rate limits: 30 failed authentications per IP per 5 minutes → `429 shipcove_rate_limited`
   for 15 minutes. 1200 authenticated requests per key per minute → `429`.
   `429` responses include a `Retry-After` header.
 
@@ -92,12 +92,15 @@ Test vector (use it to check a client implementation):
 ```
 secret    cPTR-0rHUg1_yAjM2wEbbcjXWWIOJB2fXKTrTbKNBfg
 method    POST
-path      /wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0
+path      /shipcove/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0
 timestamp 1797257733
 nonce     abcdefghijklmnopqrstuvwx
 body      hello            (5 bytes, no newline)
-signature 2433e65e342b31258aa6867293bd08e263beedb3723ed6f55c903526675abd6f
+signature 1563e44f72e3b44b7dcd853cfdad77b8e881898045f25afc91ff8925cac2ee8e
 ```
+
+The same request signed with the old path `/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0`
+(see §8) gives `2433e65e342b31258aa6867293bd08e263beedb3723ed6f55c903526675abd6f`.
 
 The server checks the signature once per HTTP request. (WordPress runs a
 route's permission check again while it builds the `Allow` response header;
@@ -109,11 +112,11 @@ replay or a failure.)
 Standard WordPress REST errors:
 
 ```json
-{ "code": "wpship_bad_signature", "message": "Human readable text.", "data": { "status": 401 } }
+{ "code": "shipcove_bad_signature", "message": "Human readable text.", "data": { "status": 401 } }
 ```
 
-All plugin error codes start with `wpship_`. A `401`/`403` whose code does **not**
-start with `wpship_` means something in front of the plugin (security plugin,
+All plugin error codes start with `shipcove_`. A `401`/`403` whose code does **not**
+start with `shipcove_` means something in front of the plugin (security plugin,
 WAF, basic auth) rejected the call. A 404 with code `rest_no_route` means the
 plugin is not installed or not active.
 
@@ -121,7 +124,7 @@ plugin is not installed or not active.
 
 ## 3. Endpoints
 
-All paths below are relative to the namespace root `/wpship/v1`.
+All paths below are relative to the namespace root `/shipcove/v1`.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -141,7 +144,7 @@ All paths below are relative to the namespace root `/wpship/v1`.
 
 ```json
 {
-  "plugin": "wpship-receiver", "pluginVersion": "1.0.0", "protocol": 1,
+  "plugin": "shipcove-receiver", "pluginVersion": "1.0.0", "protocol": 1,
   "siteUrl": "https://example.com", "wpVersion": "6.7.1", "phpVersion": "8.2.12",
   "db": { "server": "MariaDB", "version": "10.11.6", "charset": "utf8mb4" },
   "https": true,
@@ -193,20 +196,20 @@ Response `201`:
   "expiresAt": "2026-12-15T10:00:00Z" }
 ```
 
-Errors: `409 wpship_busy` if another job is uploading/uploaded/applying (a job
+Errors: `409 shipcove_busy` if another job is uploading/uploaded/applying (a job
 with no activity for 60 minutes is cancelled automatically and does not count);
-`413 wpship_too_large`; `400 wpship_bad_manifest`; `507 wpship_disk_full`.
+`413 shipcove_too_large`; `400 shipcove_bad_manifest`; `507 shipcove_disk_full`.
 
 ### 3.3 `PUT|POST /deployments/{id}/chunks/{n}`
 
 - Body: raw bytes, `Content-Type: application/octet-stream`.
 - `n` is 0-based. Every chunk is exactly `chunkSize` bytes except the last, which is
-  `totalSize - chunkSize*(totalChunks-1)`. Wrong length → `400 wpship_bad_chunk`.
+  `totalSize - chunkSize*(totalChunks-1)`. Wrong length → `400 shipcove_bad_chunk`.
 - Chunks may be sent in any order and in parallel (max 3 in flight recommended).
   Re-sending a chunk overwrites it (idempotent).
 - The signature already covers `sha256(body)`, so each chunk's integrity is verified.
 - Some hosts block `PUT`; the same route accepts `POST`. Clients should try `PUT`
-  and fall back to `POST` on `405`/`403` without a `wpship_` code.
+  and fall back to `POST` on `405`/`403` without a `shipcove_` code.
 
 Response `200`: `{ "chunk": 3, "receivedChunks": 4, "totalChunks": 7 }`
 
@@ -219,8 +222,8 @@ validates the package structure (§5). Response `200`:
 { "id": "…", "status": "uploaded", "warnings": ["Skipping wp-content/db.php (SQLite drop-in)"] }
 ```
 
-Errors: `400 wpship_missing_chunks` (data: `missing: [n…]`), `400 wpship_checksum_mismatch`,
-`422 wpship_invalid_package` (data: `problems: [string…]`). A package that fails
+Errors: `400 shipcove_missing_chunks` (data: `missing: [n…]`), `400 shipcove_checksum_mismatch`,
+`422 shipcove_invalid_package` (data: `problems: [string…]`). A package that fails
 validation moves the job to `failed`; start a new deployment.
 
 ### 3.5 `POST /deployments/{id}/apply`
@@ -257,7 +260,7 @@ Steps of a deploy, in order (names are stable, use them for UI):
 | `preflight` | Re-hash the package, check disk space and DB privileges | No |
 | `extract` | Extract `wp-content/` into a staging dir, verifying every SHA-256 | No |
 | `db_import` | Import `database.sql` into temporary tables (`wpt<6 chars>_` prefix) | No |
-| `db_prepare` | Rename prefixed keys, carry over WPShip settings, fix plugins list | No |
+| `db_prepare` | Rename prefixed keys, carry over Shipcove settings, fix plugins list | No |
 | `db_replace` | Serialization-safe search/replace source URL → production URL | No |
 | `backup_db` | Dump the current production tables to a SQL file | No |
 | `swap` | Maintenance on; move current dirs to the backup, move staged dirs in; atomic `RENAME TABLE` swap; maintenance off | **Yes**, a few seconds |
@@ -317,7 +320,7 @@ A rollback restores the database exactly: production tables that were created
 after the backup was taken (for example by the deployment being undone) are
 removed, along with the restored tables being put back.
 
-Errors: `409 wpship_busy`, `410 wpship_backup_gone`, `409 wpship_bad_state`.
+Errors: `409 shipcove_busy`, `410 shipcove_backup_gone`, `409 shipcove_bad_state`.
 
 ### 3.9 `DELETE /deployments/{id}`
 
@@ -358,7 +361,7 @@ Directory entries (names ending in `/`) are optional.
 ```json
 {
   "schemaVersion": 1,
-  "generator": "wpship-engine/0.1.0",
+  "generator": "shipcove-engine/0.1.0",
   "createdAt": "2026-12-14T09:58:00Z",
   "sourceUrl": "http://localhost:8881",
   "wpVersion": "6.7.1",
@@ -413,7 +416,7 @@ The server decides per path:
 | `wp-content/{themes,plugins,mu-plugins,uploads,languages,fonts}/**` | Deployed. Each of these directories present in the package **replaces** the production directory as a whole. Directories absent from the package are left untouched. |
 | `wp-content/index.php` | Deployed |
 | `wp-content/db.php`, `object-cache.php`, `advanced-cache.php`, `wp-content/database/**`, `wp-content/cache/**`, `wp-content/upgrade/**` | Skipped with a warning (SQLite drop-in, caches) |
-| `wp-content/plugins/wpship-receiver/**`, `wp-content/mu-plugins/wpship-*.php` | Skipped; the production copy is always kept |
+| `wp-content/plugins/shipcove-receiver/**`, `wp-content/mu-plugins/shipcove-*.php` | Skipped; the production copy is always kept |
 | `wp-content/plugins/sqlite-database-integration/**` | Deployed, but removed from `active_plugins` (see §6.3) |
 | `.php .phtml .php3-8 .phar .pht .phps .shtml .cgi .pl .py .sh .asp .aspx .jsp` files, `.htaccess`, `.user.ini`, `web.config` under `uploads/`, `languages/` or `fonts/` | Skipped with a warning (no executable code in media) |
 | any other `wp-content/<name>` | Skipped with a warning |
@@ -425,12 +428,12 @@ The engine should exclude what is skipped anyway, to keep packages small.
 
 | Limit | Default | Constant |
 |---|---|---|
-| Package (zip) size | 2 GiB | `WPSHIP_MAX_PACKAGE_BYTES` |
-| Total uncompressed size | 8 GiB | `WPSHIP_MAX_UNCOMPRESSED_BYTES` |
-| Number of entries | 200 000 | `WPSHIP_MAX_ENTRIES` |
+| Package (zip) size | 2 GiB | `SHIPCOVE_MAX_PACKAGE_BYTES` |
+| Total uncompressed size | 8 GiB | `SHIPCOVE_MAX_UNCOMPRESSED_BYTES` |
+| Number of entries | 200 000 | `SHIPCOVE_MAX_ENTRIES` |
 | Compression ratio of an entry > 1 MiB | 200:1 | – |
-| One SQL statement | 16 MiB (and below `max_allowed_packet`) | `WPSHIP_MAX_SQL_STATEMENT_BYTES` |
-| Upload chunk size | min(8 MiB, ½ `post_max_size`), at least 256 KiB | `WPSHIP_CHUNK_BYTES` |
+| One SQL statement | 16 MiB (and below `max_allowed_packet`) | `SHIPCOVE_MAX_SQL_STATEMENT_BYTES` |
+| Upload chunk size | min(8 MiB, ½ `post_max_size`), at least 256 KiB | `SHIPCOVE_CHUNK_BYTES` |
 
 ---
 
@@ -472,8 +475,8 @@ accepts this subset (anything else fails the job before production is touched):
   `_binary`/`_utf8mb4` introducer), numbers, `NULL`, `TRUE`/`FALSE`, `0x…`, `X'…'`, `b'…'`.
   `REPLACE INTO` is accepted with the same rules. No `SELECT`, `ON DUPLICATE KEY`, functions or expressions.
 - Every table name must be back-quoted and start with `manifest.tablePrefix`.
-  The plugin's own tables (`<prefix>wpship_jobs`, `_log`, `_nonces`, `_hits`) are
-  skipped if present; any other table, even one named `<prefix>wpship_something`,
+  The plugin's own tables (`<prefix>shipcove_jobs`, `_log`, `_nonces`, `_hits`) are
+  skipped if present; any other table, even one named `<prefix>shipcove_something`,
   is imported like the rest.
 
 Use the `utf8mb4` charset. Keep each `INSERT` below ~1 MiB (the hard cap is
@@ -520,12 +523,12 @@ Afterwards `siteurl` and `home` are set to the production values.
 ### 6.3 Settings kept from production
 
 - The production `wp-config.php` is never touched.
-- The plugin's own options are copied into the new options table: `wpship_keys`
-  (access keys), `wpship_data_dir` and `wpship_db_version`. Every other option,
-  including any other option whose name starts with `wpship_`, comes from the package.
+- The plugin's own options are copied into the new options table: `shipcove_keys`
+  (access keys), `shipcove_data_dir` and `shipcove_db_version`. Every other option,
+  including any other option whose name starts with `shipcove_`, comes from the package.
 - `active_plugins` gets the receiver added and `sqlite-database-integration/load.php` removed.
 - `rewrite_rules` is deleted, and at the end of the job (deploy and rollback) the
-  plugin leaves the option `wpship_flush_rewrite`. The next request to the site,
+  plugin leaves the option `shipcove_flush_rewrite`. The next request to the site,
   normally the client's `GET /deployments/{id}` right after the job, runs the new
   site's plugins and theme; on `wp_loaded` it takes that option (once) and does a
   full permalink flush, as *Settings → Permalinks → Save Changes* does: the
@@ -547,7 +550,7 @@ exist in production.
 On a deployment, production tables with the production prefix that the package
 does not contain are left in place (logged). On a rollback they are removed (see
 §3.8), because the backup is an exact copy. The plugin's own four tables
-(`<prefix>wpship_jobs`, `_log`, `_nonces`, `_hits`) are never touched.
+(`<prefix>shipcove_jobs`, `_log`, `_nonces`, `_hits`) are never touched.
 
 ---
 
@@ -557,26 +560,80 @@ Before `swap`, the server dumps every production table with the production prefi
 (except its own) to a SQL file. During `swap` the replaced `wp-content`
 directories are moved (not copied) into the backup. A backup is therefore
 "the database dump + the old directories". The 3 most recent backups are kept
-(`WPSHIP_KEEP_BACKUPS`), counting the backup of the job that just finished;
+(`SHIPCOVE_KEEP_BACKUPS`), counting the backup of the job that just finished;
 older ones are deleted after each successful job, as are
 failed/cancelled job files and uploads idle for 24 hours.
 
-Storage location: `WPSHIP_DATA_DIR` if defined; otherwise `../private/wpship`
+Storage location: `SHIPCOVE_DATA_DIR` if defined; otherwise `../private/shipcove`
 next to the WordPress root when that directory exists and is on the same
 filesystem (the `private` folder that Plesk and some other panels create is outside the
 web root). A site installed
 in a subfolder of the document root gets its own folder there instead,
-`private/wpship-<folder>-<6 hex>`, so two sites on one domain never share
+`private/shipcove-<folder>-<6 hex>`, so two sites on one domain never share
 backups. Otherwise
-`wp-content/wpship-data-<random>/` protected by `.htaccess`, `web.config` and
+`wp-content/shipcove-data-<random>/` protected by `.htaccess`, `web.config` and
 `index.php`, with dumps stored as `.sql.php` files that start with
 `<?php exit; ?>` so a web server that ignores `.htaccess` (nginx) still cannot
 serve them.
 
 ---
 
+## 8. Old names (WPShip, before the rename)
+
+Shipcove was called WPShip up to app 0.5.0 and plugin 1.0.6. The wire format
+did not change, only names. So that apps and sites on either side of the
+rename keep working, plugin 1.1.0 and app 0.6.0 also accept the old names:
+
+| | Shipcove | Also accepted (WPShip) | Who accepts it |
+|---|---|---|---|
+| REST namespace | `/shipcove/v1` | `/wpship/v1` | plugin: every route is served under both |
+| Auth headers | `X-Shipcove-*` | `X-WPShip-*` | plugin: all four from one family; the new one wins |
+| Path in the string to sign | `/shipcove/v1/…` | `/wpship/v1/…` | plugin: the path as requested (§2) |
+| Connection string prefix | `shipcove1.` | `wpship1.` | app and engine (same payload) |
+| `wp-config.php` constants | `SHIPCOVE_*` | `WPSHIP_*` | plugin; the new name wins |
+| Environment variables | `SHIPCOVE_*` | `WPSHIP_*` | engine CLI, app, installer scripts |
+| Error codes | `shipcove_*` | `wpship_*` | engine reads `wpship_x` as `shipcove_x` |
+
+On `/wpship/v1` the plugin answers with the old names an older app checks:
+`"plugin": "wpship-receiver"` in `GET /status` and error codes that start
+with `wpship_`, at any depth of the body. If WPShip Receiver itself is
+loaded on the same site (loaded before Shipcove Receiver), Shipcove Receiver
+leaves `/wpship/v1` to it.
+
+A Shipcove app does not fall back to `/wpship/v1`: against a site with only
+WPShip Receiver it reports `PLUGIN_NOT_FOUND` and asks for Shipcove Receiver.
+
+**Moving in.** On activation, Shipcove Receiver deactivates WPShip Receiver
+(without running its deactivation code) and copies, without changing or
+deleting the originals: the `wpship_keys` option (merged; a key ID that
+already exists keeps Shipcove's), `wpship_flush_rewrite`, the rows of the
+`wpship_jobs`, `wpship_log`, `wpship_nonces` and `wpship_hits` tables
+(`INSERT IGNORE`, ids kept), the `wpship-maintenance.flag` and
+`wpship-active.flag` files, and each `jobs/<id>` and `backups/<id>`
+folder of the old data folder. Folders are copied to `<id>.migrating` and
+renamed when complete, a few seconds at a time (activation, wp-admin screens,
+the daily cleanup) and never while a job runs. Until a backup is copied, a
+rollback of it answers `409 shipcove_busy`. Progress is kept in the
+`shipcove_legacy_migration` option. The old data folder is not reused, because
+deleting WPShip Receiver deletes it, except when only `WPSHIP_DATA_DIR` is
+set: then both plugins use that folder and nothing is copied.
+
+Access keys are stored encrypted with a key derived from the site's salts and
+the label `wpship-keys-v1`. The label keeps its old name so copied keys
+still decrypt.
+
+The old plugin's tables and options are kept out of backups and swaps like the
+plugin's own (`Shipcove_DB::OWN_TABLES`, `OWN_OPTIONS`), so a publish never
+replaces them, and a package's `plugins/wpship-receiver/` and
+`mu-plugins/wpship-*.php` are skipped like the receiver's own (§4.3).
+
+---
+
 ## Changelog
 
+- **v1, revision 3** (2026-12-18), no wire changes: renamed from WPShip to
+  Shipcove (namespace, headers, connection prefix, error codes); the old names
+  are still accepted (§8). The test vector in §2 now uses `/shipcove/v1`.
 - **v1** (2026-12-14): first version. Changes from the coordinator's draft:
   manifest gains `db.sha256`, `db.bytes` and the `files` object with a separate
   `checksums.sha256`; chunks accept `PUT` or `POST`; `apply` is client-driven
@@ -592,8 +649,8 @@ serve them.
   - Stricter `CREATE TABLE` checks: no generated columns, `CHECK`, expression
     defaults or version comments (§5). Only the plugin's four own tables are skipped.
   - URL followed by a sentence-ending full stop is now replaced (§6.2).
-  - Only `wpship_keys`, `wpship_data_dir` and `wpship_db_version` are kept from
-    production; other `wpship_*` options come from the package (§6.3).
+  - Only `shipcove_keys`, `shipcove_data_dir` and `shipcove_db_version` are kept from
+    production; other `shipcove_*` options come from the package (§6.3).
   - Rollback removes tables created after the backup (§3.8, §6.5).
   - Problems during `cleanup` after go-live are warnings, not a revert (§3.5).
   - Backup retention counts the job that just finished (§7).

@@ -1,13 +1,13 @@
 name: Bug report
-description: Something in WPShip or the WPShip Receiver plugin doesn't work as it should.
+description: Something in Shipcove or the Shipcove Receiver plugin doesn't work as it should.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a problem. Please search [existing issues](https://github.com/sayanmatrix/WPShip/issues?q=is%3Aissue) first, and check [Troubleshooting](https://github.com/sayanmatrix/WPShip/blob/main/docs/TROUBLESHOOTING.md), which lists many errors with a known fix.
+        Thanks for reporting a problem. Please search [existing issues](https://github.com/sayandey18/shipcove/issues?q=is%3Aissue) first, and check [Troubleshooting](https://github.com/sayandey18/shipcove/blob/main/docs/TROUBLESHOOTING.md), which lists many errors with a known fix.
 
-        **This issue is public.** Never paste a connection string (`wpship1.…`), access key, password or private details of your live site. For a security problem, don't describe it here: open an issue that only says you have a security report.
+        **This issue is public.** Never paste a connection string (`shipcove1.…`), access key, password or private details of your live site. For a security problem, don't describe it here: open an issue that only says you have a security report.
   - type: textarea
     id: what-happened
     attributes:
@@ -23,12 +23,12 @@ body:
     id: error
     attributes:
       label: Error message or code
-      description: Copy the error as the app or wp-admin shows it. Codes that start with `wpship_` come from the plugin. Remove any site addresses you don't want to share.
+      description: Copy the error as the app or wp-admin shows it. Codes that start with `shipcove_` come from the plugin. Remove any site addresses you don't want to share.
       render: text
   - type: input
     id: app-version
     attributes:
-      label: WPShip app version
+      label: Shipcove app version
       description: Shown at the bottom of the app's sidebar ("Version …").
       placeholder: "0.3.0"
     validations:
@@ -36,7 +36,7 @@ body:
   - type: input
     id: plugin-version
     attributes:
-      label: WPShip Receiver plugin version
+      label: Shipcove Receiver plugin version
       description: Shown in wp-admin under Plugins.
       placeholder: "1.0.5"
   - type: dropdown

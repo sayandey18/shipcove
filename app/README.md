@@ -1,7 +1,7 @@
-# WPShip desktop app (`/app`)
+# Shipcove desktop app (`/app`)
 
 The desktop app for Windows and Linux you use to publish a WordPress Studio
-site to a live WordPress site that runs the WPShip receiver plugin.
+site to a live WordPress site that runs the Shipcove receiver plugin.
 
 ## What it does
 
@@ -9,7 +9,7 @@ site to a live WordPress site that runs the WPShip receiver plugin.
   computer, plus any folders you add by hand. Studio sites use SQLite; the app
   never assumes MySQL.
 - **Target hosts**: saves any number of production sites (name, https URL,
-  key ID, secret). Paste the plugin's `wpship1.…` connection string to fill
+  key ID, secret). Paste the plugin's `shipcove1.…` connection string to fill
   the form. Secrets are encrypted with Electron `safeStorage` (Windows DPAPI,
   tied to your Windows account; on Linux the desktop keyring through the
   Secret Service, such as GNOME Keyring or KWallet) and never sent back to
@@ -32,8 +32,8 @@ does only after the server says the job completed.
 | Path | What |
 | --- | --- |
 | `src/main/` | Electron main process: window, IPC handlers, encrypted target store, run manager |
-| `src/main/engine/` | The only place the app touches the deployment engine: `adapter.ts` is the contract, `real.ts` maps it onto `@wpship/engine` |
-| `src/preload/` | The typed bridge exposed as `window.wpship` |
+| `src/main/engine/` | The only place the app touches the deployment engine: `adapter.ts` is the contract, `real.ts` maps it onto `@shipcove/engine` |
+| `src/preload/` | The typed bridge exposed as `window.shipcove` |
 | `src/renderer/` | React + Tailwind UI |
 | `src/shared/` | Types, IPC channel names, validation shared by both sides |
 | `test/` | Unit tests (Vitest) |
@@ -56,8 +56,8 @@ does only after the server says the job completed.
 
 ## The engine
 
-The app uses `@wpship/engine` from the `/engine` folder of this repository
-(`"@wpship/engine": "file:../engine"` in devDependencies). esbuild compiles
+The app uses `@shipcove/engine` from the `/engine` folder of this repository
+(`"@shipcove/engine": "file:../engine"` in devDependencies). esbuild compiles
 it into `dist/main/main.cjs`, so the packaged app carries no separate copy.
 Build the engine before the app:
 
@@ -86,15 +86,15 @@ npm run smoke        # launches the built app with a stand-in Studio site, check
 ```
 
 On Linux CI run the smoke test under a virtual display:
-`WPSHIP_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke`.
+`SHIPCOVE_SMOKE_DISABLE_GPU=1 xvfb-run -a npm run smoke`.
 
-Set `WPSHIP_RECEIVER_ZIP=/path/to/wpship-receiver.zip` to test
+Set `SHIPCOVE_RECEIVER_ZIP=/path/to/shipcove-receiver.zip` to test
 "Save plugin ZIP…" in a development build; the packaged app reads it from
 its `resources` folder.
 
 ## Data on disk
 
-In `%APPDATA%\WPShip\` (Electron `userData`):
+In `%APPDATA%\Shipcove\` (Electron `userData`):
 
 - `targets.json`: targets with the secret encrypted (base64 of the
   `safeStorage` output). If the file can't be read it is renamed
@@ -103,4 +103,4 @@ In `%APPDATA%\WPShip\` (Electron `userData`):
 
 Moving `targets.json` to another user or computer (or resetting the Linux
 keyring) makes the secrets unreadable; edit each target and paste the secret
-again. On Linux the files are in `~/.config/WPShip/`.
+again. On Linux the files are in `~/.config/Shipcove/`.

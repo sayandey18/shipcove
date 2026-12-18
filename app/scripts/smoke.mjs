@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = path.join(root, 'screenshots');
 await mkdir(shots, { recursive: true });
-const userData = await mkdtemp(path.join(os.tmpdir(), 'wpship-smoke-'));
+const userData = await mkdtemp(path.join(os.tmpdir(), 'shipcove-smoke-'));
 
 // A stand-in WordPress Studio install: Studio's config.json listing one site folder
 // that looks like WordPress with the SQLite drop-in. The real engine reads it.
-const studioHome = await mkdtemp(path.join(os.tmpdir(), 'wpship-studio-'));
+const studioHome = await mkdtemp(path.join(os.tmpdir(), 'shipcove-studio-'));
 const siteDir = path.join(studioHome, 'bakery');
 await mkdir(path.join(siteDir, 'wp-includes'), { recursive: true });
 await mkdir(path.join(siteDir, 'wp-content', 'database'), { recursive: true });
@@ -32,9 +32,9 @@ await writeFile(
 const args = [root, `--user-data-dir=${userData}`];
 // Chromium refuses its sandbox when run as root (containers, CI); never needed on Windows.
 if (process.platform === 'linux' && process.getuid?.() === 0) args.push('--no-sandbox');
-if (process.env.WPSHIP_SMOKE_DISABLE_GPU) args.push('--disable-gpu');
+if (process.env.SHIPCOVE_SMOKE_DISABLE_GPU) args.push('--disable-gpu');
 // Linux only: e.g. gnome-libsecret, to test with a real keyring instead of basic_text.
-if (process.env.WPSHIP_SMOKE_PASSWORD_STORE) args.push(`--password-store=${process.env.WPSHIP_SMOKE_PASSWORD_STORE}`);
+if (process.env.SHIPCOVE_SMOKE_PASSWORD_STORE) args.push(`--password-store=${process.env.SHIPCOVE_SMOKE_PASSWORD_STORE}`);
 
 const app = await electron.launch({ args, env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1', DEV_CONFIG_DIR: path.join(studioHome, '.studio') } });
 const problems = [];
@@ -51,8 +51,8 @@ try {
   const exposure = await win.evaluate(() => ({
     require: typeof globalThis.require,
     process: typeof globalThis.process,
-    bridge: typeof window.wpship,
-    bridgeKeys: Object.keys(window.wpship ?? {}).sort(),
+    bridge: typeof window.shipcove,
+    bridgeKeys: Object.keys(window.shipcove ?? {}).sort(),
   }));
   if (exposure.require !== 'undefined' || exposure.process !== 'undefined') problems.push(`renderer can reach Node: ${JSON.stringify(exposure)}`);
   if (exposure.bridge !== 'object') problems.push('preload bridge missing');
@@ -64,7 +64,7 @@ try {
   });
   if (!prefs.contextIsolation || prefs.nodeIntegration || !prefs.sandbox) problems.push(`unsafe webPreferences: ${JSON.stringify(prefs)}`);
 
-  const info = await win.evaluate(() => window.wpship.appInfo());
+  const info = await win.evaluate(() => window.shipcove.appInfo());
   console.log('appInfo:', JSON.stringify(info));
   if (!info.ok || !info.value.engine.wired) problems.push('the deployment engine is not wired into this build');
 
@@ -98,14 +98,14 @@ try {
       await win.getByRole('button', { name: 'Save target' }).click();
       await win.waitForTimeout(600);
       
-      const saved = await win.evaluate(() => window.wpship.listTargets());
+      const saved = await win.evaluate(() => window.shipcove.listTargets());
       console.log('targets after save:', JSON.stringify(saved));
       if (!saved.ok) problems.push(`listTargets failed: ${saved.error.message}`);
       else if (info.ok && info.value.storage.available) {
         if (saved.value.length !== 1) problems.push('target was not saved although secure storage is available');
         for (const t of saved.value) if ('secret' in t || 'secretEnc' in t) problems.push('a secret reached the renderer');
         await win.screenshot({ path: path.join(shots, '4-targets-saved.png') });
-        const test = await win.evaluate((id) => window.wpship.testTarget(id), saved.value[0].id);
+        const test = await win.evaluate((id) => window.shipcove.testTarget(id), saved.value[0].id);
         console.log('test connection result:', JSON.stringify(test));
         if (test.ok) problems.push('a connection test to a closed port reported success');
 
@@ -116,8 +116,8 @@ try {
         await win.screenshot({ path: path.join(shots, '6-confirm.png') });
         // Listen before starting, so a fast failure isn't missed.
         await win.evaluate(() => {
-          window.__wpshipOutcome = new Promise((resolve) => {
-            const stop = window.wpship.onRunMessage((m) => {
+          window.__shipcoveOutcome = new Promise((resolve) => {
+            const stop = window.shipcove.onRunMessage((m) => {
               if (m.kind === 'finished') {
                 stop();
                 resolve(m.outcome);
@@ -127,7 +127,7 @@ try {
           });
         });
         await win.getByRole('dialog').getByRole('button', { name: 'Publish now' }).click();
-        const outcome = await win.evaluate(() => window.__wpshipOutcome);
+        const outcome = await win.evaluate(() => window.__shipcoveOutcome);
         console.log('publish outcome:', JSON.stringify(outcome));
         if (outcome.status !== 'failed') problems.push(`publishing to a closed port ended as ${outcome.status}`);
         await win.waitForTimeout(400);

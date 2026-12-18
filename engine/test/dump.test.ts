@@ -7,7 +7,7 @@ import { escapeString, formatValue, quoteIdentifier } from '../src/db/mysql-sql'
 
 let dir: string;
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-dump-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-dump-'));
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });

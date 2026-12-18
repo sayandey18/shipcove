@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { WPShipError } from '../errors';
+import { ShipcoveError } from '../errors';
 import type { SqlValue } from './mysql-sql';
 
 /**
@@ -22,7 +22,7 @@ export async function openSqlite(file: string): Promise<SqliteDb> {
   if (nodeDb) return nodeDb;
   const wasmDb = await trySqlJs(file);
   if (wasmDb) return wasmDb;
-  throw new WPShipError(
+  throw new ShipcoveError(
     'DB_UNSUPPORTED',
     'No SQLite reader is available: this Node/Electron build has no node:sqlite, and sql.js is not installed.',
   );

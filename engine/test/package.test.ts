@@ -18,7 +18,7 @@ const events: EngineEvent[] = [];
 
 beforeAll(async () => {
   site = await makeStudioSite();
-  out = await mkdtemp(path.join(os.tmpdir(), 'wpship-pkg-test-'));
+  out = await mkdtemp(path.join(os.tmpdir(), 'shipcove-pkg-test-'));
   const bus = new EventBus();
   bus.on((e) => events.push(e));
   built = await buildPackage({
@@ -181,7 +181,7 @@ describe('building a package from a Studio site', () => {
   });
   it('stores very repetitive large files uncompressed so the server zip-bomb guard accepts them', async () => {
     const copy = await makeStudioSite();
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-ratio-'));
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-ratio-'));
     try {
       await writeFile(path.join(copy, 'wp-content/uploads/repetitive.txt'), 'Lorem ipsum '.repeat(300_000));
       const logs: string[] = [];
@@ -206,7 +206,7 @@ describe('building a package from a Studio site', () => {
   }, 120_000);
   it.skipIf(process.platform === 'win32')('leaves out links that point outside the site folder, with a warning', async () => {
     const copy = await makeStudioSite();
-    const outside = await mkdtemp(path.join(os.tmpdir(), 'wpship-outside-'));
+    const outside = await mkdtemp(path.join(os.tmpdir(), 'shipcove-outside-'));
     try {
       await writeFile(path.join(outside, 'private.txt'), 'not part of the site');
       await mkdir(path.join(outside, 'folder'));

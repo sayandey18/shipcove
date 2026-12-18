@@ -1,6 +1,6 @@
 # engine/AGENTS.md
 
-Rules for `@wpship/engine`. Read the root `AGENTS.md` and `docs/PROTOCOL.md` first.
+Rules for `@shipcove/engine`. Read the root `AGENTS.md` and `docs/PROTOCOL.md` first.
 
 ## Structure
 
@@ -23,13 +23,13 @@ Rules for `@wpship/engine`. Read the root `AGENTS.md` and `docs/PROTOCOL.md` fir
 
 ## Rules
 
-- Throw `WPShipError` with a code from `WPShipErrorCode` (`src/errors.ts`).
+- Throw `ShipcoveError` with a code from `ShipcoveErrorCode` (`src/errors.ts`).
   Set `retryable` honestly. The app maps codes to messages, so do not rename
   codes; add new ones.
 - Report progress through the `EventBus` (`phase`, `step`, `progress`, `log`).
   Pass every secret to the `Redactor` before anything can log it.
 - Never disable TLS verification. Never put the connection string on a
-  command line: the CLI reads it from `WPSHIP_CONNECTION` or stdin.
+  command line: the CLI reads it from `SHIPCOVE_CONNECTION` or stdin.
 - Requests that are not safe to repeat (`create`, `rollback`) use
   `retry: 'never'`. Keep it that way.
 - The wire format must match `docs/PROTOCOL.md` and the plugin. A protocol
@@ -52,5 +52,5 @@ npm ci && npm run typecheck && npm test && npm run build
 ```
 
 `npm run test:integration` runs `test/real.integration.test.ts` against a real
-Studio site and server when `WPSHIP_TEST_STUDIO_SITE`, `WPSHIP_TEST_MYSQL` or
-`WPSHIP_TEST_CONNECTION` are set (see `engine/README.md`); it skips otherwise.
+Studio site and server when `SHIPCOVE_TEST_STUDIO_SITE`, `SHIPCOVE_TEST_MYSQL` or
+`SHIPCOVE_TEST_CONNECTION` are set (see `engine/README.md`); it skips otherwise.

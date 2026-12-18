@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Setup guide
-    url: https://github.com/sayanmatrix/WPShip/blob/main/docs/SETUP.md
+    url: https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md
     about: Step-by-step setup for Plesk, cPanel and other hosts.
   - name: Troubleshooting
-    url: https://github.com/sayanmatrix/WPShip/blob/main/docs/TROUBLESHOOTING.md
+    url: https://github.com/sayandey18/shipcove/blob/main/docs/TROUBLESHOOTING.md
     about: Common errors and how to fix them.

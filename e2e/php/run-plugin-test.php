@@ -9,7 +9,7 @@
 $_SERVER['HTTPS']       = 'on';
 $_SERVER['REMOTE_ADDR'] = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
 require __DIR__ . '/bootstrap.php';
-if ( ! class_exists( 'WPShip_Auth' ) ) {
+if ( ! class_exists( 'Shipcove_Auth' ) ) {
 	e2e_fail( 'receiver plugin is not loaded' );
 }
 require $argv[1];

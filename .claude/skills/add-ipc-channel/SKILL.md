@@ -1,19 +1,19 @@
 ---
 name: add-ipc-channel
-description: Give the WPShip desktop app's React renderer a new ability (read data, start an action) through the preload bridge, with argument validation and tests. Use whenever renderer code needs something only the Electron main process can do.
+description: Give the Shipcove desktop app's React renderer a new ability (read data, start an action) through the preload bridge, with argument validation and tests. Use whenever renderer code needs something only the Electron main process can do.
 ---
 
 # Add an IPC channel
 
-The renderer is sandboxed and can only call the functions on `window.wpship`.
+The renderer is sandboxed and can only call the functions on `window.shipcove`.
 Each one maps to exactly one channel that the main process handles. Keep that
 shape: one channel, one function, one handler.
 
 ## Steps
 
 1. **Name it** in `app/src/shared/ipc.ts`:
-   - add `myThing: 'wpship:area:my-thing'` to `IPC`;
-   - add `myThing(arg: string): Promise<IpcResult<Result>>;` to `WPShipApi`;
+   - add `myThing: 'shipcove:area:my-thing'` to `IPC`;
+   - add `myThing(arg: string): Promise<IpcResult<Result>>;` to `ShipcoveApi`;
    - put new data types in `app/src/shared/types.ts`.
 2. **Bridge it** in `app/src/preload/preload.ts`:
    `myThing: (arg) => ipcRenderer.invoke(IPC.myThing, arg),`

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the WPShip Windows installer (NSIS) with the engine bundled.
+// Builds the Shipcove Windows installer (NSIS) with the engine bundled.
 //
 //   node installer/build-win.mjs [--skip-install] [--dir]
 //
@@ -7,9 +7,9 @@
 //   --dir           build the unpacked app only (dist-installer/win-unpacked), no installer
 //
 // Environment:
-//   WPSHIP_PLUGIN_ZIP  prebuilt receiver plugin ZIP to bundle; otherwise it is
+//   SHIPCOVE_PLUGIN_ZIP  prebuilt receiver plugin ZIP to bundle; otherwise it is
 //                      built from plugin/ with installer/scripts/build-plugin-zip.sh
-//   WPSHIP_SIGN_COMMAND, WPSHIP_SIGN_PUBLISHER
+//   SHIPCOVE_SIGN_COMMAND, SHIPCOVE_SIGN_PUBLISHER
 //                      turn code signing on; see docs/CODE-SIGNING.md. Unset
 //                      (the default, and in CI), nothing is signed.
 //
@@ -28,13 +28,16 @@ const args = new Set(process.argv.slice(2));
 stageApp({ skipInstall: args.has('--skip-install') });
 
 // 4. Package.
-// Code signing is off unless WPSHIP_SIGN_COMMAND is set (docs/CODE-SIGNING.md).
+// Code signing is off unless SHIPCOVE_SIGN_COMMAND is set (docs/CODE-SIGNING.md).
+// The WPSHIP_ names from before the rename are still read when the new ones are not set.
 // Then a copy of electron-builder.yml with the signing hook added is used.
 let builderConfig = BUILDER_CONFIG;
-if (process.env.WPSHIP_SIGN_COMMAND) {
-  const publisherName = process.env.WPSHIP_SIGN_PUBLISHER;
+const signCommand = process.env.SHIPCOVE_SIGN_COMMAND ?? process.env.WPSHIP_SIGN_COMMAND;
+if (signCommand) {
+  if (!process.env.SHIPCOVE_SIGN_COMMAND) process.env.SHIPCOVE_SIGN_COMMAND = signCommand; // For sign-win.cjs.
+  const publisherName = process.env.SHIPCOVE_SIGN_PUBLISHER ?? process.env.WPSHIP_SIGN_PUBLISHER;
   if (!publisherName) {
-    fail('WPSHIP_SIGN_COMMAND is set, so WPSHIP_SIGN_PUBLISHER must be too: the exact name on the code-signing certificate.');
+    fail('SHIPCOVE_SIGN_COMMAND is set, so SHIPCOVE_SIGN_PUBLISHER must be too: the exact name on the code-signing certificate.');
   }
   const anchor = '  signAndEditExecutable: true\n';
   const yml = fs.readFileSync(builderConfig, 'utf8').replace(/\r\n/g, '\n');
@@ -51,16 +54,16 @@ if (process.env.WPSHIP_SIGN_COMMAND) {
   fs.writeFileSync(builderConfig, yml.replace(anchor, anchor + signing));
   console.log(`\nCode signing is on (publisher: ${publisherName}).`);
 } else {
-  console.log('\nCode signing is off (WPSHIP_SIGN_COMMAND is not set): the installer will not be signed.');
+  console.log('\nCode signing is off (SHIPCOVE_SIGN_COMMAND is not set): the installer will not be signed.');
 }
 runElectronBuilder(builderConfig, ['--win', '--x64', ...(args.has('--dir') ? ['--dir'] : [])]);
 
 // 5. Check the output.
 const unpacked = path.join(OUT, 'win-unpacked');
-if (!fs.existsSync(path.join(unpacked, 'WPShip.exe'))) fail('win-unpacked/WPShip.exe missing');
-if (!fs.existsSync(path.join(unpacked, 'resources', 'wpship-receiver.zip'))) fail('receiver plugin ZIP missing from resources');
+if (!fs.existsSync(path.join(unpacked, 'Shipcove.exe'))) fail('win-unpacked/Shipcove.exe missing');
+if (!fs.existsSync(path.join(unpacked, 'resources', 'shipcove-receiver.zip'))) fail('receiver plugin ZIP missing from resources');
 if (!args.has('--dir')) {
-  const exe = fs.readdirSync(OUT).find((f) => /^WPShip-Setup-.*\.exe$/.test(f));
+  const exe = fs.readdirSync(OUT).find((f) => /^Shipcove-Setup-.*\.exe$/.test(f));
   if (!exe) fail('installer .exe not produced');
   console.log(`\nInstaller: ${path.join(OUT, exe)} (${(fs.statSync(path.join(OUT, exe)).size / 1048576).toFixed(1)} MB)`);
 }

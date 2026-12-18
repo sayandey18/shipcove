@@ -1,12 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import { IPC, RUN_CHANNEL, type WPShipApi } from '../shared/ipc';
+import { IPC, RUN_CHANNEL, type ShipcoveApi } from '../shared/ipc';
 import type { RunMessage } from '../shared/types';
 
 /**
  * The only bridge between the page and the main process. It exposes named
  * functions, never ipcRenderer itself, so the page can't reach other channels.
  */
-const api: WPShipApi = {
+const api: ShipcoveApi = {
   appInfo: () => ipcRenderer.invoke(IPC.appInfo),
   detectSites: () => ipcRenderer.invoke(IPC.sitesDetect),
   addSitePath: (path) => ipcRenderer.invoke(IPC.sitesAddPath, path),
@@ -32,4 +32,4 @@ const api: WPShipApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('wpship', api);
+contextBridge.exposeInMainWorld('shipcove', api);

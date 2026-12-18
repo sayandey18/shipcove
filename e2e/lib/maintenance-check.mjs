@@ -1,6 +1,6 @@
 // Maintenance mode on a real WordPress target, driven over HTTPS the way a
 // browser does it: visitors get the maintenance page, an administrator can
-// log in, reach Settings > WPShip and press "Turn off maintenance mode now".
+// log in, reach Settings > Shipcove and press "Turn off maintenance mode now".
 // Also checks that an older guard in mu-plugins is replaced on an admin visit.
 // Runs before the deploy and leaves maintenance mode off.
 
@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const WP = '/var/www/html';
-const FLAG = `${WP}/wp-content/wpship-maintenance.flag`;
-const GUARD = `${WP}/wp-content/mu-plugins/wpship-guard.php`;
+const FLAG = `${WP}/wp-content/shipcove-maintenance.flag`;
+const GUARD = `${WP}/wp-content/mu-plugins/shipcove-guard.php`;
 
 export async function runMaintenanceChecks({ execIn, targetUrl, caFile, adminLogin, adminPassword, checks, log }) {
   const check = (name, ok, detail = '') => {
@@ -20,7 +20,7 @@ export async function runMaintenanceChecks({ execIn, targetUrl, caFile, adminLog
     return ok;
   };
   const sh = (cmd) => execIn('target', ['bash', '-c', cmd], { quiet: true, allowFail: true });
-  const jarDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wpship-e2e-cookies-'));
+  const jarDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shipcove-e2e-cookies-'));
   const jar = path.join(jarDir, 'cookies.txt');
 
   // curl keeps TLS verification on and trusts only the e2e CA. No redirects
@@ -52,40 +52,40 @@ export async function runMaintenanceChecks({ execIn, targetUrl, caFile, adminLog
     check('maintenance: administrator can log in (setup)', login.status === 302 && /wp-admin/.test(login.location), `HTTP ${login.status} ${login.location}`);
 
     // An older guard is replaced when an administrator opens wp-admin.
-    sh(`printf '%s\\n' '<?php' '/* old WPShip guard */' > ${GUARD} && chown www-data:www-data ${GUARD}`);
+    sh(`printf '%s\\n' '<?php' '/* old Shipcove guard */' > ${GUARD} && chown www-data:www-data ${GUARD}`);
     const dash = http('/wp-admin/', { cookies: true });
     const guardNow = sh(`cat ${GUARD}`).stdout || '';
-    check('older maintenance guard in mu-plugins is updated on an admin visit', dash.status === 200 && guardNow.includes('wpship_guard_check_user') && !guardNow.includes('old WPShip guard'), `HTTP ${dash.status}, guard ${guardNow.length} bytes`);
+    check('older maintenance guard in mu-plugins is updated on an admin visit', dash.status === 200 && guardNow.includes('shipcove_guard_check_user') && !guardNow.includes('old Shipcove guard'), `HTTP ${dash.status}, guard ${guardNow.length} bytes`);
 
     flagOn();
     const visitor = http('/');
     check('maintenance: visitors get the maintenance page', visitor.status === 503 && visitor.body.includes('We are updating this site.'), `HTTP ${visitor.status}`);
-    const anonAdmin = http('/wp-admin/options-general.php?page=wpship-receiver');
+    const anonAdmin = http('/wp-admin/options-general.php?page=shipcove-receiver');
     check('maintenance: wp-admin without a login goes to the login page', anonAdmin.status === 302 && anonAdmin.location.includes('/wp-login.php'), `HTTP ${anonAdmin.status} ${anonAdmin.location}`);
     const loginPage = http('/wp-login.php');
     check('maintenance: the login page still works', loginPage.status === 200 && loginPage.body.includes('name="log"'), `HTTP ${loginPage.status}`);
 
     const adminHome = http('/wp-admin/', { cookies: true });
-    check('maintenance: administrator can use wp-admin and is told maintenance is on', adminHome.status === 200 && adminHome.body.includes('WPShip maintenance mode is on.'), `HTTP ${adminHome.status}`);
+    check('maintenance: administrator can use wp-admin and is told maintenance is on', adminHome.status === 200 && adminHome.body.includes('Shipcove maintenance mode is on.'), `HTTP ${adminHome.status}`);
     const adminSite = http('/', { cookies: true });
     check('maintenance: administrator can view the site', adminSite.status === 200 && !adminSite.body.includes('We are updating this site.'), `HTTP ${adminSite.status}`);
 
-    const settings = http('/wp-admin/options-general.php?page=wpship-receiver', { cookies: true });
+    const settings = http('/wp-admin/options-general.php?page=shipcove-receiver', { cookies: true });
     const nonce = (settings.body.match(/name="_wpnonce" value="([0-9a-f]+)"/) || [])[1];
-    check('maintenance: administrator can open Settings > WPShip and see the turn-off button', settings.status === 200 && settings.body.includes('Turn off maintenance mode now') && !!nonce, `HTTP ${settings.status}`);
+    check('maintenance: administrator can open Settings > Shipcove and see the turn-off button', settings.status === 200 && settings.body.includes('Turn off maintenance mode now') && !!nonce, `HTTP ${settings.status}`);
     if (nonce) {
-      const off = http('/wp-admin/options-general.php?page=wpship-receiver', {
+      const off = http('/wp-admin/options-general.php?page=shipcove-receiver', {
         cookies: true,
-        form: { _wpnonce: nonce, _wp_http_referer: '/wp-admin/options-general.php?page=wpship-receiver', wpship_action: 'maintenance_off', submit: 'Turn off maintenance mode now' },
+        form: { _wpnonce: nonce, _wp_http_referer: '/wp-admin/options-general.php?page=shipcove-receiver', shipcove_action: 'maintenance_off', submit: 'Turn off maintenance mode now' },
       });
       check('maintenance: "Turn off maintenance mode now" turns it off', off.status === 200 && off.body.includes('Maintenance mode turned off.') && !flagExists(), `HTTP ${off.status}, flag ${flagExists() ? 'still there' : 'gone'}`);
       const after = http('/');
       check('maintenance: visitors see the site again', after.status === 200 && !after.body.includes('We are updating this site.'), `HTTP ${after.status}`);
     }
 
-    // Settings > WPShip has four tabs; each opens as a plain link, and an
+    // Settings > Shipcove has four tabs; each opens as a plain link, and an
     // unknown tab falls back to Status.
-    const page = '/wp-admin/options-general.php?page=wpship-receiver';
+    const page = '/wp-admin/options-general.php?page=shipcove-receiver';
     const tabs = [
       ['', 'Status', 'Server checks'],
       ['&tab=keys', 'Access keys', 'Each computer that publishes to this site'],

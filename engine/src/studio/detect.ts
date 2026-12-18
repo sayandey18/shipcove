@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { WPShipError } from '../errors';
+import { ShipcoveError } from '../errors';
 import { evaluatePathExpression, parseWpConfig, pathDefineExpressions, stripPhpComments, type PathConstant } from './wp-config';
 
 /**
@@ -333,15 +333,15 @@ export async function findSite(
   if (match) return match;
   try {
     if ((await stat(resolved)).isDirectory()) {
-      throw new WPShipError(
+      throw new ShipcoveError(
         'SITE_NOT_FOUND',
         `${resolved} is not one of WordPress Studio's sites. Add it to Studio first, so Studio's own export can read it.`,
       );
     }
   } catch (error) {
-    if (error instanceof WPShipError) throw error;
+    if (error instanceof ShipcoveError) throw error;
   }
-  throw new WPShipError('SITE_NOT_FOUND', `No WordPress Studio site matches "${idOrPath}".`);
+  throw new ShipcoveError('SITE_NOT_FOUND', `No WordPress Studio site matches "${idOrPath}".`);
 }
 
 function samePath(a: string, b: string): boolean {

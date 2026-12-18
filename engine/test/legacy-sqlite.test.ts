@@ -19,7 +19,7 @@ let sql: string;
 const warnings: string[] = [];
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'wpship-legacy-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-legacy-'));
   await convertSqliteToMysql({ sqliteFile: FIXTURE, outFile: path.join(dir, 'db.sql'), tablePrefix: 'wp_', onWarning: (w) => warnings.push(w) });
   sql = await readFile(path.join(dir, 'db.sql'), 'utf8');
 });

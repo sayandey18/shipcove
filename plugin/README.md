@@ -1,67 +1,67 @@
-# WPShip Receiver (WordPress plugin)
+# Shipcove Receiver (WordPress plugin)
 
-The part of WPShip that runs on your live WordPress site, on any host:
-Plesk, cPanel or another control panel. The WPShip desktop app
+The part of Shipcove that runs on your live WordPress site, on any host:
+Plesk, cPanel or another control panel. The Shipcove desktop app
 sends it a package (your WordPress Studio site's files and database); the plugin
 checks it, backs up the live site, switches the new version in, and can roll it
 back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 ## Install it on your live site
 
-1. Download `dist/wpship-receiver-1.0.6.zip` from this repository.
+1. Download `dist/shipcove-receiver-1.1.0.zip` from this repository.
 2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
    the ZIP, then **Activate**.
-3. Open **Settings → WPShip**. Under **Server checks** on the **Status** tab
+3. Open **Settings → Shipcove**. Under **Server checks** on the **Status** tab
    there should be no problems listed. If there are, each one says what to
    change.
 4. On the **Access keys** tab click **Create access key** and copy the connection string (it starts with
-   `wpship1.`). It is shown only once. Paste it into the desktop app.
+   `shipcove1.`). It is shown only once. Paste it into the desktop app.
 
 To stop the desktop app from deploying, revoke its key on the **Access keys** tab.
 
 ### Hosting notes
 
-WPShip needs only WordPress, PHP and HTTPS, so it works the same under any
+Shipcove needs only WordPress, PHP and HTTPS, so it works the same under any
 control panel. The notes below name where things are in Plesk and cPanel.
 
 - **HTTPS is required.** Turn on a free certificate before connecting (Plesk:
   SSL/TLS Certificates, Let's Encrypt; cPanel: SSL/TLS Status, AutoSSL).
   Plain HTTP requests are refused.
 - **Where backups go.** When the domain has a `private` folder next to its web
-  root (Plesk makes one next to `httpdocs`), the plugin uses `private/wpship`
+  root (Plesk makes one next to `httpdocs`), the plugin uses `private/shipcove`
   automatically, which the web server cannot serve. Otherwise (cPanel's
   `public_html` has none) it uses a protected folder inside `wp-content`. To
   choose another place add
-  `define( 'WPSHIP_DATA_DIR', '/path/outside/the/web/root' );` to `wp-config.php`.
+  `define( 'SHIPCOVE_DATA_DIR', '/path/outside/the/web/root' );` to `wp-config.php`.
 - **WordPress in a subfolder** (for example `https://example.com/projects/site`,
   with other sites in folders beside it) works the same way. Use the full
   address, folder included, in the desktop app (the connection string already
   has it). Each site keeps its backups in its own folder inside the domain's
-  `private` folder, such as `private/wpship-projects-site-1a2b3c`. Each site
+  `private` folder, such as `private/shipcove-projects-site-1a2b3c`. Each site
   needs its own copy of the plugin and its own access key.
 - **Upload size.** Packages are sent in pieces of half of PHP's `post_max_size`
   (at most 8 MB), so the PHP upload limits in your control panel do not need changing.
 - **Web application firewall.** If ModSecurity or a security plugin blocks the
-  requests, the desktop app shows an error that does not start with `wpship_`.
-  Allow `/wp-json/wpship/v1/` (or `?rest_route=/wpship/v1/`) for the site.
+  requests, the desktop app shows an error that does not start with `shipcove_`.
+  Allow `/wp-json/shipcove/v1/` (or `?rest_route=/shipcove/v1/`) for the site.
   If `PUT` requests are blocked, the app falls back to `POST` by itself.
 - **Behind a proxy that ends HTTPS** (e.g. Cloudflare in flexible mode), add
-  `define( 'WPSHIP_TRUST_FORWARDED_PROTO', true );` only if the proxy always sets
+  `define( 'SHIPCOVE_TRUST_FORWARDED_PROTO', true );` only if the proxy always sets
   `X-Forwarded-Proto`.
 
 ### Settings you can add to `wp-config.php` (all optional)
 
 | Constant | Default | What it does |
 |---|---|---|
-| `WPSHIP_DATA_DIR` | `private/wpship` next to `httpdocs` when it exists (`private/wpship-<folder>-<id>` for a site in a subfolder) | Where packages and backups are stored |
-| `WPSHIP_KEEP_BACKUPS` | `3` | How many backups to keep |
-| `WPSHIP_CHUNK_BYTES` | half of `post_max_size`, at most 8 MB | Size of each upload piece |
-| `WPSHIP_STEP_SECONDS` | `20` | Work done per request, in seconds (min 5) |
-| `WPSHIP_MAX_PACKAGE_BYTES` | 2 GB | Largest package accepted |
-| `WPSHIP_MAX_UNCOMPRESSED_BYTES` | 8 GB | Largest unpacked size accepted |
-| `WPSHIP_MAX_ENTRIES` | 200000 | Most files in a package |
-| `WPSHIP_TRUST_FORWARDED_PROTO` | off | Trust `X-Forwarded-Proto: https` |
-| `WPSHIP_ALLOW_INSECURE` | off | Allow plain HTTP. **Only for local testing.** |
+| `SHIPCOVE_DATA_DIR` | `private/shipcove` next to `httpdocs` when it exists (`private/shipcove-<folder>-<id>` for a site in a subfolder) | Where packages and backups are stored |
+| `SHIPCOVE_KEEP_BACKUPS` | `3` | How many backups to keep |
+| `SHIPCOVE_CHUNK_BYTES` | half of `post_max_size`, at most 8 MB | Size of each upload piece |
+| `SHIPCOVE_STEP_SECONDS` | `20` | Work done per request, in seconds (min 5) |
+| `SHIPCOVE_MAX_PACKAGE_BYTES` | 2 GB | Largest package accepted |
+| `SHIPCOVE_MAX_UNCOMPRESSED_BYTES` | 8 GB | Largest unpacked size accepted |
+| `SHIPCOVE_MAX_ENTRIES` | 200000 | Most files in a package |
+| `SHIPCOVE_TRUST_FORWARDED_PROTO` | off | Trust `X-Forwarded-Proto: https` |
+| `SHIPCOVE_ALLOW_INSECURE` | off | Allow plain HTTP. **Only for local testing.** |
 
 ## What a deployment does
 
@@ -97,7 +97,7 @@ WP_CORE_DIR=/path/to/wordpress DB_USER=… DB_PASS=… DB_PROD=… DB_SRC=… \
 
 The end-to-end test installs two real WordPress sites on a real MySQL or
 MariaDB server, builds real packages with `tools/make-package.php`, and drives
-the API over HTTP with the signed client in `tools/wpship-client.php`. It checks
+the API over HTTP with the signed client in `tools/shipcove-client.php`. It checks
 84 things, including bad signatures, replayed requests, rate limiting, HTTPS
 enforcement, every kind of bad package, refused SQL, a full deployment with URL
 replacement, rollback to an exact copy, rolling back the rollback, keeping

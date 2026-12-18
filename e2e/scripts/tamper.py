@@ -1,4 +1,4 @@
-"""Makes deliberately broken copies of a WPShip package for the negative tests.
+"""Makes deliberately broken copies of a Shipcove package for the negative tests.
 
 Usage: python3 -I tamper.py <kind> <package.zip> <out.zip>
 
