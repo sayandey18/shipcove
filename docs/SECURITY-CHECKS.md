@@ -40,8 +40,9 @@ passed** are green.
    → Import a ruleset, and choose
    [`.github/rulesets/protect-main.json`](../.github/rulesets/protect-main.json).
    It blocks force pushes and deleting `main`, requires a pull request for
-   every change, and requires "CI passed", "Security passed" and no new high
-   CodeQL alerts before a pull request can be merged. Repository admins can
+   every change, and before a pull request can be merged requires "CI
+   passed", "Security passed", no new high CodeQL alerts and every review
+   conversation resolved. Repository admins can
    still merge past a failing check. If a "Protect main" ruleset that lists the
    14 CI jobs by name already exists, change its required checks to these.
 
