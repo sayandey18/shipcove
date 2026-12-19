@@ -382,7 +382,10 @@ request and on pushes to `main` and `shipcove/**` branches:
 | Windows installer: build, silent install, launch, uninstall | Windows |
 | Linux packages: build the `.deb` and AppImage, install the `.deb`, launch both (engine, keyring, a Studio site in `~/Studio`), remove the `.deb` | Ubuntu |
 
-A pull request is ready to merge only when every check is green.
+Every pull request also gets security checks: CodeQL, Semgrep, dependency
+review and an optional Claude security review
+([docs/SECURITY-CHECKS.md](docs/SECURITY-CHECKS.md)). A pull request is ready
+to merge only when every check is green.
 
 ## Project structure
 

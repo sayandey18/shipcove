@@ -67,6 +67,10 @@ read its log or uploaded report, fix the cause in the same branch and push
 again. Never skip,
 weaken or delete a test to get green.
 
+Security (CodeQL, Semgrep, dependency review, Claude security review; see
+`docs/SECURITY-CHECKS.md`) must be green too. Fix a finding in the same
+branch; never silence it to get green.
+
 ## 6. Review
 
 Every PR is reviewed before merge. Answer review comments with a fix or a

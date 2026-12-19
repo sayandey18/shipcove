@@ -115,6 +115,7 @@ README.md  CONTRIBUTING.md  LICENSE ← front page, guide for contributors, GPL-
 brand/                              ← the logo (SVG master) and the script that makes the icons
 .claude/skills/                     ← step-by-step recipes for agents
 .github/workflows/ci.yml            ← every push and PR
+.github/workflows/security.yml      ← CodeQL, Semgrep, dependency review, Claude security review
 .github/workflows/release.yml       ← manual release from main
 .github/ISSUE_TEMPLATE/             ← bug report and feature request forms
 app/
@@ -260,6 +261,15 @@ and `shipcove/**` branches:
   Ubuntu's AppArmor restriction on (so its profile is tested), launches both
   (engine wired, GNOME keyring working, a Studio site in `~/Studio` listed),
   removes the `.deb`, uploads `shipcove-linux-packages`.
+- **CI passed**: one check that sums up every job above. If you add a CI job,
+  add it to that job's `needs`.
+
+`.github/workflows/security.yml` runs on every pull request: CodeQL
+(TypeScript, JavaScript, Python, workflows), Semgrep (the plugin's PHP and the
+TypeScript), dependency review, and the Claude security review once the
+`ANTHROPIC_API_KEY` secret is set. Each fails only on problems the PR adds, and
+**Security passed** sums them up ([`docs/SECURITY-CHECKS.md`](docs/SECURITY-CHECKS.md)).
+Fix a finding in the same branch; never silence or weaken a check to get green.
 
 A PR is ready only when every check is green.
 

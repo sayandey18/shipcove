@@ -1,0 +1,47 @@
+Shipcove publishes a WordPress site from a desktop app to a live server. The
+receiver plugin (plugin/shipcove-receiver) runs on the owner's production site,
+and the desktop app (app/, Electron) holds connection secrets. Treat any of the
+following, if a change introduces or weakens it, as a security finding:
+
+Receiver plugin (PHP)
+- A REST route under shipcove/v1 whose permission_callback is not
+  array( 'Shipcove_Auth', 'check' ), or any unauthenticated or "debug" route.
+- Any weakening of request signing in class-auth.php: the HMAC-SHA256 string to
+  sign, the 300 second clock skew, single-use nonces, the failed-signature IP
+  block or the per-key rate limit; or accepting plain HTTP outside tests.
+- Any weakening of package validation in class-package-validator.php: symlinks,
+  paths outside the package, the zip-bomb ratio and size limits, the checksum
+  of every file, or the list of allowed SQL statements.
+- SQL from a package executed other than through Shipcove_SQL_Importer, which
+  accepts only DROP TABLE, CREATE TABLE and INSERT/REPLACE with literal values
+  into back-quoted, prefixed tables. Other SQL built without $wpdb->prepare or
+  the Shipcove_DB quoting helpers.
+- unserialize() on data that came from a package or a request.
+- Writing deploy data (packages, dumps, backups) into the web root without the
+  .htaccess / web.config / index.php protection, or dumps not saved as
+  .sql.php files that start with exit.
+- Writing to live database tables during a deploy instead of temporary tables
+  swapped in by rename; skipping the production backup before a swap.
+- Admin page output not escaped, or admin actions without a nonce and a
+  manage_options capability check.
+
+Desktop app and engine (TypeScript)
+- Turning off TLS certificate checks anywhere.
+- Logging, displaying or sending to the renderer a secret, a connection string
+  (shipcove1....), a signature or a password, or a new secret not registered
+  with the engine's Redactor or the app's redactSecrets.
+- Renderer code importing electron, node:* or main-process code, or new IPC
+  that hands the renderer file system or shell access it did not have.
+- Weakening the Electron hardening in app/src/main/security.ts or the CSP in
+  app/src/renderer/index.html: context isolation, sandbox, node integration,
+  new windows or navigation, permissions.
+- Saving a secret when safeStorage only offers basic_text.
+
+Repository and CI
+- Committed secrets, real customer data, real site addresses or personal
+  details (the repository is public).
+- Workflow changes that run pull request code with write permissions or
+  secrets (pull_request_target or workflow_run that checks out the pull
+  request), that widen a workflow's permissions without need, or that switch
+  off or weaken a check in .github/workflows/security.yml or ci.yml.
+- Shipping the app with --no-sandbox.
