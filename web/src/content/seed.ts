@@ -1,11 +1,17 @@
-import { defaultAbout, defaultContact, defaultDownload, defaultHome, defaultMenus, defaultPrivacy, defaultSettings } from "../src/content/defaults.ts";
-import type { Card } from "../src/content/types.ts";
+/**
+ * The approved copy (defaults.ts) in the shape the Shipcove Site plugin's
+ * `wp shipcove-site seed` command loads into WordPress. Saved as the plugin's
+ * seed/content.json by `npm run seed:export`; a unit test fails while that
+ * file is out of date. Not part of the website bundle.
+ */
+import { defaultAbout, defaultContact, defaultDownload, defaultHome, defaultMenus, defaultPrivacy, defaultSettings } from "./defaults";
+import type { Card } from "./types";
 
 /** Plain text lists become SCF repeater rows: [{ text }]. */
 const rows = (list: string[]) => list.map((text) => ({ text }));
 
 /** Privacy HTML as block-editor markup, so editors get normal heading and paragraph blocks. */
-export function toBlocks(html: string): string {
+function toBlocks(html: string): string {
   const out: string[] = [];
   for (const m of html.matchAll(/<(h2|p)([^>]*)>([\s\S]*?)<\/\1>/g)) {
     const [, tag, attrs, inner] = m;

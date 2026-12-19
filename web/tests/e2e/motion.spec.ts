@@ -1,22 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
-import { settle } from "./settle";
+import { expect, test } from "@playwright/test";
+import { faded, settle } from "./helpers";
 
 const PAGES = ["/", "/download", "/about", "/contact", "/privacy"];
-
-/** Text-bearing elements in the main content that are not fully opaque. */
-function faded(page: Page) {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>("main *"))
-      .filter((el) => !el.closest('[aria-hidden="true"], .glow, .gridlines') && el.getBoundingClientRect().height > 0)
-      .filter((el) => {
-        let opacity = 1;
-        for (let n: HTMLElement | null = el; n && n !== document.body; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
-        // The design draws one card at 92% on purpose.
-        return opacity < 0.9;
-      })
-      .map((el) => `${el.tagName.toLowerCase()}.${el.className}`),
-  );
-}
 
 test.describe("with motion", () => {
   for (const path of PAGES) {
@@ -61,9 +46,8 @@ test("without JavaScript every block is visible", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("/");
-  // The hero's CSS entrance still plays; give it time to finish.
-  await page.waitForTimeout(2500);
-  expect(await faded(page)).toEqual([]);
+  // The hero's CSS entrance still plays; it must end fully visible.
+  await expect.poll(() => faded(page), { timeout: 10_000 }).toEqual([]);
   await context.close();
 });
 

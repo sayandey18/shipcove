@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { LinkItem, Settings } from "@/content/types";
 import { Icon, Logo } from "../icons";
-import { SmartLink } from "../ui";
 import { MobileMenu } from "./MobileMenu";
+import { NavLinks } from "./NavLinks";
 
 export function Nav({ items, settings }: { items: LinkItem[]; settings: Settings }) {
   return (
@@ -16,13 +16,7 @@ export function Nav({ items, settings }: { items: LinkItem[]; settings: Settings
           <Logo size={30} />
           <span style={{ fontSize: "18px", fontWeight: 600, letterSpacing: "-.02em" }}>{settings.site_name}</span>
         </Link>
-        <nav aria-label="Main" className="nav-links">
-          {items.map((item) => (
-            <SmartLink key={item.label + item.url} href={item.url}>
-              {item.label}
-            </SmartLink>
-          ))}
-        </nav>
+        <NavLinks items={items} />
         <div className="nav-right">
           <a className="btn btn-ghost btn-sm hide-t" href={settings.github_url} style={{ gap: "8px" }}>
             <Icon name="github" size={16} /> GitHub

@@ -2,7 +2,8 @@
 
 import { headers } from "next/headers";
 import { env } from "@/lib/env";
-import { looksAutomated, readValues, submitToCf7, validate, type ContactState } from "@/lib/contact";
+import { looksAutomated, readValues, submitToCf7, validate } from "@/lib/contact";
+import type { ContactState } from "@/lib/contact-shared";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { getContactContent, getSettings } from "@/lib/wordpress/queries";
 

@@ -1,7 +1,7 @@
 # web/AGENTS.md
 
 The Shipcove website: a Next.js 16 front end (`src/`) with WordPress as a
-headless CMS (`wordpress/`). Read the root `AGENTS.md` first. This file adds
+headless CMS (the plugin in `wordpress/shipcove-site/`). Read the root `AGENTS.md` first. This file adds
 the rules for `web/`.
 
 ## What lives where
@@ -12,14 +12,14 @@ the rules for `web/`.
 | `src/app/design.css` | The approved design's CSS, ported as-is. Class names match the design files |
 | `src/app/motion.css`, `src/app/template.tsx`, `src/components/Motion.tsx` | Motion: hero entrance, scroll reveals, page transitions, hover effects, light parallax |
 | `src/components/` | Page sections. `home/visuals.tsx` and `mockups.tsx` are the coded product pictures |
-| `src/content/` | The content model (`types.ts`), the approved copy (`defaults.ts`) and the saved fallback |
+| `src/content/` | The content model (`types.ts`), the approved copy (`defaults.ts`), the saved release (`release.ts`) and the seed builder (`seed.ts`) |
 | `src/lib/wordpress/` | REST client, field-by-field merge over the defaults, queries, cache tags |
 | `src/lib/` | Env checks, GitHub releases, contact form, signatures, metadata, JSON-LD |
-| `wordpress/shipcove-site/` | The Shipcove Site plugin: content types, SCF field groups (`scf-json/`), REST routes, webhook, preview, headless redirect, CF7 glue |
-| `wordpress/docker/` | Local WordPress (Docker) and its setup script |
-| `wordpress/seed/` | The approved copy as `content.json` and the WP-CLI script that loads it |
+| `wordpress/shipcove-site/` | The Shipcove Site plugin, and the only thing in `wordpress/`: content types, SCF field groups (`scf-json/`, kept in step with the database by the plugin), REST routes, webhook, preview, headless redirect, CF7 glue, and `wp shipcove-site seed` with the approved copy in `seed/content.json` |
+| `docker/` | Local WordPress (Docker) and its setup script |
 | `tests/unit/` | Vitest, including contract tests between the site and WordPress |
-| `tests/e2e/` | Playwright: pages, menu, form, accessibility, and live refresh with WordPress |
+| `tests/plugin/` | Plain-PHP tests of the plugin |
+| `tests/e2e/` | Playwright: pages, menu, form, accessibility, motion, and live refresh with WordPress. `helpers.ts` holds shared helpers (not `*.spec.ts`, which Playwright runs as tests) |
 
 ## Rules
 
@@ -36,17 +36,21 @@ the rules for `web/`.
   `next.config.ts` blocks them. Adding one means changing the Privacy page too.
 - **Change a field on both sides.** A new or renamed field needs: `src/content/types.ts`,
   `defaults.ts`, the SCF JSON in `wordpress/shipcove-site/scf-json/`, and `npm run seed:export`.
-  `tests/unit/contract.test.ts` fails until they agree. You can also build the field in
-  wp-admin (local Docker); SCF writes the JSON file for you.
+  `tests/unit/contract.test.ts` fails until they agree. Easiest: build the field in
+  wp-admin (local Docker); SCF writes the JSON file for you. If you edit a JSON file by
+  hand, raise its `modified` time so installs pick it up.
 - **Signatures:** webhook and preview links are HMAC-SHA256 over `"<timestamp>.<payload>"`.
   The PHP and TypeScript sides share a test vector (`tests/unit/signature.test.ts`,
-  `wordpress/tests/run.php`). Change both together.
+  `tests/plugin/run.php`). Change both together.
 - **Motion only animates toward the design.** Every effect ends on the approved page,
   so a settled page still matches its artboard. Keep it in CSS (`motion.css`) where you
   can, animate only opacity, transform, translate, scale and filter, and put it inside
   `prefers-reduced-motion: no-preference`. Content must stay visible without JavaScript:
   only `Motion.tsx` hides a block, and only one below the fold that it will reveal.
   `tests/e2e/motion.spec.ts` checks this in Chrome, Firefox and Safari.
+- **When WordPress is down,** the build, `next dev` and draft preview use the approved
+  copy; a live site re-rendering a page keeps its last good version instead
+  (`src/lib/live-page.ts`). GitHub falls back to the saved release in `release.ts`.
 - **No dependency upgrades of the desktop app.** `web/` has its own `package.json` and lockfile.
 
 ## Commands
@@ -58,12 +62,11 @@ npm run dev                  # http://localhost:3000, approved copy unless .env.
 npm run lint && npm run typecheck && npm test
 npm run build                # static pages; works without WordPress
 npm run e2e                  # Playwright against the build (npx playwright install first)
-php wordpress/tests/run.php  # plugin unit tests
+php tests/plugin/run.php     # plugin unit tests
 
-bash wordpress/docker/start.sh   # local WordPress + Mailpit, writes .env.local
+bash docker/start.sh             # local WordPress + Mailpit, writes .env.local
 E2E_WORDPRESS=1 npm run e2e      # adds contact form and live refresh checks (run `set -a; . ./.env.local; set +a` first)
-npm run seed:export              # after changing src/content/defaults.ts
-WORDPRESS_URL=… npm run fallback:refresh   # save current WordPress content as the fallback
+npm run seed:export              # after changing src/content/defaults.ts (updates the plugin's seed/content.json)
 ```
 
 ## Secrets and rotation

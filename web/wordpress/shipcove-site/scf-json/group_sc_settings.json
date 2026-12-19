@@ -91,7 +91,7 @@
         },
         {
             "name": "footer_note",
-            "label": "Footer note",
+            "label": "Trademark notice (footer)",
             "type": "textarea",
             "rows": 3,
             "new_lines": "",
@@ -141,5 +141,5 @@
     "active": true,
     "description": "",
     "show_in_rest": 1,
-    "modified": 1766102400
+    "modified": 1797697908
 }

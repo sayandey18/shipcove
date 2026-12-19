@@ -33,7 +33,7 @@ wp option update timezone_string UTC >/dev/null
 # Nothing on the WordPress front end is public, so drop the sample content.
 wp post delete 1 2 --force >/dev/null 2>&1 || true
 
-wp eval-file /seed/seed.php /seed/content.json
+wp shipcove-site seed
 
 # The user the website's draft preview signs in as (with an application password, see start.sh).
 if ! wp user get preview >/dev/null 2>&1; then

@@ -1,4 +1,4 @@
-# WordPress for the Shipcove website
+# Shipcove Site: the WordPress plugin behind the Shipcove website
 
 This WordPress only stores content. Visitors never see it: every front-end
 address redirects to the website. Editors work in wp-admin.
@@ -11,8 +11,8 @@ address redirects to the website. Editors work in wp-admin.
 | **Cards** | Feature tiles, setup steps and security items (Home), app builds (Download), promises (About), ways to reach us (Contact), storage cards (Privacy). The placement says where a card shows; the Order box sets its position; “Visual or slot” picks its coded picture |
 | **FAQs** | “Questions, answered” on Home |
 | **People** | Maintainers on About |
-| **Site settings** | Site name, announcement pill, GitHub links, contact and privacy emails, footer text, the contact form |
-| **Appearance → Menus** | Header menu (“Website header”) and footer columns (“Website footer”: top items are column titles) |
+| **Site settings** | Site name, announcement pill, GitHub links, contact and privacy emails, the trademark notice in the footer, the contact form |
+| **Appearance → Menus** | Header menu (“Website header”) and footer columns (“Website footer”: top items are column titles; their own link isn't shown). Link to pages, not to #sections |
 | **Contact → Contact forms** | The form's rules, messages and where emails go (Mail tab). Keep the field names and the topic list as they are |
 
 Saving sends a signed notification to the website; the page updates within
@@ -21,18 +21,23 @@ seconds. **Settings → Shipcove Site** shows whether that's set up and the last
 
 Versions and download files are not in WordPress: they come from GitHub releases.
 
+Field groups live in this plugin's `scf-json/` folder and stay in step with the
+database on their own: a group saved in wp-admin is written there, and a group
+that is new or newer in the folder is imported the next time an administrator
+opens wp-admin. There's no Sync step to remember.
+
 ## Local WordPress (Docker)
 
 ```bash
 cd web
-bash wordpress/docker/start.sh        # first run: installs everything and writes web/.env.local
-bash wordpress/docker/stop.sh         # stop (add --reset to delete the local database)
+bash docker/start.sh        # first run: installs everything and writes web/.env.local
+bash docker/stop.sh         # stop (add --reset to delete the local database)
 ```
 
 WordPress 7.2 on PHP 8.3 with MariaDB 11, Secure Custom Fields, Contact Form 7,
 the Shipcove Site plugin and the approved content. Mailpit catches emails at
 http://localhost:8025. Offline? Put unpacked `secure-custom-fields` and
-`contact-form-7` folders in a directory and run `SHIPCOVE_LOCAL_PLUGINS=/that/dir bash wordpress/docker/start.sh`.
+`contact-form-7` folders in a directory and run `SHIPCOVE_LOCAL_PLUGINS=/that/dir bash docker/start.sh`.
 
 ## Moving to Rocket.net
 
@@ -50,7 +55,7 @@ Keep the WordPress address out of the repository: it goes in Vercel's settings o
    define( 'DISALLOW_FILE_EDIT', true );
    ```
 4. **Content:** move the local site (Rocket.net's migration plugin, or export and import), or load the
-   approved copy with WP-CLI: `wp eval-file seed/seed.php seed/content.json`.
+   approved copy with WP-CLI: `wp shipcove-site seed` (safe to run again; it updates in place).
 5. **Editors:** one account each, with two-factor sign-in (for example the Two Factor plugin).
    Create the `preview` user (Editor role) and an application password for it
    (Users → Profile); put both in Vercel as `WORDPRESS_PREVIEW_USER` and `WORDPRESS_PREVIEW_APP_PASSWORD`.

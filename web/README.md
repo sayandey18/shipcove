@@ -27,14 +27,14 @@ npm run dev
 Without WordPress the site shows the approved copy. To work with content:
 
 ```bash
-bash wordpress/docker/start.sh   # needs Docker; WordPress at http://localhost:8890/wp-admin (admin / admin)
+bash docker/start.sh             # needs Docker; WordPress at http://localhost:8890/wp-admin (admin / admin)
 npm run dev                      # now reads WordPress; edits show within seconds
 ```
 
 Emails sent by the local WordPress (contact messages) appear in Mailpit at
 http://localhost:8025.
 
-See [`wordpress/README.md`](wordpress/README.md) for the content editors' guide
+See [`wordpress/shipcove-site/README.md`](wordpress/shipcove-site/README.md) for the content editors' guide
 and the move to Rocket.net, and [`AGENTS.md`](AGENTS.md) for the rules and commands.
 
 ## Deploy
@@ -42,4 +42,4 @@ and the move to Rocket.net, and [`AGENTS.md`](AGENTS.md) for the rules and comma
 - **Vercel:** project root `web/`, framework Next.js. Set the variables from
   `.env.example` for Production and Preview (`SITE_INDEXABLE=true` on Production only).
   `vercel.json` skips builds when a push doesn't touch `web/`.
-- **WordPress:** follow the checklist in `wordpress/README.md`.
+- **WordPress:** follow the checklist in `wordpress/shipcove-site/README.md`.

@@ -1,15 +1,12 @@
 import "server-only";
 import { cache } from "react";
-import { fallback } from "@/content/fallback";
+import { defaultAbout, defaultContact, defaultDownload, defaultHome, defaultMenus, defaultPrivacy, defaultSettings } from "@/content/defaults";
 import type {
   AboutContent,
-  Card,
   ContactContent,
   DownloadContent,
-  Faq,
   HomeContent,
   Menus,
-  Person,
   PrivacyContent,
   Settings,
 } from "@/content/types";
@@ -20,7 +17,7 @@ import { tags } from "./tags";
 
 /**
  * One function per thing a page needs. Each page fetches its pieces in
- * parallel and lays them over the fallback content, so a missing or broken
+ * parallel and lays them over the approved copy (defaults.ts), so a missing or broken
  * answer from WordPress shows the approved copy instead of an empty page.
  */
 
@@ -35,12 +32,12 @@ function merge<T>(source: string, def: T, raw: unknown): T {
 
 export const getSettings = cache(async (draft = false): Promise<Settings> => {
   const raw = await wpFetchGraceful("shipcove-site/v1/settings", {}, { tags: [tags.settings], draft });
-  return merge("settings", fallback.settings, raw);
+  return merge("settings", defaultSettings, raw);
 });
 
 export const getMenus = cache(async (draft = false): Promise<Menus> => {
   const raw = await wpFetchGraceful("shipcove-site/v1/menus", {}, { tags: [tags.menus], draft });
-  return merge("menus", fallback.menus, raw);
+  return merge("menus", defaultMenus, raw);
 });
 
 async function getPage(slug: string, draft: boolean): Promise<PageResponse | null> {
@@ -90,28 +87,28 @@ export const getHomeContent = cache(async (draft = false): Promise<HomeContent> 
     getCards("home-security", draft),
     getFaqs(draft),
   ]);
-  return merge("page home", fallback.home, withLists(acfOf(page), { features, steps, security_items: security, faqs }));
+  return merge("page home", defaultHome, withLists(acfOf(page), { features, steps, security_items: security, faqs }));
 });
 
 export const getDownloadContent = cache(async (draft = false): Promise<DownloadContent> => {
   const [page, builds] = await Promise.all([getPage("download", draft), getCards("download-builds", draft)]);
-  return merge("page download", fallback.download, withLists(acfOf(page), { builds }));
+  return merge("page download", defaultDownload, withLists(acfOf(page), { builds }));
 });
 
 export const getAboutContent = cache(async (draft = false): Promise<AboutContent> => {
   const [page, promises, people] = await Promise.all([getPage("about", draft), getCards("about-promises", draft), getPeople(draft)]);
-  return merge("page about", fallback.about, withLists(acfOf(page), { promises, people }));
+  return merge("page about", defaultAbout, withLists(acfOf(page), { promises, people }));
 });
 
 export const getContactContent = cache(async (draft = false): Promise<ContactContent> => {
   const [page, ways] = await Promise.all([getPage("contact", draft), getCards("contact-ways", draft)]);
-  return merge("page contact", fallback.contact, withLists(acfOf(page), { ways }));
+  return merge("page contact", defaultContact, withLists(acfOf(page), { ways }));
 });
 
 export const getPrivacyContent = cache(async (draft = false): Promise<PrivacyContent> => {
   const [page, storage] = await Promise.all([getPage("privacy", draft), getCards("privacy-storage", draft)]);
   const body = page?.content?.rendered;
-  const merged = merge("page privacy", fallback.privacy, withLists(acfOf(page), { storage }));
+  const merged = merge("page privacy", defaultPrivacy, withLists(acfOf(page), { storage }));
   return {
     ...merged,
     body_html: cleanHtml(typeof body === "string" && body.trim() ? body : merged.body_html),
@@ -119,4 +116,3 @@ export const getPrivacyContent = cache(async (draft = false): Promise<PrivacyCon
   };
 });
 
-export type { Card, Faq, Person };

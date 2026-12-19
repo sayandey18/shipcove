@@ -1,10 +1,12 @@
 import "server-only";
 import { env } from "../env";
+import { rerenderingLivePage } from "../live-page";
 
 /**
  * The WordPress REST client, after next-wp's lib/wordpress.ts:
- * wpFetch throws, wpFetchGraceful returns a fallback so pages still render
- * when WordPress is down or not set up. Every call is cached by Next.js with
+ * wpFetch throws, wpFetchGraceful returns null so pages still render from the
+ * approved copy when WordPress is down or not set up (at build time, in
+ * development and in draft preview; a live page keeps its last good version). Every call is cached by Next.js with
  * cache tags that the revalidation webhook clears.
  */
 
@@ -83,7 +85,7 @@ export async function wpFetch<T = unknown>(
   return { data: (await res.json()) as T, headers: res.headers };
 }
 
-/** Like wpFetch, but logs the problem and returns null instead of throwing. */
+/** Like wpFetch, but logs the problem and returns null instead of throwing (see above for when it still throws). */
 export async function wpFetchGraceful<T = unknown>(
   path: string,
   query: Record<string, string | number | undefined>,
@@ -93,7 +95,10 @@ export async function wpFetchGraceful<T = unknown>(
   try {
     return (await wpFetch<T>(path, query, opts)).data;
   } catch (err) {
-    console.warn(`[wordpress] ${path}: ${err instanceof Error ? err.message : String(err)}; using fallback content`);
+    const reason = `[wordpress] ${path}: ${err instanceof Error ? err.message : String(err)}`;
+    // On a live site, keep the page built from the last good answer.
+    if (!opts.draft && rerenderingLivePage()) throw new Error(`${reason}; keeping the last good page`);
+    console.warn(`${reason}; using the approved copy`);
     return null;
   }
 }

@@ -191,8 +191,7 @@ const PATHS = {
   ),
 } as const;
 
-export type IconName = keyof typeof PATHS;
-export const ICON_NAMES = Object.keys(PATHS) as IconName[];
+type IconName = keyof typeof PATHS;
 
 export function isIconName(value: unknown): value is IconName {
   return typeof value === "string" && value in PATHS;

@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * End-to-end checks against a production build (`npm run build` first).
  * Without WordPress they check the approved copy; with E2E_WORDPRESS=1 and the
- * local Docker WordPress running (wordpress/docker/start.sh) they also send a
+ * local Docker WordPress running (docker/start.sh) they also send a
  * contact message and check that an edit in WordPress reaches the page.
  */
 // With WordPress, use 3000: the local WordPress sends its change notifications there.

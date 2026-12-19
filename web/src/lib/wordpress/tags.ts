@@ -15,18 +15,15 @@ export const PAGE_SLUGS = ["home", "download", "about", "contact", "privacy"] as
 
 const SLUG = /^[a-z0-9-]{1,64}$/;
 
-export type ChangeEvent =
-  | { type: "settings" }
-  | { type: "menus" }
-  | { type: "page"; slug: string }
-  | { type: "card"; placements: string[] }
-  | { type: "faq" }
-  | { type: "person" }
-  | { type: "batch"; events: ChangeEvent[] };
-
 const MAX_BATCH = 100;
 
-/** Which cache tags a change from WordPress clears. Null when the event is not understood. */
+/**
+ * Which cache tags a change from WordPress clears. Null when the event is not
+ * understood. The plugin sends one of:
+ *   { type: "settings" } | { type: "menus" } | { type: "page", slug }
+ *   | { type: "card", placements: string[] } | { type: "faq" } | { type: "person" }
+ *   | { type: "batch", events: [...] }   (up to 100 events, no nested batches)
+ */
 export function tagsForEvent(event: unknown): string[] | null {
   if (!event || typeof event !== "object") return null;
   const e = event as Record<string, unknown>;

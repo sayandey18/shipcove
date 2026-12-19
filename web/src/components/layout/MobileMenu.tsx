@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { LinkItem } from "@/content/types";
 import { Icon, Logo } from "../icons";
@@ -18,6 +19,7 @@ export function MobileMenu({
   siteName: string;
 }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const burger = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -93,7 +95,7 @@ export function MobileMenu({
           <nav aria-label="Main" className="mnav-links">
             {items.map((item) =>
               item.url.startsWith("/") ? (
-                <Link key={item.label + item.url} href={item.url} onClick={close}>
+                <Link key={item.label + item.url} href={item.url} onClick={close} aria-current={item.url === pathname ? "page" : undefined}>
                   {item.label}
                 </Link>
               ) : (

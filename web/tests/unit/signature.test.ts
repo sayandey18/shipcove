@@ -5,7 +5,7 @@ const secret = "0123456789abcdef0123456789abcdef";
 
 describe("signature", () => {
   it("matches the test vector the WordPress plugin is checked against", () => {
-    // Same vector as web/wordpress/tests/run.php.
+    // Same vector as web/tests/plugin/run.php.
     expect(sign(secret, "1700000000", '{"type":"faq"}')).toBe("4a06a9c310d0345aa3ac9938998a105a09d2927a8e4bd01b6b110a5117d2d4a0");
   });
 

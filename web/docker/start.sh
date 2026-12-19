@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Starts the local WordPress for the Shipcove website and connects it to
-# `npm run dev`. Run from web/:  bash wordpress/docker/start.sh
-# Creates wordpress/docker/.env and web/.env.local with fresh local secrets
+# `npm run dev`. Run from web/:  bash docker/start.sh
+# Creates docker/.env and web/.env.local with fresh local secrets
 # the first time (both are git-ignored).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-web="$(cd "$here/../.." && pwd)"
+web="$(cd "$here/.." && pwd)"
 cd "$here"
 
 secret() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }

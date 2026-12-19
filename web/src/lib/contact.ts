@@ -9,9 +9,7 @@ import { z } from "zod";
 
 import { CF7_FIELD, emptyValues, FIELDS, LIMITS, type ContactState, type ContactValues, type Field } from "./contact-shared";
 
-export { CF7_FIELD, emptyValues, FIELDS, initialContactState, LIMITS, type ContactState, type ContactValues, type Field } from "./contact-shared";
-
-export function contactSchema(topics: string[]) {
+function contactSchema(topics: string[]) {
   return z.object({
     name: z.string().trim().min(1, "Please enter your name.").max(LIMITS.name, `Please keep your name under ${LIMITS.name} characters.`),
     email: z.string().trim().max(LIMITS.email, "That email address is too long.").pipe(z.email("Please enter a valid email address.")),
@@ -61,7 +59,7 @@ const feedbackSchema = z.object({
   invalid_fields: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
 });
 
-export type SubmitOptions = {
+type SubmitOptions = {
   wordpressUrl: string;
   formId: number;
   userAgent: string;

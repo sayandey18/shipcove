@@ -19,7 +19,6 @@ import { useEffect } from "react";
 /** What reveals on scroll. Heroes are left out: they have their own CSS entrance. */
 const REVEAL = [
   ".phead > *",
-  ".sec-head > *",
   ".bento > *",
   ".g2 > *",
   ".g3 > *",
@@ -94,7 +93,26 @@ export function Motion() {
       below.push(el);
     }
     html.classList.add("mo");
-    if (below.length === 0) return;
+
+    // How it works: hold the connecting line back until the steps are in view,
+    // then let motion.css draw it from step to step.
+    const sequences = Array.from(main.querySelectorAll<HTMLElement>(".steps3")).filter(
+      (el) => !done.has(el) && (el.classList.contains("seq") || el.getBoundingClientRect().top >= fold * 0.92),
+    );
+    sequences.forEach((el) => el.classList.add("seq"));
+    const lines = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          lines.unobserve(e.target);
+          done.add(e.target);
+          e.target.classList.add("go");
+        }
+      },
+      { rootMargin: "100000px 0px -12% 0px", threshold: 0.35 },
+    );
+    sequences.forEach((el) => lines.observe(el));
+    if (below.length === 0) return () => lines.disconnect();
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -124,7 +142,10 @@ export function Motion() {
       { rootMargin: "100000px 0px -8% 0px", threshold: 0.08 },
     );
     below.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      lines.disconnect();
+    };
   }, [pathname]);
 
   useEffect(() => {

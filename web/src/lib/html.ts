@@ -22,7 +22,7 @@ export function cleanHtml(html: string): string {
   });
 }
 
-export type HtmlSection = { id: string; title: string; html: string };
+type HtmlSection = { id: string; title: string; html: string };
 
 const slugify = (s: string) =>
   s

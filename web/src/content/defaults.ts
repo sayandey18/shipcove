@@ -1,7 +1,7 @@
 /**
  * The approved copy from the design, used whenever WordPress is not set up,
  * can't be reached, or sends a field that doesn't pass its schema. The seed
- * script loads the same text into WordPress (web/wordpress/seed/).
+ * command (`wp shipcove-site seed`) loads the same text into WordPress.
  *
  * Bracketed values like [CONTACT EMAIL] are placeholders the design left
  * open. Fill them in WordPress before launch.
@@ -46,28 +46,28 @@ export const defaultSettings: Settings = {
   privacy_email: "[PRIVACY EMAIL]",
   copyright_holder: "[COPYRIGHT HOLDER]",
   footer_note:
-    "Shipcove is an independent project and is not affiliated with or endorsed by the WordPress Foundation, Automattic, WordPress Studio, Plesk or cPanel. WordPress is a trademark of the WordPress Foundation.",
+    "The WordPress® trademarks are the intellectual property of the WordPress Foundation, and the Woo® and WooCommerce® trademarks are the intellectual property of WooCommerce, Inc. Uses of the WordPress®, Woo®, and WooCommerce® names on this website are for identification purposes only and do not imply an endorsement by the WordPress Foundation or WooCommerce, Inc. Shipcove is not endorsed or owned by, or affiliated with, the WordPress Foundation, WooCommerce, Inc., WordPress Studio, Plesk, or cPanel.",
   download_label: "Download",
   contact_form_id: 0,
   default_share_image: null,
 };
 
 export const defaultMenus: Menus = {
+  // Page links only: no #section links, so every item opens a page of its own.
   primary: [
-    { label: "Product", url: "/#product" },
-    { label: "How it works", url: "/#how" },
-    { label: "Security", url: "/#security" },
-    { label: "Docs", url: `${GH}/blob/main/docs/SETUP.md` },
+    { label: "Home", url: "/" },
+    { label: "Download", url: "/download" },
     { label: "About", url: "/about" },
+    { label: "Contact", url: "/contact" },
+    { label: "Docs", url: `${GH}/blob/main/docs/SETUP.md` },
   ],
   footer: [
     {
       title: "Product",
       items: [
-        { label: "Features", url: "/#product" },
-        { label: "How it works", url: "/#how" },
-        { label: "Security", url: "/#security" },
+        { label: "Overview", url: "/" },
         { label: "Download", url: "/download" },
+        { label: "Release notes", url: `${GH}/releases` },
       ],
     },
     {
@@ -76,7 +76,7 @@ export const defaultMenus: Menus = {
         { label: "Setup guide", url: `${GH}/blob/main/docs/SETUP.md` },
         { label: "Troubleshooting", url: `${GH}/blob/main/docs/TROUBLESHOOTING.md` },
         { label: "Known limitations", url: `${GH}/blob/main/docs/KNOWN-LIMITATIONS.md` },
-        { label: "Release notes", url: `${GH}/releases` },
+        { label: "Report an issue", url: `${GH}/issues/new/choose` },
       ],
     },
     {

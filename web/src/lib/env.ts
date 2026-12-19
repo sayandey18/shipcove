@@ -43,7 +43,7 @@ const schema = z.object({
   VERCEL_URL: z.string().optional(),
 });
 
-export type Env = {
+type Env = {
   wordpressUrl: string | undefined;
   wordpressHostname: string | undefined;
   revalidateSecret: string | undefined;

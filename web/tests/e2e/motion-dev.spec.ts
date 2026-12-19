@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { settle } from "./settle";
+import { settle } from "./helpers";
 
 /*
  * The same reveal check as motion.spec.ts, against `next dev`. In development

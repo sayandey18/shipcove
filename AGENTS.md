@@ -149,8 +149,9 @@ plugin/
 installer/         build-win.mjs, build-linux.mjs, lib/stage.mjs (shared steps),
                    electron-builder.yml, scripts/ (plugin ZIP, packaged smoke test)
 e2e/               run.mjs, docker-compose.yml, docker/, lib/, php/, scripts/
-web/               the website: src/ (Next.js), wordpress/ (site plugin, Docker,
-                   seed), tests/ (vitest, Playwright); see web/AGENTS.md
+web/               the website: src/ (Next.js), wordpress/shipcove-site/ (site plugin),
+                   docker/ (local WordPress), tests/ (vitest, Playwright, plugin
+                   PHP tests); see web/AGENTS.md
 docs/              PROTOCOL, SETUP, TESTING, TROUBLESHOOTING, SECURITY,
                    KNOWN-LIMITATIONS, release-notes/, design/
 ```

@@ -7,13 +7,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * than five minutes is refused, so a captured one can't be replayed later.
  */
 
-export const MAX_SKEW_SECONDS = 300;
+const MAX_SKEW_SECONDS = 300;
 
 export function sign(secret: string, timestamp: string, payload: string): string {
   return createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
 }
 
-export type VerifyResult = { ok: true } | { ok: false; reason: "missing" | "stale" | "mismatch" };
+type VerifyResult = { ok: true } | { ok: false; reason: "missing" | "stale" | "mismatch" };
 
 export function verify(
   secret: string,

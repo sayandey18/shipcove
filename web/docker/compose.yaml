@@ -1,6 +1,6 @@
 # Local WordPress for developing the Shipcove website (WordPress 7.2, PHP 8.3,
 # MariaDB 11 — the PHP and WordPress versions Rocket.net runs). Start it with
-#   bash wordpress/docker/start.sh
+#   bash docker/start.sh
 # from web/. wp-admin: http://localhost:8890/wp-admin (admin / admin, local only).
 name: shipcove-web
 
@@ -61,8 +61,7 @@ services:
     environment: *wp-env
     volumes:
       - wp:/var/www/html
-      - ../shipcove-site:/var/www/html/wp-content/plugins/shipcove-site
-      - ../seed:/seed:ro
+      - ../wordpress/shipcove-site:/var/www/html/wp-content/plugins/shipcove-site
       - ${SHIPCOVE_LOCAL_PLUGINS:-./no-local-plugins}:/local-plugins:ro
 
   cli:
@@ -77,8 +76,7 @@ services:
     environment: *wp-env
     volumes:
       - wp:/var/www/html
-      - ../shipcove-site:/var/www/html/wp-content/plugins/shipcove-site
-      - ../seed:/seed:ro
+      - ../wordpress/shipcove-site:/var/www/html/wp-content/plugins/shipcove-site
       - ./setup.sh:/setup.sh:ro
       - ${SHIPCOVE_LOCAL_PLUGINS:-./no-local-plugins}:/local-plugins:ro
 

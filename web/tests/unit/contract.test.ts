@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { defaultAbout, defaultContact, defaultDownload, defaultHome, defaultPrivacy, defaultSettings } from "@/content/defaults";
 import { CF7_FIELD } from "@/lib/contact-shared";
-import { buildSeed } from "../../scripts/seed-data";
+import { buildSeed } from "@/content/seed";
 
 type ScfField = { name: string; type: string; sub_fields?: ScfField[] };
 const dir = new URL("../../wordpress/shipcove-site/scf-json/", import.meta.url);
@@ -70,9 +70,8 @@ describe("SCF field groups match the content model", () => {
 });
 
 describe("seed and contact form", () => {
-  it("wordpress/seed/content.json is up to date (run npm run seed:export)", () => {
-    const committed = JSON.parse(readFileSync(new URL("../../wordpress/seed/content.json", import.meta.url), "utf8"));
-    expect(committed).toEqual(JSON.parse(JSON.stringify(buildSeed())));
+  it("the plugin's seed/content.json holds the approved copy (npm run seed:export updates it)", async () => {
+    await expect(`${JSON.stringify(buildSeed(), null, 2)}\n`).toMatchFileSnapshot("../../wordpress/shipcove-site/seed/content.json");
   });
 
   it("the CF7 form template uses the website's field names", () => {

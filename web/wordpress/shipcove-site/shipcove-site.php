@@ -35,6 +35,7 @@ require_once __DIR__ . '/includes/class-revalidate.php';
 require_once __DIR__ . '/includes/class-preview.php';
 require_once __DIR__ . '/includes/class-contact.php';
 require_once __DIR__ . '/includes/class-admin.php';
+require_once __DIR__ . '/includes/class-cli.php';
 
 Shipcove_Site_Content_Types::init();
 Shipcove_Site_Fields::init();
@@ -44,5 +45,6 @@ Shipcove_Site_Revalidate::init();
 Shipcove_Site_Preview::init();
 Shipcove_Site_Contact::init();
 Shipcove_Site_Admin::init();
+Shipcove_Site_CLI::init();
 
 register_activation_hook( __FILE__, array( 'Shipcove_Site_Content_Types', 'activate' ) );

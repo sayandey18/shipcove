@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { fallback } from "@/content/fallback";
+import { fallbackRelease } from "@/content/release";
 import { env } from "./env";
 
 /**
@@ -109,7 +109,10 @@ export async function getLatestRelease(): Promise<Release> {
     }
     return release;
   } catch (err) {
+    // Unlike WordPress, this never blocks a page: a GitHub outage or rate limit
+    // shouldn't hold back an edit made in WordPress. Next.js normally answers
+    // from its cache here, so the saved release shows only when nothing is cached.
     console.warn(`[github] ${err instanceof Error ? err.message : String(err)}; using the saved release`);
-    return fallback.release;
+    return fallbackRelease;
   }
 }

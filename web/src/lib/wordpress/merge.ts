@@ -14,7 +14,7 @@ export type Issue = { path: string; problem: string };
 
 const MEDIA_KEYS = new Set(["image", "photo", "default_share_image"]);
 
-export const mediaSchema = z
+const mediaSchema = z
   .object({
     url: z.url({ protocol: /^https?$/ }),
     width: z.coerce.number().int().positive(),

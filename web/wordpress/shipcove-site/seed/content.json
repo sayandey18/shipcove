@@ -13,7 +13,7 @@
     "contact_email": "[CONTACT EMAIL]",
     "privacy_email": "[PRIVACY EMAIL]",
     "copyright_holder": "[COPYRIGHT HOLDER]",
-    "footer_note": "Shipcove is an independent project and is not affiliated with or endorsed by the WordPress Foundation, Automattic, WordPress Studio, Plesk or cPanel. WordPress is a trademark of the WordPress Foundation.",
+    "footer_note": "The WordPress® trademarks are the intellectual property of the WordPress Foundation, and the Woo® and WooCommerce® trademarks are the intellectual property of WooCommerce, Inc. Uses of the WordPress®, Woo®, and WooCommerce® names on this website are for identification purposes only and do not imply an endorsement by the WordPress Foundation or WooCommerce, Inc. Shipcove is not endorsed or owned by, or affiliated with, the WordPress Foundation, WooCommerce, Inc., WordPress Studio, Plesk, or cPanel.",
     "download_label": "Download",
     "contact_form_id": 0,
     "default_share_image": null
@@ -21,24 +21,24 @@
   "menus": {
     "primary": [
       {
-        "label": "Product",
-        "url": "/#product"
+        "label": "Home",
+        "url": "/"
       },
       {
-        "label": "How it works",
-        "url": "/#how"
-      },
-      {
-        "label": "Security",
-        "url": "/#security"
-      },
-      {
-        "label": "Docs",
-        "url": "https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md"
+        "label": "Download",
+        "url": "/download"
       },
       {
         "label": "About",
         "url": "/about"
+      },
+      {
+        "label": "Contact",
+        "url": "/contact"
+      },
+      {
+        "label": "Docs",
+        "url": "https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md"
       }
     ],
     "footer": [
@@ -46,20 +46,16 @@
         "title": "Product",
         "items": [
           {
-            "label": "Features",
-            "url": "/#product"
-          },
-          {
-            "label": "How it works",
-            "url": "/#how"
-          },
-          {
-            "label": "Security",
-            "url": "/#security"
+            "label": "Overview",
+            "url": "/"
           },
           {
             "label": "Download",
             "url": "/download"
+          },
+          {
+            "label": "Release notes",
+            "url": "https://github.com/sayandey18/shipcove/releases"
           }
         ]
       },
@@ -79,8 +75,8 @@
             "url": "https://github.com/sayandey18/shipcove/blob/main/docs/KNOWN-LIMITATIONS.md"
           },
           {
-            "label": "Release notes",
-            "url": "https://github.com/sayandey18/shipcove/releases"
+            "label": "Report an issue",
+            "url": "https://github.com/sayandey18/shipcove/issues/new/choose"
           }
         ]
       },

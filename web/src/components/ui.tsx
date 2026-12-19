@@ -134,12 +134,15 @@ export function Ico({ name }: { name: string }) {
   );
 }
 
-/** FAQ list with native details elements, so it works without JavaScript. */
+/**
+ * FAQ list with native details elements, so it works without JavaScript. They
+ * share a name, so opening one question closes the one that was open.
+ */
 export function FaqList({ faqs }: { faqs: Faq[] }) {
   return (
     <div className="pfaq" style={{ borderBottom: "1px solid rgba(255,255,255,.08)" }}>
       {faqs.map((f, i) => (
-        <details key={f.question} open={i === 0}>
+        <details key={f.question} name="faq" open={i === 0}>
           <summary>
             {f.question}
             <span className="plus pplus">

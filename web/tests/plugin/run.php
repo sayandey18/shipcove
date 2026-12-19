@@ -1,12 +1,12 @@
 <?php
 /**
  * Plain-PHP unit tests for the Shipcove Site plugin (no WordPress needed):
- *   php web/wordpress/tests/run.php
+ *   php tests/plugin/run.php   (from web/)
  * Runs in CI. WordPress-level behaviour is covered by the Docker end-to-end job.
  */
 
 define( 'ABSPATH', __DIR__ . '/' );
-define( 'SHIPCOVE_SITE_DIR', dirname( __DIR__ ) . '/shipcove-site' );
+define( 'SHIPCOVE_SITE_DIR', dirname( __DIR__, 2 ) . '/wordpress/shipcove-site' );
 require SHIPCOVE_SITE_DIR . '/includes/class-config.php';
 require SHIPCOVE_SITE_DIR . '/includes/class-contact.php';
 

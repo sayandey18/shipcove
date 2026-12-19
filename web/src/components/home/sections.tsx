@@ -6,7 +6,7 @@ import { AppWindow, ReadyCard } from "../mockups";
 import { DownloadButtons, FaqList, Hair, Ico, Phead, SmartLink, Warning } from "../ui";
 import { FEATURE_TILES, STEP_VISUALS, type TileLayout } from "./visuals";
 
-export function HomeHero({ c, settings }: { c: HomeContent; settings: Settings }) {
+function HomeHero({ c, settings }: { c: HomeContent; settings: Settings }) {
   const [f1, f2, f3] = c.floats;
   return (
     <section className="dark hero" style={{ position: "relative", overflow: "hidden", marginTop: "-76px", paddingTop: "76px" }}>
@@ -82,7 +82,7 @@ export function HomeHero({ c, settings }: { c: HomeContent; settings: Settings }
   );
 }
 
-export function Platforms({ c }: { c: HomeContent }) {
+function Platforms({ c }: { c: HomeContent }) {
   const groups = c.platforms.groups;
   return (
     <section className="pz" style={{ padding: "24px 0 112px" }}>
@@ -111,7 +111,7 @@ export function Platforms({ c }: { c: HomeContent }) {
   );
 }
 
-export function Facts({ c }: { c: HomeContent }) {
+function Facts({ c }: { c: HomeContent }) {
   return (
     <section className="pz" style={{ padding: "0 0 128px" }}>
       <div className="wrap">
@@ -148,7 +148,7 @@ const crossDot = (
   </span>
 );
 
-export function Compare({ c }: { c: HomeContent }) {
+function Compare({ c }: { c: HomeContent }) {
   const k = c.compare;
   return (
     <section className="pz psec">
@@ -218,7 +218,7 @@ function Tile({ card, layout }: { card: Card; layout: TileLayout }) {
  * size. Two "stack" tiles in a row share one column, as in the design. A card
  * with an unknown key shows as a plain text tile.
  */
-export function Product({ c }: { c: HomeContent }) {
+function Product({ c }: { c: HomeContent }) {
   const out: ReactNode[] = [];
   const cards = c.features;
   for (let i = 0; i < cards.length; i++) {
@@ -254,7 +254,7 @@ export function Product({ c }: { c: HomeContent }) {
   );
 }
 
-export function How({ c }: { c: HomeContent }) {
+function How({ c }: { c: HomeContent }) {
   return (
     <section id="how" className="pz psec">
       <div className="wrap">
@@ -281,31 +281,20 @@ export function How({ c }: { c: HomeContent }) {
   );
 }
 
-export function SecuritySection({ c, settings }: { c: HomeContent; settings: Settings }) {
+function SecuritySection({ c, settings }: { c: HomeContent; settings: Settings }) {
+  // A security seal in the style of the How it works step markers: a lit
+  // shield core inside two faint rings, with a slow light on the outer ring.
   const badge = (
-    <div aria-hidden="true" style={{ position: "relative", width: "112px", height: "112px", margin: "0 auto 8px" }}>
-      <div
-        style={{
-          position: "absolute",
-          inset: "-40px",
-          borderRadius: "50%",
-          background: "radial-gradient(closest-side, rgba(99,102,241,.45), rgba(7,8,13,0))",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: "0",
-          borderRadius: "30px",
-          background: "linear-gradient(180deg, #1b1e3d, #0d0e1a)",
-          boxShadow: "inset 0 0 0 1px rgba(165,180,252,.35), 0 30px 60px -20px rgba(79,70,229,.8)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Icon name="shield" size={48} color="#c7d2fe" strokeWidth={1.5} />
-      </div>
+    <div className="seal" aria-hidden="true">
+      <span className="seal-glow" />
+      <span className="seal-ring" />
+      <span className="seal-ring seal-ring-in" />
+      <span className="seal-arc" />
+      <span className="seal-dot" />
+      <span className="seal-dot seal-dot-b" />
+      <span className="seal-core">
+        <Icon name="shield" size={32} color="#ffffff" strokeWidth={1.75} />
+      </span>
     </div>
   );
   return (
@@ -350,7 +339,7 @@ function SpecCard({ icon, title, rows }: { icon: string; title: string; rows: Ro
   );
 }
 
-export function Requirements({ c }: { c: HomeContent }) {
+function Requirements({ c }: { c: HomeContent }) {
   const r = c.requirements;
   return (
     <section className="pz psec">
@@ -375,7 +364,7 @@ export function Requirements({ c }: { c: HomeContent }) {
   );
 }
 
-export function HomeFaq({ c }: { c: HomeContent }) {
+function HomeFaq({ c }: { c: HomeContent }) {
   const f = c.faq;
   return (
     <section className="pz psec">
@@ -404,7 +393,7 @@ export function HomeFaq({ c }: { c: HomeContent }) {
   );
 }
 
-export function Cta({ c }: { c: HomeContent }) {
+function Cta({ c }: { c: HomeContent }) {
   return (
     <section className="pz" style={{ position: "relative", overflow: "hidden", padding: "150px 0" }}>
       <div

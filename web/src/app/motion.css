@@ -101,6 +101,26 @@
   }
 }
 
+@keyframes mo-spark {
+  from {
+    background-position: 0% 0;
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    background-position: 100% 0;
+    opacity: 0;
+  }
+}
+@keyframes mo-arrive {
+  40% {
+    box-shadow: 0 0 0 6px #07080d, 0 0 0 7px rgba(165, 180, 252, 0.7), 0 12px 30px -8px rgba(99, 102, 241, 0.9), 0 0 0 16px rgba(129, 140, 248, 0.16);
+  }
+}
+
 /* Page transitions (React <ViewTransition> in app/template.tsx). The old page
    fades out quickly and the new one rises in; the header and footer hold still. */
 @keyframes vt-out {
@@ -221,13 +241,68 @@
     transform: translateY(36px) scale(0.985);
     filter: none;
   }
-  /* The how-it-works line draws itself once its step is shown. */
-  .mo .rv .seg {
-    transform-origin: left center;
-    transition: transform 1s var(--ease-out) calc(var(--d, 0ms) + 250ms);
-  }
-  .mo .rv:not(.in) .seg {
-    transform: scaleX(0);
+  /* How it works: once the steps are in view, the line runs from step 1 to
+     step 2, then from step 2 to step 3. A spark travels along each part, and
+     each step lights up as the line reaches it. (Motion.tsx adds .seq to steps
+     below the fold and .go when they come into view; desktop layout only, as
+     the line is hidden on smaller screens.) */
+  @media (min-width: 1025px) {
+    .mo .steps3.seq .seg {
+      transform: scaleX(0);
+      transform-origin: left center;
+    }
+    .mo .steps3.seq .seg::after {
+      opacity: 0;
+      scale: 0.3;
+    }
+    .mo .steps3.seq > :nth-child(n + 2) .node {
+      opacity: 0.45;
+      scale: 0.92;
+    }
+    .mo .steps3.go .seg {
+      transform: none;
+      transition: transform var(--seg-run) var(--ease-io) var(--seg-at);
+    }
+    /* The spark sits on the step itself, so the growing line doesn't squash it. */
+    .mo .steps3.go > :nth-child(n + 2)::before {
+      content: "";
+      position: absolute;
+      top: 20px;
+      left: calc(-50% + 16px);
+      right: calc(50% + 36px);
+      height: 4px;
+      pointer-events: none;
+      background: radial-gradient(closest-side, #e0e7ff, rgba(165, 180, 252, 0)) no-repeat;
+      background-size: 40px 4px;
+      animation: mo-spark var(--seg-run) var(--ease-io) var(--seg-at) both;
+    }
+    .mo .steps3.go .seg::after {
+      opacity: 1;
+      scale: 1;
+      transition:
+        opacity 0.4s var(--ease-out) calc(var(--seg-at) + var(--seg-run) * 0.8),
+        scale 0.4s var(--ease-out) calc(var(--seg-at) + var(--seg-run) * 0.8);
+    }
+    .mo .steps3.go > :nth-child(n + 2) .node {
+      opacity: 1;
+      scale: 1;
+      transition:
+        opacity 0.35s var(--ease-out) calc(var(--seg-at) + var(--seg-run) - 0.1s),
+        scale 0.5s var(--ease-out) calc(var(--seg-at) + var(--seg-run) - 0.1s);
+      animation: mo-arrive 0.9s var(--ease-out) calc(var(--seg-at) + var(--seg-run) - 0.1s) both;
+    }
+    .mo .steps3.go > :first-child .node {
+      animation: mo-arrive 0.9s var(--ease-out) 0.15s both;
+    }
+    .steps3 {
+      --seg-run: 1s;
+    }
+    .steps3 > :nth-child(2) {
+      --seg-at: 0.45s;
+    }
+    .steps3 > :nth-child(3) {
+      --seg-at: 1.45s;
+    }
   }
 
   /* ---------- parallax: decorations only, never the content ---------- */
@@ -474,6 +549,11 @@
     border: 2px solid currentColor;
     border-right-color: transparent;
     animation: mo-spin 0.7s linear infinite;
+  }
+
+  /* The light on the security seal's outer ring turns slowly. */
+  .seal-arc {
+    animation: mo-spin 14s linear infinite;
   }
 
   /* The current point on the About timeline breathes softly. */

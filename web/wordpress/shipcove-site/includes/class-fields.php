@@ -1,9 +1,14 @@
 <?php
 /**
- * Secure Custom Fields setup: field groups are loaded from and saved to the
- * plugin's scf-json/ folder, so every field change shows up as a file change
- * in a pull request. Adds the Site settings options page and a "Page slug"
- * location rule, so field groups attach to the right page on any install.
+ * Secure Custom Fields setup. The plugin's scf-json/ folder and the database
+ * stay in step by themselves:
+ * - every field group saved in wp-admin is written to scf-json/, so a field
+ *   change shows up as a file change in a pull request;
+ * - field groups in scf-json/ that are new or newer than the database copy are
+ *   imported when an administrator opens wp-admin (and by `wp shipcove-site
+ *   seed`), so a fresh install lists them without SCF's manual "Sync" step.
+ * Also adds the Site settings options page and a "Page slug" location rule, so
+ * field groups attach to the right page on any install.
  *
  * @package ShipcoveSite
  */
@@ -22,6 +27,7 @@ final class Shipcove_Site_Fields {
 		add_action( 'acf/init', array( __CLASS__, 'options_page' ) );
 		add_action( 'acf/init', array( __CLASS__, 'location_rule' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'missing_scf_notice' ) );
+		add_action( 'admin_init', array( __CLASS__, 'maybe_sync' ) );
 	}
 
 	public static function load_json( $paths ): array {
@@ -30,14 +36,71 @@ final class Shipcove_Site_Fields {
 		return $paths;
 	}
 
-	/** Saves only this plugin's groups (keys group_sc_*) here; others go where they did before. */
-	public static function save_json( $path ) {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- SCF checks its own nonce before saving.
-		$key = isset( $_POST['acf_field_group']['key'] ) ? sanitize_key( wp_unslash( $_POST['acf_field_group']['key'] ) ) : '';
-		if ( str_starts_with( $key, 'group_sc_' ) ) {
-			return self::json_dir();
+	/** This WordPress only serves the website, so every field group is saved to scf-json/. */
+	public static function save_json( $path ): string {
+		unset( $path );
+		return self::json_dir();
+	}
+
+	/** Runs the import below once per change to scf-json/, for administrators only. */
+	public static function maybe_sync(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
 		}
-		return $path;
+		$stamp = self::json_stamp();
+		if ( get_option( 'shipcove_site_scf_json_stamp' ) === $stamp ) {
+			return;
+		}
+		self::sync();
+		update_option( 'shipcove_site_scf_json_stamp', $stamp, false );
+	}
+
+	/**
+	 * Imports field groups from scf-json/ that are missing from the database or
+	 * newer there, as SCF's own "Sync" button does. Returns the synced keys.
+	 *
+	 * @return string[]
+	 */
+	public static function sync(): array {
+		if ( ! function_exists( 'acf_get_local_json_files' ) || ! function_exists( 'acf_import_internal_post_type' ) ) {
+			return array();
+		}
+		$files = acf_get_local_json_files( 'acf-field-group' );
+		if ( ! $files ) {
+			return array();
+		}
+		$synced  = array();
+		$setting = acf_get_setting( 'json' );
+		// Don't write the files back while importing them.
+		acf_update_setting( 'json', false );
+		foreach ( acf_get_internal_post_type_posts( 'acf-field-group' ) as $group ) {
+			$key = (string) ( $group['key'] ?? '' );
+			if ( 'json' !== acf_maybe_get( $group, 'local' ) || empty( $files[ $key ] ) || ! str_starts_with( $files[ $key ], self::json_dir() ) ) {
+				continue;
+			}
+			$modified = (int) acf_maybe_get( $group, 'modified' );
+			if ( $group['ID'] && $modified <= (int) get_post_modified_time( 'U', true, $group['ID'] ) ) {
+				continue;
+			}
+			$local = json_decode( (string) file_get_contents( $files[ $key ] ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			if ( ! is_array( $local ) ) {
+				continue;
+			}
+			$local['ID'] = $group['ID'];
+			acf_skip_internal_post_sanitization( 'acf_import_internal_post_type', $local, 'acf-field-group' );
+			$synced[] = $key;
+		}
+		acf_update_setting( 'json', $setting );
+		return $synced;
+	}
+
+	/** Changes whenever a file in scf-json/ is added, removed or edited. */
+	private static function json_stamp(): string {
+		$parts = array();
+		foreach ( glob( self::json_dir() . '/*.json' ) ?: array() as $file ) {
+			$parts[] = basename( $file ) . ':' . filemtime( $file ) . ':' . filesize( $file );
+		}
+		return md5( implode( '|', $parts ) );
 	}
 
 	public static function options_page(): void {
