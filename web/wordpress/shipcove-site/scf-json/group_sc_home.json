@@ -1,0 +1,542 @@
+{
+    "key": "group_sc_home",
+    "title": "Home page",
+    "fields": [
+        {
+            "name": "seo",
+            "label": "Search and sharing",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Page title",
+                    "type": "text",
+                    "instructions": "Shown in search results and browser tabs. About 60 characters.",
+                    "key": "field_sc_home_seo_title"
+                },
+                {
+                    "name": "description",
+                    "label": "Description",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "instructions": "About 155 characters.",
+                    "key": "field_sc_home_seo_description"
+                },
+                {
+                    "name": "image",
+                    "label": "Share image",
+                    "type": "image",
+                    "return_format": "array",
+                    "preview_size": "medium",
+                    "library": "all",
+                    "instructions": "1200 × 630. Leave empty to use the generated image.",
+                    "key": "field_sc_home_seo_image"
+                },
+                {
+                    "name": "noindex",
+                    "label": "Hide this page from search engines",
+                    "type": "true_false",
+                    "ui": 1,
+                    "key": "field_sc_home_seo_noindex"
+                }
+            ],
+            "key": "field_sc_home_seo"
+        },
+        {
+            "name": "hero",
+            "label": "Hero",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_hero_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_hero_title"
+                },
+                {
+                    "name": "title_accent",
+                    "label": "Heading, highlighted part",
+                    "type": "text",
+                    "instructions": "Shown in the gradient colour after the heading.",
+                    "key": "field_sc_home_hero_title_accent"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_home_hero_lead"
+                },
+                {
+                    "name": "note",
+                    "label": "Line under the buttons",
+                    "type": "text",
+                    "key": "field_sc_home_hero_note"
+                },
+                {
+                    "name": "windows_label",
+                    "label": "Windows button",
+                    "type": "text",
+                    "key": "field_sc_home_hero_windows_label"
+                },
+                {
+                    "name": "linux_label",
+                    "label": "Linux button",
+                    "type": "text",
+                    "key": "field_sc_home_hero_linux_label"
+                }
+            ],
+            "key": "field_sc_home_hero"
+        },
+        {
+            "name": "floats",
+            "label": "Labels floating beside the app picture",
+            "type": "repeater",
+            "layout": "table",
+            "button_label": "Add line",
+            "sub_fields": [
+                {
+                    "name": "text",
+                    "label": "Text",
+                    "type": "text",
+                    "key": "field_sc_home_floats_text"
+                }
+            ],
+            "instructions": "Three short labels, in order: backup, rollback, security.",
+            "key": "field_sc_home_floats"
+        },
+        {
+            "name": "platforms",
+            "label": "Platforms band",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "intro",
+                    "label": "Intro line",
+                    "type": "text",
+                    "key": "field_sc_home_platforms_intro"
+                },
+                {
+                    "name": "groups",
+                    "label": "Groups",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add group",
+                    "sub_fields": [
+                        {
+                            "name": "label",
+                            "label": "Label",
+                            "type": "text",
+                            "key": "field_sc_home_platforms_groups_label"
+                        },
+                        {
+                            "name": "marks",
+                            "label": "Names",
+                            "type": "repeater",
+                            "layout": "table",
+                            "button_label": "Add name",
+                            "sub_fields": [
+                                {
+                                    "name": "name",
+                                    "label": "Name",
+                                    "type": "text",
+                                    "key": "field_sc_home_platforms_groups_marks_name"
+                                },
+                                {
+                                    "name": "note",
+                                    "label": "Small note",
+                                    "type": "text",
+                                    "key": "field_sc_home_platforms_groups_marks_note"
+                                }
+                            ],
+                            "key": "field_sc_home_platforms_groups_marks"
+                        }
+                    ],
+                    "key": "field_sc_home_platforms_groups"
+                },
+                {
+                    "name": "footnote",
+                    "label": "Footnote",
+                    "type": "text",
+                    "key": "field_sc_home_platforms_footnote"
+                }
+            ],
+            "key": "field_sc_home_platforms"
+        },
+        {
+            "name": "facts",
+            "label": "Facts band",
+            "type": "repeater",
+            "layout": "table",
+            "button_label": "Add fact",
+            "sub_fields": [
+                {
+                    "name": "value",
+                    "label": "Number",
+                    "type": "text",
+                    "key": "field_sc_home_facts_value"
+                },
+                {
+                    "name": "unit",
+                    "label": "Unit",
+                    "type": "text",
+                    "key": "field_sc_home_facts_unit"
+                },
+                {
+                    "name": "label",
+                    "label": "Label",
+                    "type": "text",
+                    "key": "field_sc_home_facts_label"
+                }
+            ],
+            "key": "field_sc_home_facts"
+        },
+        {
+            "name": "compare",
+            "label": "Before and after",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_compare_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_compare_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_home_compare_lead"
+                },
+                {
+                    "name": "manual_title",
+                    "label": "“By hand” title",
+                    "type": "text",
+                    "key": "field_sc_home_compare_manual_title"
+                },
+                {
+                    "name": "manual_badge",
+                    "label": "“By hand” badge",
+                    "type": "text",
+                    "key": "field_sc_home_compare_manual_badge"
+                },
+                {
+                    "name": "manual_steps",
+                    "label": "“By hand” steps",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add line",
+                    "sub_fields": [
+                        {
+                            "name": "text",
+                            "label": "Text",
+                            "type": "text",
+                            "key": "field_sc_home_compare_manual_steps_text"
+                        }
+                    ],
+                    "key": "field_sc_home_compare_manual_steps"
+                },
+                {
+                    "name": "shipcove_title",
+                    "label": "“With Shipcove” title",
+                    "type": "text",
+                    "key": "field_sc_home_compare_shipcove_title"
+                },
+                {
+                    "name": "shipcove_badge",
+                    "label": "“With Shipcove” badge",
+                    "type": "text",
+                    "key": "field_sc_home_compare_shipcove_badge"
+                }
+            ],
+            "key": "field_sc_home_compare"
+        },
+        {
+            "name": "product",
+            "label": "Product section heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_product_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_product_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_home_product_lead"
+                }
+            ],
+            "key": "field_sc_home_product"
+        },
+        {
+            "name": "how",
+            "label": "How it works heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_how_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_how_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_home_how_lead"
+                }
+            ],
+            "key": "field_sc_home_how"
+        },
+        {
+            "name": "security",
+            "label": "Security heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_security_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_security_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_home_security_lead"
+                }
+            ],
+            "key": "field_sc_home_security"
+        },
+        {
+            "name": "requirements",
+            "label": "Requirements",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_requirements_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_requirements_title"
+                },
+                {
+                    "name": "computer_title",
+                    "label": "Computer card title",
+                    "type": "text",
+                    "key": "field_sc_home_requirements_computer_title"
+                },
+                {
+                    "name": "computer_rows",
+                    "label": "Computer rows",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add row",
+                    "sub_fields": [
+                        {
+                            "name": "label",
+                            "label": "Label",
+                            "type": "text",
+                            "key": "field_sc_home_requirements_computer_rows_label"
+                        },
+                        {
+                            "name": "value",
+                            "label": "Value",
+                            "type": "text",
+                            "key": "field_sc_home_requirements_computer_rows_value"
+                        }
+                    ],
+                    "key": "field_sc_home_requirements_computer_rows"
+                },
+                {
+                    "name": "live_title",
+                    "label": "Live site card title",
+                    "type": "text",
+                    "key": "field_sc_home_requirements_live_title"
+                },
+                {
+                    "name": "live_rows",
+                    "label": "Live site rows",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add row",
+                    "sub_fields": [
+                        {
+                            "name": "label",
+                            "label": "Label",
+                            "type": "text",
+                            "key": "field_sc_home_requirements_live_rows_label"
+                        },
+                        {
+                            "name": "value",
+                            "label": "Value",
+                            "type": "text",
+                            "key": "field_sc_home_requirements_live_rows_value"
+                        }
+                    ],
+                    "key": "field_sc_home_requirements_live_rows"
+                },
+                {
+                    "name": "warning",
+                    "label": "Warning note",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_home_requirements_warning"
+                },
+                {
+                    "name": "warning_link_label",
+                    "label": "Warning link text",
+                    "type": "text",
+                    "key": "field_sc_home_requirements_warning_link_label"
+                },
+                {
+                    "name": "warning_link_url",
+                    "label": "Warning link",
+                    "type": "text",
+                    "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+                    "key": "field_sc_home_requirements_warning_link_url"
+                }
+            ],
+            "key": "field_sc_home_requirements"
+        },
+        {
+            "name": "faq",
+            "label": "Questions heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_home_faq_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_faq_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "text",
+                    "key": "field_sc_home_faq_lead"
+                },
+                {
+                    "name": "link_label",
+                    "label": "Link text",
+                    "type": "text",
+                    "key": "field_sc_home_faq_link_label"
+                },
+                {
+                    "name": "link_url",
+                    "label": "Link",
+                    "type": "text",
+                    "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+                    "key": "field_sc_home_faq_link_url"
+                }
+            ],
+            "key": "field_sc_home_faq"
+        },
+        {
+            "name": "cta",
+            "label": "Closing call to action",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_home_cta_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "text",
+                    "key": "field_sc_home_cta_lead"
+                }
+            ],
+            "key": "field_sc_home_cta"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "shipcove_page_slug",
+                "operator": "==",
+                "value": "home"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "Feature tiles, setup steps and security items are Cards; questions are FAQs.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}

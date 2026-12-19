@@ -1,0 +1,249 @@
+{
+    "key": "group_sc_about",
+    "title": "About page",
+    "fields": [
+        {
+            "name": "seo",
+            "label": "Search and sharing",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Page title",
+                    "type": "text",
+                    "instructions": "Shown in search results and browser tabs. About 60 characters.",
+                    "key": "field_sc_about_seo_title"
+                },
+                {
+                    "name": "description",
+                    "label": "Description",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "instructions": "About 155 characters.",
+                    "key": "field_sc_about_seo_description"
+                },
+                {
+                    "name": "image",
+                    "label": "Share image",
+                    "type": "image",
+                    "return_format": "array",
+                    "preview_size": "medium",
+                    "library": "all",
+                    "instructions": "1200 × 630. Leave empty to use the generated image.",
+                    "key": "field_sc_about_seo_image"
+                },
+                {
+                    "name": "noindex",
+                    "label": "Hide this page from search engines",
+                    "type": "true_false",
+                    "ui": 1,
+                    "key": "field_sc_about_seo_noindex"
+                }
+            ],
+            "key": "field_sc_about_seo"
+        },
+        {
+            "name": "hero",
+            "label": "Hero",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_about_hero_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_about_hero_title"
+                },
+                {
+                    "name": "title_accent",
+                    "label": "Heading, highlighted part",
+                    "type": "text",
+                    "instructions": "Shown in the gradient colour after the heading.",
+                    "key": "field_sc_about_hero_title_accent"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_about_hero_lead"
+                }
+            ],
+            "key": "field_sc_about_hero"
+        },
+        {
+            "name": "story",
+            "label": "Why it exists",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_about_story_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_about_story_title"
+                },
+                {
+                    "name": "paragraphs",
+                    "label": "Paragraphs",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add line",
+                    "sub_fields": [
+                        {
+                            "name": "text",
+                            "label": "Text",
+                            "type": "text",
+                            "key": "field_sc_about_story_paragraphs_text"
+                        }
+                    ],
+                    "key": "field_sc_about_story_paragraphs"
+                },
+                {
+                    "name": "logo_note",
+                    "label": "Note beside the logo",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_about_story_logo_note"
+                }
+            ],
+            "key": "field_sc_about_story"
+        },
+        {
+            "name": "promises_head",
+            "label": "Promises heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_about_promises_head_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_about_promises_head_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_about_promises_head_lead"
+                }
+            ],
+            "key": "field_sc_about_promises_head"
+        },
+        {
+            "name": "timeline_head",
+            "label": "Timeline heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_about_timeline_head_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_about_timeline_head_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_about_timeline_head_lead"
+                }
+            ],
+            "key": "field_sc_about_timeline_head"
+        },
+        {
+            "name": "timeline",
+            "label": "Timeline",
+            "type": "repeater",
+            "layout": "table",
+            "button_label": "Add entry",
+            "sub_fields": [
+                {
+                    "name": "date",
+                    "label": "Date",
+                    "type": "text",
+                    "key": "field_sc_about_timeline_date"
+                },
+                {
+                    "name": "text",
+                    "label": "What happened",
+                    "type": "text",
+                    "key": "field_sc_about_timeline_text"
+                }
+            ],
+            "key": "field_sc_about_timeline"
+        },
+        {
+            "name": "people_kicker",
+            "label": "Maintainers kicker",
+            "type": "text",
+            "key": "field_sc_about_people_kicker"
+        },
+        {
+            "name": "contribute_label",
+            "label": "Contribute button",
+            "type": "text",
+            "key": "field_sc_about_contribute_label"
+        },
+        {
+            "name": "contribute_url",
+            "label": "Contribute link",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_about_contribute_url"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "shipcove_page_slug",
+                "operator": "==",
+                "value": "about"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "Promises are Cards; maintainers are People.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}

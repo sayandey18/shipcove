@@ -1,0 +1,145 @@
+{
+    "key": "group_sc_settings",
+    "title": "Site settings",
+    "fields": [
+        {
+            "name": "site_name",
+            "label": "Site name",
+            "type": "text",
+            "key": "field_sc_settings_site_name"
+        },
+        {
+            "name": "description",
+            "label": "One-line description",
+            "type": "textarea",
+            "rows": 2,
+            "new_lines": "",
+            "key": "field_sc_settings_description"
+        },
+        {
+            "name": "announcement_badge",
+            "label": "Announcement badge",
+            "type": "text",
+            "key": "field_sc_settings_announcement_badge"
+        },
+        {
+            "name": "announcement_text",
+            "label": "Announcement text",
+            "type": "text",
+            "instructions": "The pill above the Home heading. Leave empty to hide it.",
+            "key": "field_sc_settings_announcement_text"
+        },
+        {
+            "name": "announcement_url",
+            "label": "Announcement link",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_settings_announcement_url"
+        },
+        {
+            "name": "github_url",
+            "label": "GitHub repository",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_settings_github_url"
+        },
+        {
+            "name": "docs_url",
+            "label": "Setup guide",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_settings_docs_url"
+        },
+        {
+            "name": "releases_url",
+            "label": "Releases page",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_settings_releases_url"
+        },
+        {
+            "name": "issues_url",
+            "label": "New issue page",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_settings_issues_url"
+        },
+        {
+            "name": "security_url",
+            "label": "Private security report page",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_settings_security_url"
+        },
+        {
+            "name": "contact_email",
+            "label": "Contact email",
+            "type": "text",
+            "key": "field_sc_settings_contact_email"
+        },
+        {
+            "name": "privacy_email",
+            "label": "Privacy email",
+            "type": "text",
+            "key": "field_sc_settings_privacy_email"
+        },
+        {
+            "name": "copyright_holder",
+            "label": "Copyright holder",
+            "type": "text",
+            "key": "field_sc_settings_copyright_holder"
+        },
+        {
+            "name": "footer_note",
+            "label": "Trademark notice (footer)",
+            "type": "textarea",
+            "rows": 3,
+            "new_lines": "",
+            "key": "field_sc_settings_footer_note"
+        },
+        {
+            "name": "download_label",
+            "label": "Download button in the header",
+            "type": "text",
+            "key": "field_sc_settings_download_label"
+        },
+        {
+            "name": "contact_form_id",
+            "label": "Contact Form 7 form ID",
+            "type": "number",
+            "instructions": "The number in the form’s shortcode, [contact-form-7 id=\"…\"].",
+            "key": "field_sc_settings_contact_form_id"
+        },
+        {
+            "name": "default_share_image",
+            "label": "Default share image",
+            "type": "image",
+            "return_format": "array",
+            "preview_size": "medium",
+            "library": "all",
+            "instructions": "1200 × 630.",
+            "key": "field_sc_settings_default_share_image"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "options_page",
+                "operator": "==",
+                "value": "shipcove-site-settings"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "",
+    "show_in_rest": 1,
+    "modified": 1797697908
+}

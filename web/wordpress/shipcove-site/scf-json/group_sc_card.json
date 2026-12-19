@@ -1,0 +1,127 @@
+{
+    "key": "group_sc_card",
+    "title": "Card",
+    "fields": [
+        {
+            "name": "body",
+            "label": "Text",
+            "type": "textarea",
+            "rows": 3,
+            "new_lines": "",
+            "key": "field_sc_card_body"
+        },
+        {
+            "name": "icon",
+            "label": "Icon",
+            "type": "select",
+            "choices": {
+                "": "None",
+                "check": "check",
+                "arrow": "arrow",
+                "rocket": "rocket",
+                "shield": "shield",
+                "undo": "undo",
+                "users": "users",
+                "folder": "folder",
+                "server": "server",
+                "lock": "lock",
+                "key": "key",
+                "file": "file",
+                "db": "db",
+                "upload": "upload",
+                "eye_off": "eye_off",
+                "pause": "pause",
+                "swap": "swap",
+                "chev": "chev",
+                "plus": "plus",
+                "menu": "menu",
+                "github": "github",
+                "windows": "windows",
+                "linux": "linux",
+                "mail": "mail",
+                "bug": "bug",
+                "idea": "idea",
+                "globe": "globe",
+                "code": "code",
+                "heart": "heart",
+                "terminal": "terminal",
+                "x": "x",
+                "alert": "alert",
+                "close": "close"
+            },
+            "allow_null": 1,
+            "ui": 0,
+            "return_format": "value",
+            "key": "field_sc_card_icon"
+        },
+        {
+            "name": "visual",
+            "label": "Visual or slot",
+            "type": "select",
+            "choices": {
+                "": "None (plain card)",
+                "progress": "Home: live progress",
+                "backup": "Home: backup",
+                "accounts": "Home: accounts kept",
+                "rollback": "Home: rollback history",
+                "urls": "Home: URL rewrite",
+                "sqlite": "Home: SQLite to MySQL",
+                "resumable": "Home: resumable upload",
+                "holding": "Home: holding page",
+                "swap": "Home: table swap",
+                "receiver": "Step: install the receiver",
+                "connect": "Step: connect the app",
+                "publish": "Step: publish",
+                "windows": "Download: Windows build",
+                "deb": "Download: .deb build",
+                "appimage": "Download: AppImage build",
+                "email": "Contact: email (uses the contact address)"
+            },
+            "allow_null": 1,
+            "ui": 0,
+            "return_format": "value",
+            "instructions": "Picks the picture or place this card gets on its page. Layout stays in code.",
+            "key": "field_sc_card_visual"
+        },
+        {
+            "name": "badge",
+            "label": "Badge",
+            "type": "text",
+            "key": "field_sc_card_badge"
+        },
+        {
+            "name": "link_label",
+            "label": "Link or button text",
+            "type": "text",
+            "key": "field_sc_card_link_label"
+        },
+        {
+            "name": "link_url",
+            "label": "Link",
+            "type": "text",
+            "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+            "key": "field_sc_card_link_url"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "post_type",
+                "operator": "==",
+                "value": "sc_card"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "The card title is the post title. Order cards with the Order box.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}

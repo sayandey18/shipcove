@@ -1,0 +1,35 @@
+{
+    "key": "group_sc_faq",
+    "title": "Question",
+    "fields": [
+        {
+            "name": "answer",
+            "label": "Answer",
+            "type": "textarea",
+            "rows": 4,
+            "new_lines": "",
+            "key": "field_sc_faq_answer"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "post_type",
+                "operator": "==",
+                "value": "sc_faq"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "The question is the post title.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}
