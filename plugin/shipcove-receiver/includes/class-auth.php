@@ -1,12 +1,23 @@
 <?php
 /**
  * HMAC request authentication, replay protection and rate limiting.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Nonces and rate-limit counters live in the plugin's own tables (see
+// Shipcove_DB::install()), which WordPress has no API for. They must never be
+// cached: a cached nonce or counter would let a replayed request through.
+// Table names come from Shipcove_DB::table(); every value goes through prepare().
+// phpcs:disable WordPress.DB.DirectDatabaseQuery
+
+/**
+ * Checks signed API requests, blocks replays and limits failed attempts.
+ */
 class Shipcove_Auth {
 
 	const SKEW           = 300;
@@ -17,17 +28,48 @@ class Shipcove_Auth {
 	const KEY_LIMIT      = 1200;
 	const EMPTY_BODY_SHA = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
-	/** @var string|null Key id of the request that passed authentication. */
+	/**
+	 * Key id of the request that passed authentication.
+	 *
+	 * @var string|null
+	 */
 	public static $key_id = null;
 
+	/**
+	 * The text that a request signature covers.
+	 *
+	 * @param string $method    HTTP method.
+	 * @param string $path      Request path.
+	 * @param string $timestamp Unix time sent with the request.
+	 * @param string $nonce     Nonce sent with the request.
+	 * @param string $body      Request body.
+	 * @return string
+	 */
 	public static function string_to_sign( $method, $path, $timestamp, $nonce, $body ) {
 		return strtoupper( $method ) . "\n" . $path . "\n" . $timestamp . "\n" . $nonce . "\n" . hash( 'sha256', (string) $body );
 	}
 
+	/**
+	 * The HMAC-SHA256 signature of a request, in hex.
+	 *
+	 * @param string $secret    The key's secret.
+	 * @param string $method    HTTP method.
+	 * @param string $path      Request path.
+	 * @param string $timestamp Unix time sent with the request.
+	 * @param string $nonce     Nonce sent with the request.
+	 * @param string $body      Request body.
+	 * @return string
+	 */
 	public static function sign( $secret, $method, $path, $timestamp, $nonce, $body ) {
 		return hash_hmac( 'sha256', self::string_to_sign( $method, $path, $timestamp, $nonce, $body ), $secret );
 	}
 
+	/**
+	 * Whether the request came over HTTPS, directly or through a proxy that says
+	 * so.
+	 *
+	 * @return bool
+	 */
 	public static function is_https() {
 		if ( Shipcove_Util::config( 'ALLOW_INSECURE' ) ) {
 			return true;
@@ -36,22 +78,40 @@ class Shipcove_Auth {
 			return true;
 		}
 		if ( Shipcove_Util::config( 'TRUST_FORWARDED_PROTO' )
-			&& isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( trim( (string) $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) ) {
+			&& isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) ) ) ) {
 			return true;
 		}
 		return false;
 	}
 
+	/**
+	 * The address the request came from.
+	 *
+	 * @return string
+	 */
 	public static function client_ip() {
-		return isset( $_SERVER['REMOTE_ADDR'] ) ? substr( preg_replace( '/[^0-9a-fA-F:.]/', '', (string) $_SERVER['REMOTE_ADDR'] ), 0, 45 ) : '';
+		if ( ! isset( $_SERVER['REMOTE_ADDR'] ) ) {
+			return '';
+		}
+		$ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
+		return substr( preg_replace( '/[^0-9a-fA-F:.]/', '', $ip ), 0, 45 );
 	}
 
+	/**
+	 * An authentication error for the REST API.
+	 *
+	 * @param string $code    Error code.
+	 * @param string $message Error message.
+	 * @param int    $status  HTTP status.
+	 * @param array  $data    More error data.
+	 * @return WP_Error
+	 */
 	private static function err( $code, $message, $status, $data = array() ) {
 		return new WP_Error( $code, $message, array_merge( array( 'status' => $status ), $data ) );
 	}
 
 	/**
-	 * permission_callback for every route.
+	 * The permission_callback for every route.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return true|WP_Error
@@ -70,12 +130,23 @@ class Shipcove_Auth {
 		return $result;
 	}
 
-	/** @var WP_REST_Request|null */
+	/**
+	 * The last request that check() looked at.
+	 *
+	 * @var WP_REST_Request|null
+	 */
 	private static $checked_request = null;
-	/** @var true|WP_Error */
+
+	/**
+	 * What check() answered for that request.
+	 *
+	 * @var true|WP_Error
+	 */
 	private static $checked_result = null;
 
 	/**
+	 * Checks the HTTPS connection, signature, time, nonce and rate limits of a request.
+	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return true|WP_Error
 	 */
@@ -84,9 +155,9 @@ class Shipcove_Auth {
 		if ( ! self::is_https() ) {
 			return self::err( 'shipcove_https_required', 'Shipcove only accepts HTTPS requests.', 403 );
 		}
-		$ip       = self::client_ip();
-		$ip_hash  = hash( 'sha256', 'fail|' . $ip );
-		$blocked  = self::blocked_until( $ip_hash );
+		$ip      = self::client_ip();
+		$ip_hash = hash( 'sha256', 'fail|' . $ip );
+		$blocked = self::blocked_until( $ip_hash );
 		if ( $blocked > time() ) {
 			return self::rate_error( $blocked - time() );
 		}
@@ -159,6 +230,12 @@ class Shipcove_Auth {
 		return array( '', '', '', '' );
 	}
 
+	/**
+	 * A 429 error that also sends a Retry-After header.
+	 *
+	 * @param int $retry Seconds until the client may try again.
+	 * @return WP_Error
+	 */
 	private static function rate_error( $retry ) {
 		$retry = max( 1, (int) $retry );
 		add_filter(
@@ -173,6 +250,13 @@ class Shipcove_Auth {
 		return self::err( 'shipcove_rate_limited', 'Too many requests. Try again later.', 429, array( 'retryAfter' => $retry ) );
 	}
 
+	/**
+	 * Stores a nonce until it expires.
+	 *
+	 * @param string $key_id The key id.
+	 * @param string $nonce  The nonce.
+	 * @return bool False when the nonce was already used.
+	 */
 	private static function remember_nonce( $key_id, $nonce ) {
 		global $wpdb;
 		$table = Shipcove_DB::table( 'nonces' );
@@ -185,17 +269,33 @@ class Shipcove_Auth {
 		return 1 === (int) $res;
 	}
 
+	/**
+	 * Until when a rate limit bucket is blocked (Unix time), or 0.
+	 *
+	 * @param string $bucket The bucket.
+	 * @return int
+	 */
 	private static function blocked_until( $bucket ) {
 		global $wpdb;
 		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT blocked_until FROM ' . Shipcove_DB::table( 'hits' ) . ' WHERE bucket = %s', $bucket ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
+	/**
+	 * Counts a failed attempt for a bucket.
+	 *
+	 * @param string $bucket The bucket.
+	 */
 	private static function fail( $bucket ) {
 		self::hit( $bucket, self::FAIL_WINDOW, self::FAIL_LIMIT, self::FAIL_BLOCK );
 	}
 
 	/**
 	 * Count a hit in a fixed window. Returns the blocked-until timestamp (0 when not blocked).
+	 *
+	 * @param string $bucket The bucket.
+	 * @param int    $window Window length in seconds.
+	 * @param int    $limit  Hits allowed in a window.
+	 * @param int    $block  Seconds to block for once the limit is passed.
 	 */
 	private static function hit( $bucket, $window, $limit, $block ) {
 		global $wpdb;
@@ -203,10 +303,11 @@ class Shipcove_Auth {
 		$now   = time();
 		$wpdb->query(
 			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The plugin's own table name.
 				"INSERT INTO {$table} (bucket, window_start, hits, blocked_until) VALUES (%s, %d, 1, 0)
 				ON DUPLICATE KEY UPDATE
 				hits = IF(window_start < %d, 1, hits + 1),
-				window_start = IF(window_start < %d, %d, window_start)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				window_start = IF(window_start < %d, %d, window_start)",
 				$bucket,
 				$now,
 				$now - $window,

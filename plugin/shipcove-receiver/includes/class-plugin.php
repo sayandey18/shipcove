@@ -1,14 +1,22 @@
 <?php
 /**
  * Bootstrap, activation and upgrades.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Starts the plugin and handles activation, deactivation and upgrades.
+ */
 class Shipcove_Plugin {
 
+	/**
+	 * Hooks the plugin into WordPress.
+	 */
 	public static function boot() {
 		Shipcove_Maintenance::maybe_block();
 		Shipcove_Permalinks::init();
@@ -22,6 +30,10 @@ class Shipcove_Plugin {
 		}
 	}
 
+	/**
+	 * On activation: creates the tables and data folder, installs the maintenance
+	 * guard, moves data in from WPShip and schedules the daily clean-up.
+	 */
 	public static function activate() {
 		if ( is_multisite() ) {
 			deactivate_plugins( plugin_basename( SHIPCOVE_RECEIVER_FILE ) );
@@ -47,6 +59,10 @@ class Shipcove_Plugin {
 		}
 	}
 
+	/**
+	 * Removes the maintenance guard, turns maintenance mode off and clears the
+	 * daily clean-up.
+	 */
 	public static function deactivate() {
 		Shipcove_Maintenance::remove_guard();
 		Shipcove_Maintenance::disable();
@@ -54,6 +70,9 @@ class Shipcove_Plugin {
 		wp_clear_scheduled_hook( 'shipcove_daily_cleanup' );
 	}
 
+	/**
+	 * Updates the tables and the maintenance guard after the plugin was updated.
+	 */
 	public static function maybe_upgrade() {
 		if ( get_option( 'shipcove_db_version' ) !== SHIPCOVE_RECEIVER_VERSION ) {
 			Shipcove_DB::install();
@@ -61,6 +80,10 @@ class Shipcove_Plugin {
 		}
 	}
 
+	/**
+	 * Cancels idle uploads, removes old backups and finishes moving data from
+	 * WPShip.
+	 */
 	public static function daily_cleanup() {
 		try {
 			Shipcove_Jobs::active(); // Cancels idle uploads.

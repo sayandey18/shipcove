@@ -3,14 +3,31 @@
  * Direct mysqli access. wpdb::query() rejects queries with bytes that are not
  * valid in the connection charset and keeps a copy of every query, which is
  * wrong for imports of binary data, so heavy work goes straight to mysqli.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// This class is the plugin's one deliberate use of mysqli, for the reason above. It
+// uses WordPress's own connection ($wpdb->dbh), and every identifier and value goes
+// through ident() or esc()/quote() below.
+// Exception messages are never printed: callers store them as plain text in the job
+// log, which the API returns as JSON and wp-admin escapes when it shows them.
+// phpcs:disable WordPress.DB.RestrictedFunctions, WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+/**
+ * Database helpers on the mysqli connection that WordPress opened.
+ */
 class Shipcove_DB {
 
+	/**
+	 * The site's base table prefix.
+	 *
+	 * @return string
+	 */
 	public static function prefix() {
 		global $wpdb;
 		return $wpdb->base_prefix;
@@ -26,11 +43,22 @@ class Shipcove_DB {
 	/** The plugin's own options, kept from production on every deployment (the wpship_* ones are from WPShip Receiver). */
 	const OWN_OPTIONS = array( 'shipcove_keys', 'shipcove_data_dir', 'shipcove_db_version', 'shipcove_legacy_migration', 'wpship_keys', 'wpship_data_dir', 'wpship_db_version' );
 
+	/**
+	 * The full name of one of the plugin's own tables.
+	 *
+	 * @param string $name The table name without the prefix, like "jobs".
+	 * @return string
+	 */
 	public static function table( $name ) {
 		return self::prefix() . 'shipcove_' . $name;
 	}
 
-	/** @return mysqli */
+	/**
+	 * The mysqli connection that WordPress opened.
+	 *
+	 * @return mysqli
+	 * @throws RuntimeException When WordPress does not use mysqli.
+	 */
 	public static function dbh() {
 		global $wpdb;
 		$wpdb->check_connection( false );
@@ -44,7 +72,9 @@ class Shipcove_DB {
 	/**
 	 * Run a query and throw on error.
 	 *
+	 * @param string $sql The query.
 	 * @return mysqli_result|bool
+	 * @throws RuntimeException When the query fails.
 	 */
 	public static function q( $sql ) {
 		$dbh = self::dbh();
@@ -59,11 +89,17 @@ class Shipcove_DB {
 		return $res;
 	}
 
+	/**
+	 * Runs a query and returns all rows.
+	 *
+	 * @param string $sql The query.
+	 * @return array[] Rows as associative arrays.
+	 */
 	public static function rows( $sql ) {
 		$res  = self::q( $sql );
 		$rows = array();
 		if ( $res instanceof mysqli_result ) {
-			while ( $row = mysqli_fetch_assoc( $res ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition
+			while ( $row = mysqli_fetch_assoc( $res ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
 				$rows[] = $row;
 			}
 			mysqli_free_result( $res );
@@ -71,6 +107,12 @@ class Shipcove_DB {
 		return $rows;
 	}
 
+	/**
+	 * Runs a query and returns the first column of the first row.
+	 *
+	 * @param string $sql The query.
+	 * @return string|null Null when there is no row.
+	 */
 	public static function value( $sql ) {
 		$res = self::q( $sql );
 		if ( ! ( $res instanceof mysqli_result ) ) {
@@ -81,10 +123,22 @@ class Shipcove_DB {
 		return $row ? $row[0] : null;
 	}
 
+	/**
+	 * Escapes a value for use inside quotes in SQL.
+	 *
+	 * @param mixed $value The value.
+	 * @return string
+	 */
 	public static function esc( $value ) {
 		return mysqli_real_escape_string( self::dbh(), (string) $value );
 	}
 
+	/**
+	 * A value as a quoted SQL literal, or NULL.
+	 *
+	 * @param mixed $value The value.
+	 * @return string
+	 */
 	public static function quote( $value ) {
 		if ( null === $value ) {
 			return 'NULL';
@@ -92,6 +146,14 @@ class Shipcove_DB {
 		return "'" . self::esc( $value ) . "'";
 	}
 
+	/**
+	 * A table or column name in backticks, after checking that it is safe.
+	 *
+	 * @param string $name The name.
+	 * @return string
+	 * @throws InvalidArgumentException For a name with other characters, or longer
+	 *         than 64.
+	 */
 	public static function ident( $name ) {
 		if ( ! is_string( $name ) || ! preg_match( '/^[A-Za-z0-9_$]{1,64}$/', $name ) ) {
 			throw new InvalidArgumentException( 'Unsafe identifier: ' . substr( (string) $name, 0, 80 ) );
@@ -99,11 +161,21 @@ class Shipcove_DB {
 		return '`' . $name . '`';
 	}
 
+	/**
+	 * A LIKE pattern for names that start with a prefix.
+	 *
+	 * @param string $prefix The prefix.
+	 * @return string
+	 */
 	public static function like_prefix( $prefix ) {
 		return addcslashes( $prefix, '_%\\' ) . '%';
 	}
 
-	/** Base tables in the current database whose name starts with $prefix. */
+	/**
+	 * Base tables in the current database whose name starts with $prefix.
+	 *
+	 * @param string $prefix The prefix.
+	 */
 	public static function tables_with_prefix( $prefix ) {
 		$rows   = self::rows( "SHOW FULL TABLES LIKE '" . self::esc( self::like_prefix( $prefix ) ) . "'" );
 		$tables = array();
@@ -120,10 +192,22 @@ class Shipcove_DB {
 		return $tables;
 	}
 
+	/**
+	 * Whether a base table exists in the current database.
+	 *
+	 * @param string $table The table name.
+	 * @return bool
+	 */
 	public static function table_exists( $table ) {
 		return in_array( $table, self::tables_with_prefix( $table ), true );
 	}
 
+	/**
+	 * Sets up the connection for a bulk import: character set, SQL mode and no key
+	 * checks.
+	 *
+	 * @param string $charset utf8mb4 or utf8.
+	 */
 	public static function session_for_import( $charset = 'utf8mb4' ) {
 		$charset = in_array( $charset, array( 'utf8mb4', 'utf8' ), true ) ? $charset : 'utf8mb4';
 		self::q( 'SET NAMES ' . $charset );
@@ -132,11 +216,21 @@ class Shipcove_DB {
 		self::q( 'SET SESSION UNIQUE_CHECKS = 0' );
 	}
 
+	/**
+	 * The server's largest accepted packet, in bytes.
+	 *
+	 * @return int
+	 */
 	public static function max_allowed_packet() {
 		$v = (int) self::value( 'SELECT @@max_allowed_packet' );
 		return $v > 0 ? $v : 1048576;
 	}
 
+	/**
+	 * The database server type and version.
+	 *
+	 * @return array Keys 'server' (MySQL or MariaDB) and 'version'.
+	 */
 	public static function server_info() {
 		$version = (string) self::value( 'SELECT VERSION()' );
 		return array(
@@ -145,6 +239,13 @@ class Shipcove_DB {
 		);
 	}
 
+	/**
+	 * The start of a query on one line, for error messages.
+	 *
+	 * @param string $sql The query.
+	 * @param int    $len The most characters to keep.
+	 * @return string
+	 */
 	public static function excerpt( $sql, $len = 160 ) {
 		$sql = preg_replace( '/\s+/', ' ', substr( (string) $sql, 0, $len * 2 ) );
 		return strlen( $sql ) > $len ? substr( $sql, 0, $len ) . '…' : $sql;

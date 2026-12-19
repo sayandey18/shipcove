@@ -1,17 +1,33 @@
 <?php
 /**
  * Where Shipcove keeps packages, staging files and backups.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Shipcove's data folder holds packages and backups, and a publish moves whole
+// wp-content folders into it. That needs PHP's own file functions: rename() is the
+// only way to move a folder in one step, the results of each call are checked, and
+// WP_Filesystem may need FTP details that a REST request does not have.
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_is_writable, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.unlink_unlink, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir, WordPress.WP.AlternativeFunctions.rename_rename
+
+/**
+ * Finds and protects the data folder, and offers file helpers that do not
+ * follow symlinks.
+ */
 class Shipcove_Storage {
 
 	const OPTION_DIR = 'shipcove_data_dir';
 
-	/** @var string|null */
+	/**
+	 * The data folder, once found.
+	 *
+	 * @var string|null
+	 */
 	private static $dir = null;
 
 	/**
@@ -28,41 +44,40 @@ class Shipcove_Storage {
 		$content = untrailingslashit( WP_CONTENT_DIR );
 
 		$candidates = array();
-		$fixed = Shipcove_Util::config( 'DATA_DIR' );
+		$fixed      = Shipcove_Util::config( 'DATA_DIR' );
 		if ( $fixed ) {
-			$candidates[] = array( untrailingslashit( $fixed ), false );
+			$candidates[] = untrailingslashit( $fixed );
 		} else {
 			$site_path = (string) wp_parse_url( site_url(), PHP_URL_PATH );
 			$saved     = get_option( self::OPTION_DIR );
 			if ( is_string( $saved ) && '' !== $saved && ! self::is_shared_legacy_dir( $saved, ABSPATH, $site_path ) ) {
-				$candidates[] = array( $saved, 0 === strpos( $saved, $content . '/' ) );
+				$candidates[] = $saved;
 			}
 			$spot = self::private_data_path( ABSPATH, $site_path );
 			if ( $spot ) {
 				list( $private, $name ) = $spot;
 				if ( @is_dir( $private ) && @is_writable( $private ) && self::same_device( $private, $content ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-					$candidates[] = array( $private . '/' . $name, false );
+					$candidates[] = $private . '/' . $name;
 				}
 			}
-			$candidates[] = array( $content . '/shipcove-data-' . Shipcove_Util::random_token( 12 ), true );
+			$candidates[] = $content . '/shipcove-data-' . Shipcove_Util::random_token( 12 );
 		}
 
-		foreach ( $candidates as $candidate ) {
-			list( $path, $in_webroot ) = $candidate;
+		foreach ( $candidates as $path ) {
 			if ( ! @is_dir( $path ) && ! @wp_mkdir_p( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
 				continue;
 			}
 			if ( ! @is_writable( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
 				continue;
 			}
-			self::protect_dir( $path, $in_webroot );
+			self::protect_dir( $path );
 			if ( ! $fixed && get_option( self::OPTION_DIR ) !== $path ) {
 				update_option( self::OPTION_DIR, $path, false );
 			}
 			foreach ( array( 'jobs', 'backups' ) as $sub ) {
 				if ( ! is_dir( $path . '/' . $sub ) ) {
 					wp_mkdir_p( $path . '/' . $sub );
-					self::protect_dir( $path . '/' . $sub, $in_webroot );
+					self::protect_dir( $path . '/' . $sub );
 				}
 			}
 			self::$dir = $path;
@@ -114,6 +129,10 @@ class Shipcove_Storage {
 	 * subfolder of its domain: a "private" folder next to WordPress' folder.
 	 * That folder is inside the domain's document root and shared by every
 	 * site beside it, so it is not used again.
+	 *
+	 * @param string $dir       The data folder to check.
+	 * @param string $abspath   WordPress' folder (ABSPATH).
+	 * @param string $site_path The path part of the site URL.
 	 */
 	public static function is_shared_legacy_dir( $dir, $abspath, $site_path ) {
 		if ( '' === trim( (string) $site_path, '/' ) ) {
@@ -123,8 +142,13 @@ class Shipcove_Storage {
 		return rtrim( str_replace( '\\', '/', (string) $dir ), '/' ) === $legacy;
 	}
 
-	/** Write deny rules so the directory is not served even if it sits under the web root. */
-	public static function protect_dir( $path, $in_webroot = true ) {
+	/**
+	 * Write deny rules so the directory is not served even if it sits under the
+	 * web root.
+	 *
+	 * @param string $path The folder to protect.
+	 */
+	public static function protect_dir( $path ) {
 		$files = array(
 			'index.php'  => "<?php\n// Silence is golden.\n",
 			'index.html' => '',
@@ -139,12 +163,28 @@ class Shipcove_Storage {
 		}
 	}
 
+	/**
+	 * Whether two paths are on the same filesystem, so a rename between them is
+	 * instant.
+	 *
+	 * @param string $a A path.
+	 * @param string $b Another path.
+	 * @return bool
+	 */
 	public static function same_device( $a, $b ) {
 		$sa = @stat( $a ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		$sb = @stat( $b ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		return $sa && $sb && $sa['dev'] === $sb['dev'];
 	}
 
+	/**
+	 * A job's folder inside the data folder.
+	 *
+	 * @param string $id     The job id.
+	 * @param bool   $create Whether to create the folder when it is missing.
+	 * @return string
+	 * @throws InvalidArgumentException For a malformed job id.
+	 */
 	public static function job_dir( $id, $create = true ) {
 		if ( ! Shipcove_Util::is_id( $id ) ) {
 			throw new InvalidArgumentException( 'Bad job id' );
@@ -156,6 +196,14 @@ class Shipcove_Storage {
 		return $dir;
 	}
 
+	/**
+	 * A backup's folder inside the data folder.
+	 *
+	 * @param string $id     The id of the job that made the backup.
+	 * @param bool   $create Whether to create the folder when it is missing.
+	 * @return string
+	 * @throws InvalidArgumentException For a malformed job id.
+	 */
 	public static function backup_dir( $id, $create = true ) {
 		if ( ! Shipcove_Util::is_id( $id ) ) {
 			throw new InvalidArgumentException( 'Bad job id' );
@@ -167,6 +215,11 @@ class Shipcove_Storage {
 		return $dir;
 	}
 
+	/**
+	 * Free space in the data folder, in bytes.
+	 *
+	 * @return float|null Null when PHP cannot tell.
+	 */
 	public static function disk_free() {
 		if ( ! function_exists( 'disk_free_space' ) ) {
 			return null;
@@ -179,7 +232,11 @@ class Shipcove_Storage {
 		return false === $free ? null : (int) $free;
 	}
 
-	/** Recursively delete a directory without following symlinks. */
+	/**
+	 * Recursively delete a directory without following symlinks.
+	 *
+	 * @param string $dir The folder to delete.
+	 */
 	public static function rrmdir( $dir ) {
 		if ( is_link( $dir ) || is_file( $dir ) ) {
 			return @unlink( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -200,7 +257,12 @@ class Shipcove_Storage {
 		return @rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
-	/** Recursively copy a directory (symlinks are skipped). */
+	/**
+	 * Recursively copy a directory (symlinks are skipped).
+	 *
+	 * @param string $src The folder to copy.
+	 * @param string $dst Where to put the copy.
+	 */
 	public static function rcopy( $src, $dst ) {
 		if ( is_link( $src ) ) {
 			return true;
@@ -221,7 +283,12 @@ class Shipcove_Storage {
 		return $ok;
 	}
 
-	/** rename() with a copy+delete fallback across filesystems. */
+	/**
+	 * Moves with rename(), or copies and deletes across filesystems.
+	 *
+	 * @param string $src The file or folder to move.
+	 * @param string $dst Its new path.
+	 */
 	public static function move( $src, $dst ) {
 		if ( @rename( $src, $dst ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
 			return true;
@@ -237,6 +304,12 @@ class Shipcove_Storage {
 		return true;
 	}
 
+	/**
+	 * The total size of the files in a folder, in bytes.
+	 *
+	 * @param string $dir The folder.
+	 * @return int
+	 */
 	public static function dir_size( $dir ) {
 		$size = 0;
 		if ( ! is_dir( $dir ) ) {

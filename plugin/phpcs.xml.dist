@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<ruleset name="Shipcove Receiver">
+	<description>WordPress Coding Standards for the Shipcove Receiver plugin, matching what the WordPress Plugin Check tool reports.</description>
+
+	<file>shipcove-receiver</file>
+
+	<arg name="extensions" value="php"/>
+	<arg name="colors"/>
+	<arg value="sp"/>
+
+	<!-- Same PHP versions as CI and the plugin header. -->
+	<config name="testVersion" value="7.4-"/>
+	<config name="minimum_wp_version" value="6.0"/>
+
+	<rule ref="WordPress"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<!--
+	The plugin keeps its own file names (class-runner.php for Shipcove_Runner, and so on).
+	They are listed in AGENTS.md, the tests and the docs, and Plugin Check does not ask for
+	the class-shipcove-*.php form.
+	-->
+	<rule ref="WordPress.Files.FileName">
+		<properties>
+			<property name="strict_class_file_names" value="false"/>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="shipcove-receiver"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- Everything global starts with shipcove (wpship for the names kept from the old plugin). -->
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="shipcove"/>
+				<element value="wpship"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>

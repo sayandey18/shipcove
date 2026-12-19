@@ -12,6 +12,8 @@
  * upload its Activate button points at the first one by name. With a header
  * here, that was this file, and WordPress refused to activate it. The header
  * is added by Shipcove_Maintenance::guard_contents() when the file is copied.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -21,6 +23,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 	define( 'SHIPCOVE_GUARD_LOADED', true );
 
+	/**
+	 * Whether this request is for the Shipcove REST API.
+	 *
+	 * @return bool
+	 */
 	function shipcove_guard_is_api_request() {
 		return 'api' === shipcove_guard_request_kind();
 	}
@@ -34,9 +41,14 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 	 * 'site'         anything else (the public site, feeds, xmlrpc, cron).
 	 */
 	function shipcove_guard_request_kind() {
+		// This runs while must-use plugins load: before WordPress adds slashes to
+		// request data, and where the tests run it without WordPress. The values are
+		// only compared with fixed strings, never stored or shown.
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification.Recommended, WordPress.WP.AlternativeFunctions.parse_url_parse_url
 		$uri   = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
 		$path  = (string) parse_url( $uri, PHP_URL_PATH );
-		$route = isset( $_GET['rest_route'] ) ? (string) $_GET['rest_route'] : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$route = isset( $_GET['rest_route'] ) ? (string) $_GET['rest_route'] : '';
+		// phpcs:enable
 		// wpship/v1 is the namespace older WPShip apps still call (see Shipcove_REST).
 		foreach ( array( 'shipcove/v1', 'wpship/v1' ) as $ns ) {
 			if ( false !== strpos( $path, '/wp-json/' . $ns . '/' ) || 0 === strpos( $route, '/' . $ns . '/' ) ) {
@@ -78,7 +90,7 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 		if ( ! is_file( $flag ) ) {
 			return false;
 		}
-		$started = (int) @file_get_contents( $flag ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$started = (int) @file_get_contents( $flag ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local flag file.
 		return $started > 0 && time() - $started <= 1800; // Never lock a site out for more than 30 minutes.
 	}
 
@@ -106,10 +118,15 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 		return 'admin' === $kind ? 'login' : 'block';
 	}
 
-	/** The site's login page for a wp-admin address, coming back to it after login. */
+	/**
+	 * The site's login page for a wp-admin address, coming back to it after login.
+	 *
+	 * @param string $uri The wp-admin address that was asked for.
+	 * @return string
+	 */
 	function shipcove_guard_login_url( $uri ) {
 		$uri  = (string) $uri;
-		$path = (string) parse_url( $uri, PHP_URL_PATH );
+		$path = (string) parse_url( $uri, PHP_URL_PATH ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Runs before WordPress is ready, and in tests without it.
 		$pos  = strpos( $path . '/', '/wp-admin/' );
 		$base = false === $pos ? '' : substr( $path, 0, $pos );
 		// Never start the address with "//", which a browser reads as another host.
@@ -117,6 +134,9 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 		return $base . '/wp-login.php?redirect_to=' . rawurlencode( $uri );
 	}
 
+	/**
+	 * Sends the maintenance page with a 503 status and stops.
+	 */
 	function shipcove_guard_block() {
 		if ( ! headers_sent() ) {
 			header( 'HTTP/1.1 503 Service Unavailable' );
@@ -146,8 +166,13 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 		exit;
 	}
 
+	/**
+	 * Sends the browser to the login page, coming back to this wp-admin address
+	 * after login.
+	 */
 	function shipcove_guard_send_to_login() {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '/wp-admin/';
+		// Only used percent-encoded, as the redirect_to value of the login address.
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '/wp-admin/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		if ( headers_sent() ) {
 			shipcove_guard_block();
 		}
@@ -177,6 +202,10 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 		shipcove_guard_block();
 	}
 
+	/**
+	 * Applies maintenance mode to the current request, when a deployment has it
+	 * on.
+	 */
 	function shipcove_guard_maintenance() {
 		if ( PHP_SAPI === 'cli' || ! shipcove_guard_flag_active() ) {
 			return;
@@ -205,7 +234,7 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 	// freshly imported options table does not list it yet.
 	$shipcove_active_flag = WP_CONTENT_DIR . '/shipcove-active.flag';
 	if ( is_file( $shipcove_active_flag ) ) {
-		$shipcove_base = trim( (string) @file_get_contents( $shipcove_active_flag ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$shipcove_base = trim( (string) @file_get_contents( $shipcove_active_flag ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local flag file.
 		if ( preg_match( '~^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.php$~', $shipcove_base ) && is_file( WP_PLUGIN_DIR . '/' . $shipcove_base ) ) {
 			add_filter(
 				'option_active_plugins',

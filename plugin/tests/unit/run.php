@@ -13,6 +13,7 @@ define( 'ABSPATH', __DIR__ . '/' );
 $inc = dirname( __DIR__, 2 ) . '/shipcove-receiver/includes/';
 require $inc . 'class-package-validator.php';
 require $inc . 'class-sql-reader.php';
+require $inc . 'class-sql-exception.php';
 require $inc . 'class-sql-importer.php';
 require $inc . 'class-search-replace.php';
 require $inc . 'class-auth.php';

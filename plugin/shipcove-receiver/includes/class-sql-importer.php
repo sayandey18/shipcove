@@ -5,33 +5,94 @@
  * Only the subset in docs/PROTOCOL.md §5 is accepted. Table names are moved
  * from the source prefix to a temporary prefix. Executes through a callback so
  * the class has no WordPress dependency and can be unit-tested.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class Shipcove_SQL_Exception extends RuntimeException {
-}
+// Exception messages are never printed: the runner stores them as plain text in the
+// job log, which the API returns as JSON and wp-admin escapes when it shows them.
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
+/**
+ * Checks each statement of a package's SQL dump and runs it under a temporary
+ * table prefix.
+ */
 class Shipcove_SQL_Importer {
 
+	/**
+	 * Table prefix in the dump.
+	 *
+	 * @var string
+	 */
 	private $src;
-	private $dst;
-	private $skip_suffixes;
-	private $collations; // lowercase name => true, or null when unknown.
-	private $exec;
-	private $warn;
-	private $warned = array();
-
-	public $executed = 0;
-	public $ignored  = 0;
-	public $skipped  = 0;
 
 	/**
-	 * @param array $opts src_prefix, dst_prefix, skip_suffixes (array), collations (array|null),
-	 *                    execute (callable(string)), warn (callable(string)).
+	 * Table prefix to import under.
+	 *
+	 * @var string
 	 */
+	private $dst;
+
+	/**
+	 * Table names, after the prefix, that are not imported.
+	 *
+	 * @var string[]
+	 */
+	private $skip_suffixes;
+
+	/**
+	 * Collations the server has: lowercase name => true, or null when unknown.
+	 *
+	 * @var array|null
+	 */
+	private $collations;
+
+	/**
+	 * Runs a statement.
+	 *
+	 * @var callable
+	 */
+	private $exec;
+
+	/**
+	 * Reports a warning.
+	 *
+	 * @var callable
+	 */
+	private $warn;
+
+	/**
+	 * Warnings already given, by key.
+	 *
+	 * @var array
+	 */
+	private $warned = array();
+
+	/**
+	 * Number of statements run.
+	 *
+	 * @var int
+	 */
+	public $executed = 0;
+
+	/**
+	 * Number of statements left out because they change nothing that matters.
+	 *
+	 * @var int
+	 */
+	public $ignored = 0;
+
+	/**
+	 * Number of statements for skipped tables.
+	 *
+	 * @var int
+	 */
+	public $skipped = 0;
+
 	/**
 	 * Trusted input is the plugin's own backup dump (SHOW CREATE TABLE output of
 	 * production), used for rollback: production's own table definitions are
@@ -41,6 +102,14 @@ class Shipcove_SQL_Importer {
 	 */
 	private $trusted = false;
 
+	/**
+	 * Sets up an import.
+	 *
+	 * @param array $opts src_prefix, dst_prefix, skip_suffixes (array), collations (array|null),
+	 *                    execute (callable(string)), warn (callable(string)).
+	 *
+	 * @throws InvalidArgumentException For a table prefix that is not usable.
+	 */
 	public function __construct( array $opts ) {
 		$this->src           = $opts['src_prefix'];
 		$this->dst           = $opts['dst_prefix'];
@@ -54,10 +123,23 @@ class Shipcove_SQL_Importer {
 		}
 	}
 
+	/**
+	 * Stops the import with an error that quotes the statement.
+	 *
+	 * @param string $msg What is wrong.
+	 * @param string $sql The statement, for the error message.
+	 * @throws Shipcove_SQL_Exception Always.
+	 */
 	private function fail( $msg, $sql ) {
 		throw new Shipcove_SQL_Exception( $msg . ' Statement: ' . self::excerpt( $sql ) );
 	}
 
+	/**
+	 * Reports a warning, once per key.
+	 *
+	 * @param string $key Identifies the warning.
+	 * @param string $msg The warning.
+	 */
 	private function warn_once( $key, $msg ) {
 		if ( ! isset( $this->warned[ $key ] ) ) {
 			$this->warned[ $key ] = true;
@@ -65,6 +147,14 @@ class Shipcove_SQL_Importer {
 		}
 	}
 
+	/**
+	 * The start of a statement on one line, with other characters replaced, for
+	 * messages.
+	 *
+	 * @param string $sql The statement.
+	 * @param int    $len The most characters to keep.
+	 * @return string
+	 */
 	public static function excerpt( $sql, $len = 120 ) {
 		$s = preg_replace( '/\s+/', ' ', substr( (string) $sql, 0, $len * 2 ) );
 		$s = preg_replace( '/[^\x20-\x7e]/', '?', $s );
@@ -74,12 +164,14 @@ class Shipcove_SQL_Importer {
 	/**
 	 * Handle one statement (without ";"). Returns executed|ignored|skipped.
 	 *
+	 * @param string $raw The statement, as read from the dump.
+	 *
 	 * @throws Shipcove_SQL_Exception When the statement is not allowed.
 	 */
 	public function handle( $raw ) {
 		$sql = Shipcove_SQL_Reader::strip_leading_comments( $raw );
 		if ( '' === $sql ) {
-			$this->ignored++;
+			++$this->ignored;
 			return 'ignored';
 		}
 		if ( 0 === strpos( $sql, '/*!' ) ) {
@@ -92,24 +184,24 @@ class Shipcove_SQL_Importer {
 			} elseif ( ! preg_match( '/^ALTER\s+TABLE\s+`?[A-Za-z0-9_$]+`?\s+(DISABLE|ENABLE)\s+KEYS$/i', $inner ) ) {
 				$this->fail( 'Unsupported statement inside a conditional comment.', $sql );
 			}
-			$this->ignored++;
+			++$this->ignored;
 			return 'ignored';
 		}
 
 		if ( preg_match( '/^SET\s/i', $sql ) ) {
 			$this->check_set( $sql, $sql );
-			$this->ignored++;
+			++$this->ignored;
 			return 'ignored';
 		}
 		if ( preg_match( '/^(UNLOCK\s+TABLES|LOCK\s+TABLES\s+[^;]*|START\s+TRANSACTION|BEGIN|COMMIT)\s*$/i', $sql ) ) {
 			if ( preg_match( '/^LOCK/i', $sql ) && ! preg_match( '/^LOCK\s+TABLES\s+(`?[A-Za-z0-9_$]+`?(\s+AS\s+`?\w+`?)?\s+(READ|WRITE)(\s+LOCAL)?\s*,?\s*)+$/i', $sql ) ) {
 				$this->fail( 'Unsupported LOCK statement.', $sql );
 			}
-			$this->ignored++;
+			++$this->ignored;
 			return 'ignored';
 		}
 		if ( preg_match( '/^ALTER\s+TABLE\s+`?[A-Za-z0-9_$]+`?\s+(DISABLE|ENABLE)\s+KEYS\s*$/i', $sql ) ) {
-			$this->ignored++;
+			++$this->ignored;
 			return 'ignored';
 		}
 		if ( preg_match( '/^DROP\s+TABLE\s/i', $sql ) ) {
@@ -124,6 +216,12 @@ class Shipcove_SQL_Importer {
 		$this->fail( 'Statement type is not allowed in a Shipcove package.', $sql );
 	}
 
+	/**
+	 * Allows only SET statements that change this session harmlessly.
+	 *
+	 * @param string $set What follows SET.
+	 * @param string $sql The statement, for the error message.
+	 */
 	private function check_set( $set, $sql ) {
 		if ( preg_match( '/\b(GLOBAL|PERSIST|PERSIST_ONLY|PASSWORD|ROLE|TRANSACTION)\b|@@GLOBAL|sql_log_bin|\bsql_safe_updates\b/i', $set ) ) {
 			$this->fail( 'This SET statement is not allowed.', $sql );
@@ -135,6 +233,9 @@ class Shipcove_SQL_Importer {
 
 	/**
 	 * Read an identifier at $pos (backticked or bare). Returns [name, endPos] or null.
+	 *
+	 * @param string $sql The statement.
+	 * @param int    $pos Where the identifier starts.
 	 */
 	public static function read_ident( $sql, $pos ) {
 		$len = strlen( $sql );
@@ -152,7 +253,7 @@ class Shipcove_SQL_Importer {
 					return array( $name, $i + 1 );
 				}
 				$name .= $c;
-				$i++;
+				++$i;
 			}
 			return null;
 		}
@@ -162,11 +263,24 @@ class Shipcove_SQL_Importer {
 		return null;
 	}
 
+	/**
+	 * The position after any whitespace at $pos.
+	 *
+	 * @param string $sql The statement.
+	 * @param int    $pos The position.
+	 * @return int
+	 */
 	private static function skip_ws( $sql, $pos ) {
 		return $pos + strspn( $sql, " \t\r\n", $pos );
 	}
 
-	/** Map a source table name to the destination. Returns null when the table must be skipped. */
+	/**
+	 * Map a source table name to the destination. Returns null when the table must
+	 * be skipped.
+	 *
+	 * @param string $name The table name in the dump.
+	 * @param string $sql  The statement, for the error message.
+	 */
 	private function map_table( $name, $sql ) {
 		if ( ! preg_match( '/^[A-Za-z0-9_$]{1,64}$/', $name ) ) {
 			$this->fail( 'Table names may only contain letters, digits, "_" and "$".', $sql );
@@ -187,6 +301,12 @@ class Shipcove_SQL_Importer {
 		return $new;
 	}
 
+	/**
+	 * Handles DROP TABLE for tables under the source prefix.
+	 *
+	 * @param string $sql The statement.
+	 * @return string executed, ignored or skipped.
+	 */
 	private function drop( $sql ) {
 		if ( ! preg_match( '/^DROP\s+TABLE\s+(IF\s+EXISTS\s+)?(.+)$/is', $sql, $m ) ) {
 			$this->fail( 'Bad DROP TABLE.', $sql );
@@ -213,15 +333,20 @@ class Shipcove_SQL_Importer {
 			$pos = self::skip_ws( $list, $pos + 1 );
 		}
 		if ( ! $out ) {
-			$this->skipped++;
+			++$this->skipped;
 			return 'skipped';
 		}
 		call_user_func( $this->exec, 'DROP TABLE IF EXISTS ' . implode( ', ', $out ) );
-		$this->executed++;
+		++$this->executed;
 		return 'executed';
 	}
 
-	/** Index of the parenthesis that closes the one at $open, honouring quotes. */
+	/**
+	 * Index of the parenthesis that closes the one at $open, honouring quotes.
+	 *
+	 * @param string $sql  The text.
+	 * @param int    $open Position of the opening parenthesis.
+	 */
 	public static function matching_paren( $sql, $open ) {
 		$len   = strlen( $sql );
 		$depth = 0;
@@ -229,7 +354,7 @@ class Shipcove_SQL_Importer {
 			$c = $sql[ $i ];
 			if ( "'" === $c || '"' === $c || '`' === $c ) {
 				$q = $c;
-				$i++;
+				++$i;
 				while ( $i < $len ) {
 					$i += strcspn( $sql, '`' === $q ? '`' : $q . '\\', $i );
 					if ( $i >= $len ) {
@@ -244,9 +369,9 @@ class Shipcove_SQL_Importer {
 				continue;
 			}
 			if ( '(' === $c ) {
-				$depth++;
+				++$depth;
 			} elseif ( ')' === $c ) {
-				$depth--;
+				--$depth;
 				if ( 0 === $depth ) {
 					return $i;
 				}
@@ -255,7 +380,11 @@ class Shipcove_SQL_Importer {
 		return -1;
 	}
 
-	/** Split on commas at parenthesis depth 0, outside quotes. */
+	/**
+	 * Split on commas at parenthesis depth 0, outside quotes.
+	 *
+	 * @param string $s The text.
+	 */
 	public static function split_top_level( $s ) {
 		$parts = array();
 		$len   = strlen( $s );
@@ -265,7 +394,7 @@ class Shipcove_SQL_Importer {
 			$c = $s[ $i ];
 			if ( "'" === $c || '"' === $c || '`' === $c ) {
 				$q = $c;
-				$i++;
+				++$i;
 				while ( $i < $len ) {
 					$i += strcspn( $s, '`' === $q ? '`' : $q . '\\', $i );
 					if ( $i < $len && '\\' === $s[ $i ] ) {
@@ -277,9 +406,9 @@ class Shipcove_SQL_Importer {
 				continue;
 			}
 			if ( '(' === $c ) {
-				$depth++;
+				++$depth;
 			} elseif ( ')' === $c ) {
-				$depth--;
+				--$depth;
 			} elseif ( ',' === $c && 0 === $depth ) {
 				$parts[] = substr( $s, $start, $i - $start );
 				$start   = $i + 1;
@@ -289,7 +418,13 @@ class Shipcove_SQL_Importer {
 		return $parts;
 	}
 
-	private function map_collations( $text, $sql ) {
+	/**
+	 * Replaces collations the server does not have with one it has.
+	 *
+	 * @param string $text The table definition.
+	 * @return string
+	 */
+	private function map_collations( $text ) {
 		if ( null === $this->collations ) {
 			return $text;
 		}
@@ -303,6 +438,14 @@ class Shipcove_SQL_Importer {
 		);
 	}
 
+	/**
+	 * The collation to use for one from the dump: the same one, or the server's
+	 * closest one for that character set.
+	 *
+	 * @param string $name The collation in the dump.
+	 * @return string
+	 * @throws Shipcove_SQL_Exception When the server has no collation for that character set.
+	 */
 	public function collation_for( $name ) {
 		$lower = strtolower( $name );
 		if ( null === $this->collations || isset( $this->collations[ $lower ] ) ) {
@@ -317,6 +460,13 @@ class Shipcove_SQL_Importer {
 		return $map;
 	}
 
+	/**
+	 * Handles CREATE TABLE: checks the definition and creates the table under the
+	 * destination prefix.
+	 *
+	 * @param string $sql The statement.
+	 * @return string executed, ignored or skipped.
+	 */
 	private function create( $sql ) {
 		if ( ! preg_match( '/^CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?/i', $sql, $m ) ) {
 			$this->fail( 'Bad CREATE TABLE.', $sql );
@@ -336,7 +486,7 @@ class Shipcove_SQL_Importer {
 			$this->fail( 'Unbalanced parentheses in CREATE TABLE.', $sql );
 		}
 		if ( null === $new ) {
-			$this->skipped++;
+			++$this->skipped;
 			return 'skipped';
 		}
 		if ( $this->trusted ) {
@@ -374,9 +524,9 @@ class Shipcove_SQL_Importer {
 		if ( ! $keep ) {
 			$this->fail( 'CREATE TABLE without columns.', $sql );
 		}
-		$out = 'CREATE TABLE `' . $new . '` (' . $this->map_collations( implode( ',', $keep ), $sql ) . ')' . $this->map_collations( $options, $sql );
+		$out = 'CREATE TABLE `' . $new . '` (' . $this->map_collations( implode( ',', $keep ) ) . ')' . $this->map_collations( $options );
 		call_user_func( $this->exec, $out );
-		$this->executed++;
+		++$this->executed;
 		return 'executed';
 	}
 
@@ -384,6 +534,9 @@ class Shipcove_SQL_Importer {
 	 * Remove comments that sit outside quoted text in a CREATE TABLE.
 	 * MySQL/MariaDB execute the content of version comments, so those are not
 	 * allowed, apart from a few harmless table options dumps contain.
+	 *
+	 * @param string $text The table definition.
+	 * @param string $sql  The statement, for the error message.
 	 */
 	private function strip_comments( $text, $sql ) {
 		$out = '';
@@ -430,7 +583,7 @@ class Shipcove_SQL_Importer {
 				continue;
 			}
 			$out .= $c;
-			$i++;
+			++$i;
 		}
 		return $out;
 	}
@@ -438,6 +591,9 @@ class Shipcove_SQL_Importer {
 	/**
 	 * Column definitions may only use constant defaults. Generated columns,
 	 * CHECK constraints and expression defaults could call functions.
+	 *
+	 * @param string $body The column and key definitions.
+	 * @param string $sql  The statement, for the error message.
 	 */
 	private function check_expressions( $body, $sql ) {
 		$allowed = array( 'current_timestamp', 'now', 'localtimestamp', 'localtime', 'curdate', 'curtime', 'current_date', 'current_time', 'utc_timestamp' );
@@ -469,6 +625,13 @@ class Shipcove_SQL_Importer {
 		}
 	}
 
+	/**
+	 * Handles INSERT and REPLACE: checks that the values are constants and inserts
+	 * under the destination prefix.
+	 *
+	 * @param string $sql The statement.
+	 * @return string executed, ignored or skipped.
+	 */
 	private function insert( $sql ) {
 		if ( ! preg_match( '/^(INSERT(\s+IGNORE)?|REPLACE)\s+INTO\s+/i', $sql, $m ) ) {
 			$this->fail( 'Bad INSERT.', $sql );
@@ -484,7 +647,7 @@ class Shipcove_SQL_Importer {
 		$len = strlen( $sql );
 
 		if ( $pos < $len && '(' === $sql[ $pos ] ) {
-			$pos++;
+			++$pos;
 			while ( true ) {
 				$pos = self::skip_ws( $sql, $pos );
 				$col = self::read_ident( $sql, $pos );
@@ -493,11 +656,11 @@ class Shipcove_SQL_Importer {
 				}
 				$pos = self::skip_ws( $sql, $col[1] );
 				if ( $pos < $len && ',' === $sql[ $pos ] ) {
-					$pos++;
+					++$pos;
 					continue;
 				}
 				if ( $pos < $len && ')' === $sql[ $pos ] ) {
-					$pos++;
+					++$pos;
 					break;
 				}
 				$this->fail( 'Bad column list in INSERT.', $sql );
@@ -514,7 +677,7 @@ class Shipcove_SQL_Importer {
 			if ( $pos >= $len || '(' !== $sql[ $pos ] ) {
 				$this->fail( 'Expected "(" in VALUES.', $sql );
 			}
-			$pos++;
+			++$pos;
 			while ( true ) {
 				$pos = self::skip_ws( $sql, $pos );
 				$end = self::literal_end( $sql, $pos );
@@ -523,18 +686,18 @@ class Shipcove_SQL_Importer {
 				}
 				$pos = self::skip_ws( $sql, $end );
 				if ( $pos < $len && ',' === $sql[ $pos ] ) {
-					$pos++;
+					++$pos;
 					continue;
 				}
 				if ( $pos < $len && ')' === $sql[ $pos ] ) {
-					$pos++;
+					++$pos;
 					break;
 				}
 				$this->fail( 'Bad value list in INSERT.', $sql );
 			}
 			$pos = self::skip_ws( $sql, $pos );
 			if ( $pos < $len && ',' === $sql[ $pos ] ) {
-				$pos++;
+				++$pos;
 				continue;
 			}
 			break;
@@ -543,16 +706,21 @@ class Shipcove_SQL_Importer {
 			$this->fail( 'Unexpected text after INSERT values (ON DUPLICATE KEY and SELECT are not allowed).', $sql );
 		}
 		if ( null === $new ) {
-			$this->skipped++;
+			++$this->skipped;
 			return 'skipped';
 		}
 		$cols = substr( $sql, $id[1], $values_at - $id[1] );
 		call_user_func( $this->exec, $verb . ' INTO `' . $new . '`' . $cols . substr( $sql, $values_at, $pos - $values_at ) );
-		$this->executed++;
+		++$this->executed;
 		return 'executed';
 	}
 
-	/** End position of the literal at $pos, or -1 if it is not an allowed literal. */
+	/**
+	 * End position of the literal at $pos, or -1 if it is not an allowed literal.
+	 *
+	 * @param string $sql The statement.
+	 * @param int    $pos Where the literal starts.
+	 */
 	public static function literal_end( $sql, $pos ) {
 		$len = strlen( $sql );
 		if ( $pos >= $len ) {

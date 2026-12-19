@@ -5,36 +5,71 @@
  * WordPress' own .maintenance file would also block the REST API that drives
  * the deployment, so Shipcove uses its own flag, checked by a must-use plugin
  * (loaded regardless of the options table) and by the receiver itself.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// The flags and the guard are small files in wp-content that must work while a
+// deployment swaps folders, and in the unit tests without WordPress. The guard is
+// written next to its place and renamed in, so no request loads a half-written file.
+// WP_Filesystem may need FTP details that a REST request does not have.
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.WP.AlternativeFunctions.unlink_unlink, WordPress.WP.AlternativeFunctions.rename_rename
+
+/**
+ * Turns maintenance mode on and off, and installs the must-use plugin that
+ * enforces it.
+ */
 class Shipcove_Maintenance {
 
 	const GUARD = 'shipcove-guard.php';
 
+	/**
+	 * The file whose presence turns maintenance mode on.
+	 *
+	 * @return string
+	 */
 	public static function flag_file() {
 		return WP_CONTENT_DIR . '/shipcove-maintenance.flag';
 	}
 
+	/**
+	 * The file that marks a running job, so the guard keeps the receiver loaded.
+	 *
+	 * @return string
+	 */
 	public static function active_file() {
 		return WP_CONTENT_DIR . '/shipcove-active.flag';
 	}
 
+	/**
+	 * Turns maintenance mode on.
+	 *
+	 * @throws RuntimeException When the flag cannot be written.
+	 */
 	public static function enable() {
 		if ( false === @file_put_contents( self::flag_file(), (string) time() ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
 			throw new RuntimeException( 'Cannot write the maintenance flag in wp-content.' );
 		}
 	}
 
+	/**
+	 * Turns maintenance mode off.
+	 */
 	public static function disable() {
 		if ( file_exists( self::flag_file() ) ) {
 			@unlink( self::flag_file() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
 	}
 
+	/**
+	 * Whether maintenance mode is on. It turns itself off after 30 minutes.
+	 *
+	 * @return bool
+	 */
 	public static function is_on() {
 		$t = self::started_at();
 		return $t > 0 && time() - $t <= 1800;
@@ -48,7 +83,11 @@ class Shipcove_Maintenance {
 		return max( 0, (int) @file_get_contents( self::flag_file() ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
-	/** Mark that a job is running, so the guard keeps the receiver loaded. */
+	/**
+	 * Mark that a job is running, so the guard keeps the receiver loaded.
+	 *
+	 * @param bool $on Whether a job is running.
+	 */
 	public static function mark_job_active( $on ) {
 		if ( $on ) {
 			@file_put_contents( self::active_file(), plugin_basename( SHIPCOVE_RECEIVER_FILE ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -57,6 +96,11 @@ class Shipcove_Maintenance {
 		}
 	}
 
+	/**
+	 * The source of the must-use plugin, inside this plugin.
+	 *
+	 * @return string
+	 */
 	public static function guard_source() {
 		return SHIPCOVE_RECEIVER_DIR . '/mu/' . self::GUARD;
 	}
@@ -94,7 +138,11 @@ class Shipcove_Maintenance {
 		return $header . $body;
 	}
 
-	/** Install or update the guard in the given mu-plugins directory. */
+	/**
+	 * Install or update the guard in the given mu-plugins directory.
+	 *
+	 * @param string|null $mu_dir The mu-plugins folder; null for the site's own.
+	 */
 	public static function install_guard( $mu_dir = null ) {
 		$mu_dir = $mu_dir ? $mu_dir : WPMU_PLUGIN_DIR;
 		if ( ! is_dir( $mu_dir ) && ! wp_mkdir_p( $mu_dir ) ) {
@@ -121,6 +169,9 @@ class Shipcove_Maintenance {
 		return true;
 	}
 
+	/**
+	 * Deletes the must-use plugin.
+	 */
 	public static function remove_guard() {
 		$target = WPMU_PLUGIN_DIR . '/' . self::GUARD;
 		if ( is_file( $target ) ) {

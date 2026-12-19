@@ -3,7 +3,7 @@ Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,7 +29,7 @@ Shipcove is an independent project and is not affiliated with, endorsed by or sp
 
 == Installation ==
 
-1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload shipcove-receiver-1.1.0.zip. Activate it.
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload shipcove-receiver-1.1.1.zip. Activate it.
 2. Go to Settings, Shipcove. Check that "Server checks" shows no problems.
 3. Click "Create access key", give the key a name and click Create access key again. Copy the connection string that starts with shipcove1. It is shown only once.
 4. Paste the connection string into the Shipcove desktop app when you add this site.
@@ -40,7 +40,7 @@ The site must use HTTPS. Backups are stored outside the web root when the hostin
 
 WordPress sees Shipcove Receiver as a new plugin, so it is installed next to WPShip Receiver rather than over it:
 
-1. Upload and activate shipcove-receiver-1.1.0.zip as above.
+1. Upload and activate shipcove-receiver-1.1.1.zip as above.
 2. On activation it deactivates WPShip Receiver and copies its access keys, deployment history and backups. Large backups are copied a little at a time; Settings, Shipcove shows how far it has got. Your existing connection strings keep working.
 3. WPShip Receiver's own data is not changed or deleted. Delete WPShip Receiver from the Plugins screen once you no longer need it: that removes only its own copy.
 
@@ -57,6 +57,11 @@ WordPress Studio uses SQLite. The desktop app converts the database to MySQL sta
 wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
 
 == Changelog ==
+
+= 1.1.1 =
+* Passes the WordPress Coding Standards and the checks of the official Plugin Check tool: request values are sanitized, file and database operations that must bypass the WordPress APIs say why, and every class and function is documented.
+* Uninstalling now deletes files with wp_delete_file().
+* No change to how deployments, backups and rollbacks work.
 
 = 1.1.0 =
 * WPShip Receiver is now Shipcove Receiver, with a new folder (shipcove-receiver), settings page (Settings, Shipcove) and REST address (/wp-json/shipcove/v1/).
@@ -95,6 +100,9 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 * First release.
 
 == Upgrade Notice ==
+
+= 1.1.1 =
+Code clean-up for the WordPress coding standards. Nothing changes in how the plugin works.
 
 = 1.1.0 =
 WPShip Receiver is renamed Shipcove Receiver. Install it next to WPShip Receiver: it takes over the access keys, history and backups and deactivates the old plugin.
