@@ -6,8 +6,8 @@
 #   adds a high or critical security alert.
 # - Semgrep reads the plugin's PHP (CodeQL can't) and the TypeScript, and
 #   fails on any new finding.
-# - Dependency review fails when a pull request adds a package with a known
-#   vulnerability of moderate severity or worse.
+# - Dependency review (OSV-Scanner) fails when a pull request adds a package
+#   version with a known vulnerability.
 # - Claude security review reads the change the way a security reviewer would.
 #   It runs only once the ANTHROPIC_API_KEY repository secret exists, and only
 #   for pull requests from branches of this repository.
@@ -83,19 +83,18 @@ jobs:
             semgrep scan "${args[@]}"
           fi
 
+  # OSV-Scanner scans the lockfiles (app/ and engine/package-lock.json) on main
+  # and on the pull request and fails if the pull request adds a package
+  # version with a known vulnerability. It needs no repository setting
+  # (GitHub's own dependency review needs the Dependency graph switched on).
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/dependency-review-action@v5.0.1
-        with:
-          fail-on-severity: moderate
-          comment-summary-in-pr: on-failure
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
 
   claude-review:
     name: Claude security review
