@@ -16,7 +16,7 @@ const TIP_KEY = 'shipcove.pluginTipHidden';
 const NOT_A_STRING = 'This is not a Shipcove connection string. It starts with "shipcove1.".';
 
 export function TargetsScreen() {
-  const { targets, refreshTargets, info, run, targetsIntent, clearTargetsIntent } = useStore();
+  const { targets, refreshTargets, info, run, targetsIntent, clearTargetsIntent, preferences, showToast } = useStore();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<TargetPublic | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
@@ -129,7 +129,17 @@ export function TargetsScreen() {
                 error={rowError?.id === t.id ? rowError.error : null}
                 onTest={() => void test(t)}
                 onEdit={() => setEditing({ mode: 'edit', target: t })}
-                onRemove={() => setDeleting(t)}
+                onRemove={() => {
+                  if (preferences.confirmRemovals) {
+                    setDeleting(t);
+                    return;
+                  }
+                  // "Ask before removing things" is off in Settings: remove straight away.
+                  void call(getApi().deleteTarget(t.id))
+                    .then(() => showToast('good', `${t.name} was removed`))
+                    .catch((e: unknown) => showToast('bad', errorPayload(e).message))
+                    .finally(() => void refreshTargets());
+                }}
               />
             ))}
           </ul>

@@ -11,7 +11,7 @@ import { SettingsStore } from '../src/main/settings-store';
 import { TargetsStore } from '../src/main/targets-store';
 import { IPC } from '../src/shared/ipc';
 import type { RunMessage } from '../src/shared/types';
-import { fakeCipher } from './fakes';
+import { fakeCipher, quietExtras } from './fakes';
 import type { EngineEvent } from '../src/shared/types';
 
 const T = '2026-12-14T10:00:00.000Z';
@@ -227,6 +227,7 @@ describe('publishing through the IPC handlers with the real engine', () => {
       pickSaveFile: async () => null,
       setWindowTheme: () => undefined,
       readClipboardText: () => '',
+      ...quietExtras(),
     });
     const call = (channel: string, ...args: unknown[]) => handlers[channel]!(...args);
 

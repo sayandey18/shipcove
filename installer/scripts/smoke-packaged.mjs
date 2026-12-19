@@ -8,6 +8,10 @@
 // WordPress Studio's ~/.studio/config.json and a site in ~/Studio, and checks
 // that the packaged app lists that site.
 //
+// It also checks that the packaged app can update itself: it knows how it was
+// installed (SHIPCOVE_SMOKE_INSTALL_KIND, when set, says what to expect) and a
+// real check against Shipcove's GitHub Releases ends in a known state.
+//
 //   node installer/scripts/smoke-packaged.mjs <path-to-Shipcove.exe or shipcove>
 //
 // Uses playwright-core from app/node_modules (a dev dependency of the app).
@@ -89,6 +93,22 @@ try {
     console.log('Studio sites found:', JSON.stringify(names));
     if (!detected.ok) problems.push(`detectSites failed: ${JSON.stringify(detected.error)}`);
     else if (!names.includes('Bakery')) problems.push(`the Studio site in ~/Studio was not found; looked in ${JSON.stringify(detected.value.searched)}`);
+  }
+  const update = await win.evaluate(() => window.shipcove.updateState());
+  console.log('update state:', JSON.stringify(update));
+  if (!update.ok) problems.push(`updateState failed: ${JSON.stringify(update.error)}`);
+  else {
+    const want = process.env.SHIPCOVE_SMOKE_INSTALL_KIND;
+    if (!update.value.canInstall) problems.push(`the packaged app can't update itself: ${update.value.unsupportedReason ?? 'no reason given'}`);
+    if (want && update.value.installKind !== want) problems.push(`expected install kind ${want}, got ${update.value.installKind}`);
+    // A real check against GitHub. Nothing is downloaded: that takes the user's click.
+    const checked = await win.evaluate(() => window.shipcove.checkForUpdates());
+    console.log('update check:', JSON.stringify(checked));
+    const kind = checked.ok ? checked.value.status.kind : 'failed';
+    // GitHub can be unreachable or rate-limit a runner; that is reported, not a broken build.
+    if (!['up-to-date', 'available', 'no-release', 'error'].includes(kind)) problems.push(`the update check ended as ${kind}`);
+    if (checked.ok && checked.value.status.kind === 'error' && !['UPDATE_NETWORK', 'UPDATE_RATE_LIMITED'].includes(checked.value.status.code))
+      problems.push(`the update check failed: ${checked.value.status.code}`);
   }
   await win.screenshot({ path: path.join(ROOT, 'dist-installer', 'smoke-packaged.png') }).catch(() => undefined);
 } finally {

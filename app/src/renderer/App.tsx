@@ -1,18 +1,18 @@
 import { useEffect } from 'react';
-import { Check, CircleAlert, Moon, Plus, Server, Sun, X } from 'lucide-react';
+import { Check, CircleAlert, Download, Monitor, Moon, Plus, Server, Settings as SettingsIcon, Sun, X } from 'lucide-react';
 import { call, errorPayload, getApi } from './api';
 import { EngineBanner } from './components/EngineBanner';
 import { EngineStatusPill } from './components/EngineStatusPill';
-import { useStore, type Screen } from './state/store';
+import { useStore, type Screen, type SettingsTab } from './state/store';
 import { siteLockReason } from './state/run';
-import { useTheme } from './theme';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { PublishScreen } from './screens/PublishScreen';
 import { SitesScreen } from './screens/SitesScreen';
 import { SiteAvatar } from './components/SiteAvatar';
 import { TargetsScreen } from './screens/TargetsScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 import type { StudioSite } from '../shared/types';
-import logoUrl from './assets/shipcove-logo.svg';
+import { Logo } from './components/Logo';
 
 /** The tabs across the top of the content frame. Their names are what the smoke and e2e tests click. */
 const TABS: Array<{ id: Screen; label: string }> = [
@@ -39,6 +39,7 @@ export function App() {
               {screen === 'sites' && <SitesScreen />}
               {screen === 'targets' && <TargetsScreen />}
               {screen === 'history' && <HistoryScreen />}
+              {screen === 'settings' && <SettingsScreen />}
             </div>
           </main>
         </div>
@@ -52,8 +53,8 @@ export function App() {
 
 /** The dark column on the left: the brand, the Studio sites to pick from, target hosts and the app's status. */
 function Sidebar() {
-  const { screen, setScreen, info, sites, targets, selectedSiteId, setSelectedSiteId, setSites, showToast, run } = useStore();
-  const [theme, setTheme] = useTheme();
+  const { screen, setScreen, info, sites, targets, selectedSiteId, setSelectedSiteId, setSites, showToast, run, preferences, setPreference, update, openSettings } = useStore();
+  const themePref = preferences.theme;
   const list = sites.data?.sites ?? [];
   const runningSiteId = run.current && !run.current.outcome && run.current.info.kind === 'deploy' ? run.current.info.siteId : undefined;
   // While a publish or rollback runs, the other sites can't be chosen.
@@ -134,6 +135,17 @@ function Sidebar() {
             </span>
           )}
         </button>
+        <button
+          type="button"
+          aria-current={screen === 'settings' ? 'page' : undefined}
+          onClick={() => setScreen('settings')}
+          className={`mt-0.5 flex h-10 w-full items-center gap-2.5 rounded-md px-2 text-body transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+            screen === 'settings' ? 'bg-chrome-2 font-semibold text-chrome-ink' : 'font-medium text-chrome-ink-2 hover:bg-chrome-2 hover:text-chrome-ink'
+          }`}
+        >
+          <SettingsIcon size={18} strokeWidth={1.75} aria-hidden="true" />
+          Settings
+        </button>
       </div>
 
       <div className="mt-3 space-y-3 border-t border-chrome-line px-2 pt-3">
@@ -145,6 +157,7 @@ function Sidebar() {
           <div className="flex h-[26px] items-center gap-0.5 rounded-full bg-chrome-2 p-0.5" role="group" aria-label="Theme">
             {(
               [
+                ['system', Monitor, 'System theme'],
                 ['light', Sun, 'Light theme'],
                 ['dark', Moon, 'Dark theme'],
               ] as const
@@ -153,11 +166,11 @@ function Sidebar() {
                 key={t}
                 type="button"
                 aria-label={label}
-                aria-pressed={theme === t}
+                aria-pressed={themePref === t}
                 title={label}
-                onClick={() => setTheme(t)}
+                onClick={() => void setPreference({ theme: t })}
                 className={`flex h-[22px] w-[22px] items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
-                  theme === t ? 'bg-chrome text-chrome-ink' : 'text-chrome-ink-2 hover:text-chrome-ink'
+                  themePref === t ? 'bg-chrome text-chrome-ink' : 'text-chrome-ink-2 hover:text-chrome-ink'
                 }`}
               >
                 <Icon size={14} aria-hidden="true" />
@@ -165,8 +178,29 @@ function Sidebar() {
             ))}
           </div>
         </div>
+        <UpdatePill update={update} onOpen={() => openSettings('updates')} />
       </div>
     </nav>
+  );
+}
+
+/** A quiet note in the sidebar while an update is available, downloading or ready. */
+function UpdatePill({ update, onOpen }: { update: ReturnType<typeof useStore>['update']; onOpen: () => void }) {
+  const st = update?.status;
+  let text: string | null = null;
+  if (st?.kind === 'available') text = `Update available: ${st.release.version}`;
+  else if (st?.kind === 'downloading') text = `Downloading update… ${Math.round(st.progress.percent)}%`;
+  else if (st?.kind === 'downloaded') text = `Update ready: ${st.release.version}`;
+  if (!text) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center gap-2 rounded-md border border-chrome-line bg-chrome-2 px-2 py-1.5 text-left text-caption font-medium text-chrome-ink hover:border-chrome-ink-2 focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <Download size={14} aria-hidden="true" className="shrink-0 text-primary" />
+      {text}
+    </button>
   );
 }
 
@@ -221,8 +255,54 @@ function SiteButton({
 /* ------------------------------------------------------------------ frame header */
 
 /** The top of the content frame: the chosen Studio site and the tabs. */
+const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
+  { id: 'general', label: 'General' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'about', label: 'About' },
+];
+
+/** The frame header on the Settings screen: its title and its own tabs. */
+function SettingsHeader() {
+  const { settingsTab, setSettingsTab, update } = useStore();
+  const updateDot = update?.status.kind === 'available' || update?.status.kind === 'downloaded';
+  return (
+    <div className="shrink-0 border-b border-line px-7 pt-5">
+      <div className="flex min-h-12 items-center gap-3.5">
+        <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface-2 text-ink-3">
+          <SettingsIcon size={22} aria-hidden="true" />
+        </span>
+        <div>
+          <p className="text-h2 font-semibold text-ink">Settings</p>
+          <p className="text-caption text-ink-2">Preferences for this computer, app updates and version details</p>
+        </div>
+      </div>
+      <div className="mt-3 flex gap-1" role="group" aria-label="Settings sections">
+        {SETTINGS_TABS.map((tab) => {
+          const active = settingsTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => setSettingsTab(tab.id)}
+              className={`relative -mb-px flex h-10 items-center gap-2 px-3 text-body transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                active ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:text-ink'
+              }`}
+            >
+              {tab.label}
+              {tab.id === 'updates' && updateDot && !active && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />}
+              {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function FrameHeader({ screen, setScreen }: { screen: Screen; setScreen: (s: Screen) => void }) {
   const { sites, selectedSiteId, historyDot } = useStore();
+  if (screen === 'settings') return <SettingsHeader />;
   const site = (sites.data?.sites ?? []).find((s) => s.id === selectedSiteId) ?? null;
   const noSites = !!sites.data && sites.data.sites.length === 0;
   const versions = site ? [site.wpVersion && `WordPress ${site.wpVersion}`, site.phpVersion && `PHP ${site.phpVersion}`].filter(Boolean).join(' · ') : '';
@@ -279,10 +359,6 @@ function FrameHeader({ screen, setScreen }: { screen: Screen; setScreen: (s: Scr
   );
 }
 
-/** The Shipcove logo (brand/shipcove-logo.svg). It keeps its own colours in both themes. */
-export function Logo({ size }: { size: number }) {
-  return <img src={logoUrl} width={size} height={size} alt="" draggable={false} className="shrink-0 select-none" />;
-}
 
 /** The 40px strip the window's own title bar would be. Windows and Linux draw their buttons over its right end. */
 function TitleBar({ isMac }: { isMac: boolean }) {
@@ -303,18 +379,33 @@ function ToastView() {
   }, [toast, dismissToast]);
   if (!toast) return null;
   const good = toast.tone === 'good';
+  const info = toast.tone === 'info';
   return (
     <div
       key={toast.id}
       role="status"
       className={`fixed right-8 bottom-6 z-40 flex min-w-[216px] animate-toast items-center gap-3 rounded-lg border bg-surface py-2.5 pr-2 pl-3 shadow-pop ${
-        good ? 'border-success-line' : 'border-danger-line'
+        good ? 'border-success-line' : info ? 'border-primary-tint' : 'border-danger-line'
       }`}
     >
-      <span className={`flex h-6 w-6 items-center justify-center rounded-full ${good ? 'bg-success-tint text-success' : 'bg-danger-tint text-danger'}`}>
-        {good ? <Check size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
+      <span
+        className={`flex h-6 w-6 items-center justify-center rounded-full ${good ? 'bg-success-tint text-success' : info ? 'bg-primary-tint text-primary' : 'bg-danger-tint text-danger'}`}
+      >
+        {good ? <Check size={14} aria-hidden="true" /> : info ? <Download size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
       </span>
       <span className="flex-1 text-body font-semibold text-ink">{toast.text}</span>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            dismissToast();
+          }}
+          className="rounded px-1.5 py-0.5 text-body font-medium text-primary-ink hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          {toast.action.label}
+        </button>
+      )}
       <button type="button" aria-label="Dismiss" onClick={dismissToast} className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink">
         <X size={14} aria-hidden="true" />
       </button>

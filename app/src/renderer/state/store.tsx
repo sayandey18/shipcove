@@ -1,18 +1,26 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { call, errorPayload, getApi } from '../api';
-import type { AppInfo, DetectResult } from '../../shared/ipc';
+import type { AppInfo, DetectResult, SettingsView } from '../../shared/ipc';
+import { DEFAULT_PREFERENCES, type Preferences } from '../../shared/preferences';
 import type { AppErrorPayload, TargetPublic } from '../../shared/types';
+import type { UpdateState } from '../../shared/updates';
+import { cachedThemePreference, cacheThemePreference, legacyThemeChoice, useAppliedTheme, type Theme } from '../theme';
 import { canChooseSite, initialRunState, runReducer, type RunAction, type RunState } from './run';
 
-export type Screen = 'publish' | 'sites' | 'targets' | 'history';
+export type Screen = 'publish' | 'sites' | 'targets' | 'history' | 'settings';
+
+/** The tabs of the Settings screen. */
+export type SettingsTab = 'general' | 'updates' | 'about';
 
 /** Opens the target form when the Targets screen mounts (from Publish or a failed run). */
 export type TargetsIntent = { kind: 'add' } | { kind: 'edit'; id: string };
 
 export interface Toast {
   id: number;
-  tone: 'good' | 'bad';
+  tone: 'good' | 'bad' | 'info';
   text: string;
+  /** One button on the toast, such as "View". */
+  action?: { label: string; onClick: () => void };
 }
 
 export interface Loadable<T> {
@@ -46,7 +54,21 @@ interface Store {
   openTargetForm: (intent: TargetsIntent) => void;
   clearTargetsIntent: () => void;
   toast: Toast | null;
-  showToast: (tone: Toast['tone'], text: string) => void;
+  showToast: (tone: Toast['tone'], text: string, action?: Toast['action']) => void;
+  settingsTab: SettingsTab;
+  setSettingsTab: (tab: SettingsTab) => void;
+  /** Opens Settings on a tab. */
+  openSettings: (tab: SettingsTab) => void;
+  settings: Loadable<SettingsView>;
+  /** The saved preferences, or the defaults while they load. */
+  preferences: Preferences;
+  /** Saves a change; shows it at once and puts it back if saving fails. */
+  setPreference: (change: Partial<Preferences>) => Promise<void>;
+  /** The light or dark theme in use now (System resolved). */
+  theme: Theme;
+  /** App update state from the main process; null until it arrives. */
+  update: UpdateState | null;
+  setUpdate: (state: UpdateState) => void;
   dismissToast: () => void;
   /** Where the receiver plugin ZIP was saved this session, for the setup checklist. */
   pluginSavedTo: string | null;
@@ -61,6 +83,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [targetsIntent, setTargetsIntent] = useState<TargetsIntent | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pluginSavedTo, setPluginSavedTo] = useState<string | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [settings, setSettings] = useState<Loadable<SettingsView>>(empty);
+  const [update, setUpdate] = useState<UpdateState | null>(null);
 
   const setScreen = useCallback((s: Screen) => {
     setScreenState(s);
@@ -71,7 +96,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setScreenState('targets');
   }, []);
   const clearTargetsIntent = useCallback(() => setTargetsIntent(null), []);
-  const showToast = useCallback((tone: Toast['tone'], text: string) => setToast({ id: Date.now(), tone, text }), []);
+  const showToast = useCallback(
+    (tone: Toast['tone'], text: string, action?: Toast['action']) => setToast({ id: Date.now(), tone, text, ...(action ? { action } : {}) }),
+    [],
+  );
+  const openSettings = useCallback((tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setScreenState('settings');
+  }, []);
   const dismissToast = useCallback(() => setToast(null), []);
   const [info, setInfo] = useState<Loadable<AppInfo>>(empty);
   const [sites, setSitesState] = useState<Loadable<DetectResult>>(empty);
@@ -88,6 +120,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setSelectedSiteId = useCallback(
     (id: string | null) => setSelectedSiteIdRaw((prev) => (canChooseSite(runNow, prev, id) ? id : prev)),
     [runNow],
+  );
+
+  const preferences = useMemo<Preferences>(
+    () => settings.data?.preferences ?? { ...DEFAULT_PREFERENCES, theme: cachedThemePreference() },
+    [settings.data],
+  );
+  const theme = useAppliedTheme(preferences.theme);
+  useEffect(() => cacheThemePreference(preferences.theme), [preferences.theme]);
+
+  const setPreference = useCallback(
+    async (change: Partial<Preferences>) => {
+      const before = settings.data;
+      if (before) setSettings({ data: { ...before, preferences: { ...before.preferences, ...change } }, loading: false, error: null });
+      try {
+        const data = await call(getApi().setPreferences(change));
+        setSettings({ data, loading: false, error: null });
+      } catch (e) {
+        if (before) setSettings({ data: before, loading: false, error: null });
+        showToast('bad', errorPayload(e).message);
+      }
+    },
+    [settings.data, showToast],
   );
 
   const refreshSites = useCallback(async () => {
@@ -123,7 +177,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })();
     void refreshTargets();
     void refreshSites();
+    void (async () => {
+      try {
+        let data = await call(getApi().getSettings());
+        // Carry over the light/dark choice made before the Settings screen existed.
+        const legacy = legacyThemeChoice();
+        if (!data.preferencesSaved && legacy) data = await call(getApi().setPreferences({ theme: legacy }));
+        setSettings({ data, loading: false, error: null });
+      } catch (e) {
+        setSettings({ data: null, loading: false, error: errorPayload(e) });
+      }
+    })();
+    void (async () => {
+      try {
+        setUpdate(await call(getApi().updateState()));
+      } catch {
+        // No updater over the bridge (an old preload in tests); Settings › Updates says so.
+      }
+    })();
   }, [refreshSites, refreshTargets]);
+
+  useEffect(() => {
+    try {
+      return getApi().onUpdateState(setUpdate);
+    } catch {
+      return undefined;
+    }
+  }, []);
+
+  // When an automatic check finds a new version, say so once, wherever the user is.
+  const previousUpdateKind = useRef<string | null>(null);
+  const updateKind = update?.status.kind ?? null;
+  const foundVersion = update?.status.kind === 'available' ? update.status.release.version : null;
+  useEffect(() => {
+    const was = previousUpdateKind.current;
+    previousUpdateKind.current = updateKind;
+    if (updateKind !== 'available' || was !== 'checking' || !foundVersion) return;
+    if (screen === 'settings' && settingsTab === 'updates') return;
+    showToast('info', `Shipcove ${foundVersion} is available`, { label: 'View', onClick: () => openSettings('updates') });
+    // Only when the status changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updateKind, foundVersion]);
 
   useEffect(() => {
     try {
@@ -156,6 +250,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!selectedSiteId && list.length === 1) setSelectedSiteIdRaw(list[0]!.id);
   }, [sites.data, selectedSiteId]);
 
+  // Reopen on the site and target host chosen last, when that preference is on.
+  const restored = useRef({ site: false, target: false });
+  const remember = settings.data?.preferences.rememberLastSelection ?? false;
+  const last = settings.data?.lastSelection;
+  useEffect(() => {
+    if (!settings.data) return;
+    if (!restored.current.site && sites.data) {
+      restored.current.site = true;
+      if (remember && last?.siteId && !selectedSiteId && sites.data.sites.some((x) => x.id === last.siteId)) setSelectedSiteIdRaw(last.siteId);
+    }
+    if (!restored.current.target && targets.data) {
+      restored.current.target = true;
+      if (remember && last?.targetId && !selectedTargetId && targets.data.some((x) => x.id === last.targetId)) setSelectedTargetId(last.targetId);
+    }
+  }, [settings.data, sites.data, targets.data, remember, last, selectedSiteId, selectedTargetId]);
+  useEffect(() => {
+    if (!remember || !restored.current.site || !restored.current.target) return;
+    // Nothing chosen yet (for example just before the remembered choice is restored): keep what's saved.
+    if (!selectedSiteId && !selectedTargetId) return;
+    void getApi()
+      .rememberSelection({ ...(selectedSiteId ? { siteId: selectedSiteId } : {}), ...(selectedTargetId ? { targetId: selectedTargetId } : {}) })
+      .catch(() => undefined);
+  }, [remember, selectedSiteId, selectedTargetId, sites.data, targets.data]);
+
   const value = useMemo<Store>(
     () => ({
       screen,
@@ -181,8 +299,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dismissToast,
       pluginSavedTo,
       setPluginSavedTo,
+      settingsTab,
+      setSettingsTab,
+      openSettings,
+      settings,
+      preferences,
+      setPreference,
+      theme,
+      update,
+      setUpdate,
     }),
     [
+      settingsTab,
+      openSettings,
+      settings,
+      preferences,
+      setPreference,
+      theme,
+      update,
       screen,
       setScreen,
       info,

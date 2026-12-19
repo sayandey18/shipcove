@@ -141,6 +141,40 @@ try {
       }
     }
   }
+
+  // Settings: General, Updates and About, and a preference that is saved by the main process.
+  await win.getByRole('button', { name: 'Settings', exact: true }).click();
+  await win.getByRole('heading', { name: 'General', exact: true }).waitFor({ timeout: 5000 }).catch(() => problems.push('Settings › General did not open'));
+  await win.waitForTimeout(300);
+  await win.screenshot({ path: path.join(shots, '8-settings-general.png') });
+  const askSwitch = win.getByRole('switch', { name: 'Ask before removing things' });
+  if ((await askSwitch.getAttribute('aria-checked')) !== 'true') problems.push('"Ask before removing things" is not on by default');
+  await askSwitch.click();
+  await win.waitForTimeout(300);
+  const afterToggle = await win.evaluate(() => window.shipcove.getSettings());
+  if (!afterToggle.ok || afterToggle.value.preferences.confirmRemovals !== false) problems.push(`turning a setting off was not saved: ${JSON.stringify(afterToggle)}`);
+  await askSwitch.click();
+  await win.getByRole('button', { name: 'Dark theme' }).click();
+  await win.waitForTimeout(300);
+  if (!(await win.evaluate(() => document.documentElement.classList.contains('dark')))) problems.push('the dark theme did not apply');
+  await win.screenshot({ path: path.join(shots, '9-settings-general-dark.png') });
+  await win.getByRole('radio', { name: 'System' }).click();
+  await win.waitForTimeout(200);
+  const themeSaved = await win.evaluate(() => window.shipcove.getSettings());
+  if (!themeSaved.ok || themeSaved.value.preferences.theme !== 'system') problems.push('choosing the System theme was not saved');
+
+  await win.getByRole('button', { name: 'Updates', exact: true }).click();
+  await win.waitForTimeout(300);
+  const update = await win.evaluate(() => window.shipcove.updateState());
+  console.log('update state:', JSON.stringify(update));
+  if (!update.ok) problems.push(`updateState failed: ${update.error.message}`);
+  // A development build can't replace itself, and says so instead of offering to install.
+  else if (!process.env.SHIPCOVE_SMOKE_PACKAGED && update.value.canInstall) problems.push('a development build says it can install updates');
+  await win.screenshot({ path: path.join(shots, '10-settings-updates.png') });
+
+  await win.getByRole('button', { name: 'About', exact: true }).click();
+  await win.getByText('GNU General Public License v2.0 or later').waitFor({ timeout: 5000 }).catch(() => problems.push('Settings › About did not open'));
+  await win.screenshot({ path: path.join(shots, '11-settings-about.png') });
 } finally {
   await app.close();
   await rm(userData, { recursive: true, force: true });

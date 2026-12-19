@@ -2,8 +2,9 @@
 #
 # Run it by hand from the Actions tab ("Release" -> "Run workflow") on main.
 # It does not build anything itself: it takes the Windows installer, the Linux
-# .deb and AppImage, and the receiver plugin ZIP from the successful CI run on
-# the same commit, checks
+# .deb and AppImage, the update files installed copies read (latest.yml and the
+# installer's .blockmap for Windows, latest-linux.yml for Linux) and the
+# receiver plugin ZIP from the successful CI run on the same commit, checks
 # them, writes SHA256SUMS, creates the tag on that commit and publishes the
 # release with the notes in docs/release-notes/<tag>.md.
 name: Release
@@ -104,16 +105,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          EXE="artifacts/installer/Shipcove-Setup-$APP_VERSION.exe"
-          [ -f "$EXE" ] || { echo "::error::$EXE not found in the CI artifact"; ls -la artifacts/installer; exit 1; }
-          cp "$EXE" out/
+          EXE="Shipcove-Setup-$APP_VERSION.exe"
+          for f in "$EXE" "$EXE.blockmap" latest.yml; do
+            [ -f "artifacts/installer/$f" ] || { echo "::error::$f not found in the CI artifact"; ls -la artifacts/installer; exit 1; }
+            cp "artifacts/installer/$f" out/
+          done
           DEB="Shipcove-$APP_VERSION-amd64.deb"
           APPIMAGE="Shipcove-$APP_VERSION-x86_64.AppImage"
-          for f in "$DEB" "$APPIMAGE"; do
+          for f in "$DEB" "$APPIMAGE" latest-linux.yml; do
             [ -f "artifacts/linux/$f" ] || { echo "::error::$f not found in the CI artifact"; ls -la artifacts/linux; exit 1; }
             cp "artifacts/linux/$f" out/
           done
           chmod +x "out/$APPIMAGE"
+          # Installed copies update from these files: they must name this version and match the packages.
+          node installer/scripts/check-update-files.mjs out "$APP_VERSION"
           PLUGIN="shipcove-receiver-$PLUGIN_VERSION.zip"
           cp artifacts/plugin/shipcove-receiver.zip "out/$PLUGIN"
           EXPECTED=$(awk '{print $1}' "plugin/dist/$PLUGIN.sha256")
@@ -121,7 +126,7 @@ jobs:
           if [ "$EXPECTED" != "$ACTUAL" ]; then
             echo "::error::Plugin ZIP checksum $ACTUAL does not match the committed $EXPECTED"; exit 1
           fi
-          (cd out && sha256sum "Shipcove-Setup-$APP_VERSION.exe" "$DEB" "$APPIMAGE" "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
+          (cd out && sha256sum "$EXE" "$EXE.blockmap" latest.yml "$DEB" "$APPIMAGE" latest-linux.yml "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
 
       - name: Create the tag and publish the release
         env:

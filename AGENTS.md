@@ -282,7 +282,11 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 - The plugin has its own version (`plugin/shipcove-receiver/shipcove-receiver.php`
   header and `SHIPCOVE_RECEIVER_VERSION`, `readme.txt`), and its committed ZIP
   `plugin/dist/shipcove-receiver-<version>.zip` + `.sha256` must exist.
-- `docs/release-notes/<tag>.md` must exist; it becomes the release text.
+- `docs/release-notes/<tag>.md` must exist; it becomes the release text and
+  what the app shows under "What's new" in Settings › Updates.
+- The release carries the update files installed copies read (`latest.yml`,
+  the installer's `.blockmap`, `latest-linux.yml`). Publishing a release makes
+  installed copies offer it, pre-releases included.
 - The workflow reuses the artifacts of the successful CI run on the same
   commit, checks the plugin ZIP checksum against the committed `.sha256`,
   writes `SHA256SUMS`, creates the release (a pre-release by default), then

@@ -8,7 +8,10 @@ Rules for the Electron desktop app. Read the root `AGENTS.md` and `DESIGN.md` fi
   registration), `handlers.ts` (one plain function per IPC channel),
   `run-manager.ts` (one deploy or rollback at a time, streams `RunMessage`s),
   `targets-store.ts` (targets with secrets encrypted by `safeStorage`),
-  `settings-store.ts`, `security.ts` (hardening, trusted sender check),
+  `settings-store.ts` (preferences, last selection, site folders),
+  `updater.ts` + `updater-backend.ts` + `update-support.ts` (app updates
+  through electron-updater and GitHub Releases), `login-item.ts` (start at
+  sign-in), `security.ts` (hardening, trusted sender check),
   `errors.ts` (`AppError`, `toErrorPayload`, `registerSecret`,
   `redactSecrets`), `engine/` (adapter interface, real engine wiring).
 - `src/preload/preload.ts` is the only bridge. It exposes `window.shipcove`
@@ -39,6 +42,10 @@ other than the app's own page.
   only sees `hasSecret`.
 - If `safeStorage` is unavailable or uses `basic_text`, refuse to save a
   secret and show the secure-storage warning.
+- Updates: nothing downloads without the user's click, installing is refused
+  while `RunManager` has a run, and the page only ever gets `UpdateState`
+  (no download URL, no token). Release notes from GitHub are turned into plain
+  text in main (`releaseNotesToText`); never render them as HTML.
 - Keep `security.ts` and the CSP in `src/renderer/index.html` as they are unless the PR is
   about them. Vite settings (`assetsInlineLimit: 0`, no module preload
   polyfill) exist to satisfy the CSP.
