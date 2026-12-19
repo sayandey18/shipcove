@@ -6,18 +6,28 @@
  * used as WPShip Receiver, so WPShip apps up to 0.5.0 keep working. Answers on
  * that namespace use the old names (plugin "wpship-receiver", error codes
  * starting with "wpship_") that those apps expect.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * The REST API that the Shipcove desktop app uses to upload and apply
+ * deployments.
+ */
 class Shipcove_REST {
 
 	const NS            = 'shipcove/v1';
 	const LEGACY_NS     = 'wpship/v1';
 	const MAX_JSON_BODY = 2097152;
 
+	/**
+	 * Registers the routes on the shipcove/v1 namespace, and on wpship/v1 unless
+	 * WPShip Receiver answers it.
+	 */
 	public static function register() {
 		// If WPShip Receiver itself is loaded, it answers its own namespace.
 		$spaces = Shipcove_Legacy::old_plugin_running() ? array( self::NS ) : array( self::NS, self::LEGACY_NS );
@@ -27,7 +37,11 @@ class Shipcove_REST {
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'legacy_response' ), 10, 3 );
 	}
 
-	/** True for a route under the old /wpship/v1 namespace. */
+	/**
+	 * True for a route under the old /wpship/v1 namespace.
+	 *
+	 * @param string $route The route.
+	 */
 	public static function is_legacy_route( $route ) {
 		$route = (string) $route;
 		return '/' . self::LEGACY_NS === $route || 0 === strpos( $route, '/' . self::LEGACY_NS . '/' );
@@ -57,7 +71,7 @@ class Shipcove_REST {
 	}
 
 	/**
-	 * rest_post_dispatch: old names on the old namespace.
+	 * On rest_post_dispatch, use the old names on the old namespace.
 	 *
 	 * @param mixed           $response Response.
 	 * @param WP_REST_Server  $server   Server.
@@ -72,6 +86,11 @@ class Shipcove_REST {
 		return $response;
 	}
 
+	/**
+	 * Registers every route on one namespace.
+	 *
+	 * @param string $ns The namespace.
+	 */
 	private static function register_routes( $ns ) {
 		$auth = array( 'Shipcove_Auth', 'check' );
 		$id   = '(?P<id>[0-9a-z]{26})';
@@ -139,10 +158,25 @@ class Shipcove_REST {
 		}
 	}
 
+	/**
+	 * An error for the REST API.
+	 *
+	 * @param string $code    Error code.
+	 * @param string $message Error message.
+	 * @param int    $status  HTTP status.
+	 * @param array  $data    More error data.
+	 * @return WP_Error
+	 */
 	private static function error( $code, $message, $status, array $data = array() ) {
 		return new WP_Error( $code, $message, array_merge( array( 'status' => $status ), $data ) );
 	}
 
+	/**
+	 * The request body decoded from JSON.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return array|WP_Error
+	 */
 	private static function json_body( WP_REST_Request $request ) {
 		$raw = (string) $request->get_body();
 		if ( strlen( $raw ) > self::MAX_JSON_BODY ) {
@@ -158,11 +192,22 @@ class Shipcove_REST {
 		return $data;
 	}
 
+	/**
+	 * The job that the request names, or a 404 error.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return array|WP_Error
+	 */
 	private static function job_or_error( WP_REST_Request $request ) {
 		$job = Shipcove_Jobs::get( $request['id'] );
 		return $job ? $job : self::error( 'shipcove_not_found', 'No such deployment.', 404 );
 	}
 
+	/**
+	 * Upload and package limits for this server.
+	 *
+	 * @return array
+	 */
 	public static function limits() {
 		$post  = Shipcove_Util::ini_bytes( ini_get( 'post_max_size' ) );
 		$chunk = null !== Shipcove_Util::config( 'CHUNK_BYTES' ) ? (int) Shipcove_Util::config( 'CHUNK_BYTES' ) : min( 8388608, $post > 0 ? (int) ( $post / 2 ) : 8388608 );
@@ -183,7 +228,13 @@ class Shipcove_REST {
 		);
 	}
 
-	public static function status( WP_REST_Request $request ) {
+	/**
+	 * GET /status: versions, limits and anything that stops a deployment.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response
+	 */
+	public static function status( WP_REST_Request $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- The REST callback signature.
 		global $wp_version;
 		$active = Shipcove_Jobs::active();
 		$db     = Shipcove_DB::server_info();
@@ -223,6 +274,13 @@ class Shipcove_REST {
 		);
 	}
 
+	/**
+	 * POST /deployments: starts a deployment and returns where to upload its
+	 * package.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function create( WP_REST_Request $request ) {
 		$body = self::json_body( $request );
 		if ( is_wp_error( $body ) ) {
@@ -288,9 +346,9 @@ class Shipcove_REST {
 				'message'      => 'Waiting for upload.',
 			)
 		);
-		$dir = Shipcove_Storage::job_dir( $job['id'] );
+		$dir   = Shipcove_Storage::job_dir( $job['id'] );
 		wp_mkdir_p( $dir . '/chunks' );
-		if ( false === file_put_contents( $dir . '/package.zip', '' ) ) {
+		if ( false === file_put_contents( $dir . '/package.zip', '' ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- See the chunk() note.
 			return self::error( 'shipcove_storage', 'Cannot write to the Shipcove data folder.', 500 );
 		}
 		Shipcove_Jobs::log( $job['id'], 'info', 'Deployment created: ' . Shipcove_Util::human_bytes( $size ) . ' in ' . $job['total_chunks'] . ' chunk(s), from ' . $job['source_url'] . '.' );
@@ -307,6 +365,12 @@ class Shipcove_REST {
 		return $res;
 	}
 
+	/**
+	 * PUT or POST /deployments/{id}/chunks/{n}: stores one chunk of the package.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function chunk( WP_REST_Request $request ) {
 		$job = self::job_or_error( $request );
 		if ( is_wp_error( $job ) ) {
@@ -324,6 +388,10 @@ class Shipcove_REST {
 		if ( strlen( $body ) !== $expected ) {
 			return self::error( 'shipcove_bad_chunk', 'Chunk ' . $n . ' must be ' . $expected . ' bytes, got ' . strlen( $body ) . '.', 400 );
 		}
+		// Chunks arrive in any order and are written at their own offset in the
+		// package, which needs PHP's file streams (WP_Filesystem can only write a
+		// whole file, and it may need FTP details that a REST request does not have).
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.file_system_operations_touch
 		$dir = Shipcove_Storage::job_dir( $job['id'] );
 		$fh  = fopen( $dir . '/package.zip', 'c+b' );
 		if ( ! $fh || 0 !== fseek( $fh, $n * $job['chunk_size'] ) || fwrite( $fh, $body ) !== strlen( $body ) ) {
@@ -335,6 +403,7 @@ class Shipcove_REST {
 		fflush( $fh );
 		fclose( $fh );
 		touch( $dir . '/chunks/' . $n . '.ok' );
+		// phpcs:enable
 		$received = count( glob( $dir . '/chunks/*.ok' ) );
 		Shipcove_Jobs::update( $job['id'], array( 'message' => 'Uploading (' . $received . '/' . $job['total_chunks'] . ').' ) );
 		return rest_ensure_response(
@@ -346,6 +415,12 @@ class Shipcove_REST {
 		);
 	}
 
+	/**
+	 * A value with object keys sorted, so equal JSON compares equal.
+	 *
+	 * @param mixed $v The value.
+	 * @return mixed
+	 */
 	private static function canonical( $v ) {
 		if ( is_array( $v ) ) {
 			if ( array_keys( $v ) !== range( 0, count( $v ) - 1 ) ) {
@@ -358,6 +433,12 @@ class Shipcove_REST {
 		return $v;
 	}
 
+	/**
+	 * POST /deployments/{id}/finalize: joins the chunks and validates the package.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function finalize( WP_REST_Request $request ) {
 		$job = self::job_or_error( $request );
 		if ( is_wp_error( $job ) ) {
@@ -430,7 +511,7 @@ class Shipcove_REST {
 		}
 		$zip = new ZipArchive();
 		$zip->open( $pkg );
-		$entries = $zip->numFiles;
+		$entries = $zip->numFiles; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- ZipArchive's own property.
 		$zip->close();
 		$state             = $job['state'];
 		$state['package']  = array(
@@ -463,6 +544,12 @@ class Shipcove_REST {
 		);
 	}
 
+	/**
+	 * POST /deployments/{id}/apply: runs the next slice of the job.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function apply( WP_REST_Request $request ) {
 		list( $status, $body ) = Shipcove_Runner::drive( $request['id'] );
 		if ( is_wp_error( $body ) ) {
@@ -473,6 +560,12 @@ class Shipcove_REST {
 		return $res;
 	}
 
+	/**
+	 * GET /deployments/{id}: one job, with its log.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function show( WP_REST_Request $request ) {
 		$job = self::job_or_error( $request );
 		if ( is_wp_error( $job ) ) {
@@ -481,11 +574,17 @@ class Shipcove_REST {
 		return rest_ensure_response( Shipcove_Jobs::to_api( $job, true, (int) $request->get_param( 'logsAfter' ), $request->get_param( 'logLimit' ) ? (int) $request->get_param( 'logLimit' ) : 200 ) );
 	}
 
+	/**
+	 * GET /deployments: one page of jobs, newest first.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response
+	 */
 	public static function index( WP_REST_Request $request ) {
-		$page     = max( 1, (int) $request->get_param( 'page' ) );
-		$per_page = $request->get_param( 'perPage' ) ? (int) $request->get_param( 'perPage' ) : 20;
+		$page                 = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page             = $request->get_param( 'perPage' ) ? (int) $request->get_param( 'perPage' ) : 20;
 		list( $jobs, $total ) = Shipcove_Jobs::page( $page, $per_page );
-		$items = array();
+		$items                = array();
 		foreach ( $jobs as $job ) {
 			$items[] = Shipcove_Jobs::to_api( $job );
 		}
@@ -499,6 +598,13 @@ class Shipcove_REST {
 		);
 	}
 
+	/**
+	 * POST /deployments/{id}/rollback: starts a rollback to the backup taken
+	 * before that deployment.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function rollback( WP_REST_Request $request ) {
 		$job = self::job_or_error( $request );
 		if ( is_wp_error( $job ) ) {
@@ -536,6 +642,12 @@ class Shipcove_REST {
 		return $res;
 	}
 
+	/**
+	 * DELETE /deployments/{id}: cancels a job that has not started applying.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function cancel( WP_REST_Request $request ) {
 		$job = self::job_or_error( $request );
 		if ( is_wp_error( $job ) ) {

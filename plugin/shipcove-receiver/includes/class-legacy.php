@@ -20,12 +20,18 @@
  * screen runs its uninstall, which deletes that folder. The one exception is a
  * site that sets WPSHIP_DATA_DIR and not SHIPCOVE_DATA_DIR: both plugins then
  * use the same folder, nothing is copied and the settings page says so.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Moves keys, history and backups over from WPShip Receiver, the plugin's old
+ * name.
+ */
 class Shipcove_Legacy {
 
 	const OPTION     = 'shipcove_legacy_migration';
@@ -33,7 +39,11 @@ class Shipcove_Legacy {
 	const OLD_TABLES = array( 'jobs', 'log', 'nonces', 'hits' );
 	const PART       = '.migrating';
 
-	/** @var float|null Unix time after which a run stops and continues later. */
+	/**
+	 * Unix time after which a run stops and continues later.
+	 *
+	 * @var float|null
+	 */
 	private static $deadline = null;
 
 	/**
@@ -44,17 +54,21 @@ class Shipcove_Legacy {
 		return defined( 'SHIPCOVE_OLD_RECEIVER_LOADED' ) && SHIPCOVE_OLD_RECEIVER_LOADED;
 	}
 
-	/** @return array Saved progress. */
+	/**
+	 * The saved progress of the move.
+	 *
+	 * @return array
+	 */
 	public static function state() {
 		$s = get_option( self::OPTION, array() );
 		$s = is_array( $s ) ? $s : array();
 		return array_merge(
 			array(
-				'status'   => 'new',   // new | running | done | nothing
-				'steps'    => array(), // options, tables, flags => true when done
-				'copied'   => array(), // 'jobs/<id>', 'backups/<id>' => true
-				'pending'  => array(), // same keys, still to copy
-				'shared'   => false,   // both plugins use the same data folder
+				'status'   => 'new',   // One of new, running, done or nothing.
+				'steps'    => array(), // Keys options, tables and flags, set to true when done.
+				'copied'   => array(), // Keys jobs/<id> and backups/<id>, set to true.
+				'pending'  => array(), // Same keys, still to copy.
+				'shared'   => false,   // Both plugins use the same data folder.
 				'problem'  => '',
 				'finished' => 0,
 			),
@@ -62,6 +76,11 @@ class Shipcove_Legacy {
 		);
 	}
 
+	/**
+	 * Saves the progress of the move.
+	 *
+	 * @param array $s The progress, as state() returns it.
+	 */
 	private static function save( array $s ) {
 		update_option( self::OPTION, $s, false );
 	}
@@ -179,6 +198,12 @@ class Shipcove_Legacy {
 		}
 	}
 
+	/**
+	 * A table's column names.
+	 *
+	 * @param string $table The table.
+	 * @return string[]
+	 */
 	private static function columns( $table ) {
 		$cols = array();
 		foreach ( Shipcove_DB::rows( 'SHOW COLUMNS FROM ' . Shipcove_DB::ident( $table ) ) as $row ) {
@@ -191,7 +216,7 @@ class Shipcove_Legacy {
 	private static function copy_flags() {
 		$old = WP_CONTENT_DIR . '/wpship-maintenance.flag';
 		if ( is_file( $old ) && ! is_file( Shipcove_Maintenance::flag_file() ) ) {
-			@file_put_contents( Shipcove_Maintenance::flag_file(), (string) @file_get_contents( $old ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			@file_put_contents( Shipcove_Maintenance::flag_file(), (string) @file_get_contents( $old ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- Copies a small local flag file, as Shipcove_Maintenance writes it.
 		}
 		if ( is_file( WP_CONTENT_DIR . '/wpship-active.flag' ) && ! is_file( Shipcove_Maintenance::active_file() ) ) {
 			Shipcove_Maintenance::mark_job_active( true ); // Names this plugin, not the old one.
@@ -205,6 +230,13 @@ class Shipcove_Legacy {
 		return '' !== $dir && is_dir( $dir ) ? $dir : '';
 	}
 
+	/**
+	 * Whether two paths are the same folder.
+	 *
+	 * @param string $a A path.
+	 * @param string $b Another path.
+	 * @return bool
+	 */
 	public static function same_dir( $a, $b ) {
 		$ra = @realpath( $a ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		$rb = @realpath( $b ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -215,6 +247,8 @@ class Shipcove_Legacy {
 	 * Copy jobs/<id> and backups/<id> from the old data folder. Each one goes
 	 * to <id>.migrating first and is renamed when complete, so a half-copied
 	 * backup is never used. Stops at the deadline and goes on next time.
+	 *
+	 * @param array $s The progress, as state() returns it.
 	 */
 	private static function copy_files( array $s ) {
 		$old = self::old_data_dir();
@@ -256,7 +290,7 @@ class Shipcove_Legacy {
 				if ( ! self::copy_tree( $src, $dst . self::PART ) ) {
 					return $s; // Out of time, or a file could not be copied: go on next time.
 				}
-				if ( ! @rename( $dst . self::PART, $dst ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+				if ( ! @rename( $dst . self::PART, $dst ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.rename_rename -- One-step rename of a finished copy, as in Shipcove_Storage.
 					$s['problem'] = 'Could not finish copying ' . $item . ' from WPShip Receiver.';
 					return $s;
 				}
@@ -269,11 +303,22 @@ class Shipcove_Legacy {
 		return $s;
 	}
 
+	/**
+	 * Whether this run has passed its deadline.
+	 *
+	 * @return bool
+	 */
 	private static function out_of_time() {
 		return null !== self::$deadline && microtime( true ) > self::$deadline;
 	}
 
-	/** Copy a folder, skipping files already copied whole. Symbolic links are left out, as in backups. */
+	/**
+	 * Copy a folder, skipping files already copied whole. Symbolic links are left
+	 * out, as in backups.
+	 *
+	 * @param string $src The folder to copy.
+	 * @param string $dst Where to put the copy.
+	 */
 	private static function copy_tree( $src, $dst ) {
 		if ( is_link( $src ) ) {
 			return true;
@@ -286,8 +331,8 @@ class Shipcove_Legacy {
 				return false;
 			}
 			$tmp = $dst . '.part';
-			if ( ! @copy( $src, $tmp ) || ! @rename( $tmp, $dst ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-				@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			if ( ! @copy( $src, $tmp ) || ! @rename( $tmp, $dst ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.rename_rename -- One-step rename of a finished copy, as in Shipcove_Storage.
+				wp_delete_file( $tmp );
 				return false;
 			}
 			return true;
@@ -306,6 +351,13 @@ class Shipcove_Legacy {
 		return true;
 	}
 
+	/**
+	 * The size of a file, or of the files in a folder, in bytes. Symbolic links
+	 * count as 0.
+	 *
+	 * @param string $path The file or folder.
+	 * @return int
+	 */
 	private static function size( $path ) {
 		if ( is_link( $path ) ) {
 			return 0;
@@ -322,13 +374,17 @@ class Shipcove_Legacy {
 		return $total;
 	}
 
-	/** Whether the backup of this job is still being copied from WPShip Receiver. */
+	/**
+	 * Whether the backup of this job is still being copied from WPShip Receiver.
+	 *
+	 * @param string $id The job id.
+	 */
 	public static function backup_pending( $id ) {
 		$s = self::state();
 		return in_array( 'backups/' . $id, $s['pending'], true ) || ( 'running' === $s['status'] && empty( $s['steps']['listed'] ) && is_dir( self::old_data_dir() . '/backups/' . $id ) );
 	}
 
-	/** wp-admin: go on copying for a few seconds per screen until done. */
+	/** In wp-admin, go on copying for a few seconds per screen until done. */
 	public static function admin_tick() {
 		if ( ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ! current_user_can( 'manage_options' ) ) {
 			return;

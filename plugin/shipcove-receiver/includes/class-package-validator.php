@@ -2,12 +2,17 @@
 /**
  * Validates a deployment package (zip) without extracting it.
  * Pure PHP + ZipArchive, no WordPress calls, so it can be unit-tested.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Checks a deployment package before anything is extracted.
+ */
 class Shipcove_Package_Validator {
 
 	const MANAGED_DIRS     = array( 'themes', 'plugins', 'mu-plugins', 'uploads', 'languages', 'fonts' );
@@ -23,17 +28,55 @@ class Shipcove_Package_Validator {
 	/** The receiver's folder under its old name, WPShip Receiver. Never deployed. */
 	const LEGACY_RECEIVER_DIR = 'wpship-receiver';
 
-	/** @var string */
+	/**
+	 * The package.
+	 *
+	 * @var string
+	 */
 	private $path;
-	/** @var array */
+
+	/**
+	 * Size and count limits.
+	 *
+	 * @var array
+	 */
 	private $limits;
-	/** @var string */
+
+	/**
+	 * The receiver plugin's folder name.
+	 *
+	 * @var string
+	 */
 	private $receiver_dir;
 
+	/**
+	 * What makes the package unusable.
+	 *
+	 * @var string[]
+	 */
 	public $problems = array();
+
+	/**
+	 * What is worth knowing but does not stop the deployment.
+	 *
+	 * @var string[]
+	 */
 	public $warnings = array();
+
+	/**
+	 * Skipped entries by reason: count and first name.
+	 *
+	 * @var array
+	 */
 	private $skip_counts = array();
 
+	/**
+	 * Sets up a check of one package.
+	 *
+	 * @param string $path         The package.
+	 * @param array  $limits       Size and count limits, over the defaults.
+	 * @param string $receiver_dir The receiver plugin's folder name.
+	 */
 	public function __construct( $path, array $limits, $receiver_dir = 'shipcove-receiver' ) {
 		$this->path         = $path;
 		$this->limits       = array_merge(
@@ -48,6 +91,9 @@ class Shipcove_Package_Validator {
 
 	/**
 	 * Decide what happens to one zip entry.
+	 *
+	 * @param string $name         The entry name.
+	 * @param string $receiver_dir The receiver plugin's folder name.
 	 *
 	 * @return array{0:string,1:string} [action, detail] where action is one of
 	 *   meta | deploy | dir | skip | reject. For skip/reject, detail is the reason.
@@ -131,6 +177,12 @@ class Shipcove_Package_Validator {
 		return array( 'deploy', '' );
 	}
 
+	/**
+	 * Checks manifest.json.
+	 *
+	 * @param mixed $m The decoded manifest.
+	 * @return string[] Problems found, empty when it is fine.
+	 */
 	public static function validate_manifest( $m ) {
 		$p = array();
 		if ( ! is_array( $m ) ) {
@@ -191,9 +243,14 @@ class Shipcove_Package_Validator {
 		return $p;
 	}
 
-	/** Same rules as Shipcove_Util::normalize_url (duplicated to keep this class standalone). */
+	/**
+	 * Same rules as Shipcove_Util::normalize_url (duplicated to keep this class
+	 * standalone).
+	 *
+	 * @param string $url The URL to normalise.
+	 */
 	public static function normalize_url( $url ) {
-		$parts = parse_url( trim( $url ) );
+		$parts = parse_url( trim( $url ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- No WordPress here (unit-tested on its own); full URLs only.
 		if ( ! $parts || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
 			return null;
 		}
@@ -214,7 +271,12 @@ class Shipcove_Package_Validator {
 		return $out;
 	}
 
-	/** Parse checksums.sha256 content into path => hash, or null with problems recorded. */
+	/**
+	 * Parse checksums.sha256 content into path => hash, or null with problems
+	 * recorded.
+	 *
+	 * @param string $content The file content.
+	 */
 	public function parse_checksums( $content ) {
 		$out   = array();
 		$lines = explode( "\n", $content );
@@ -236,11 +298,17 @@ class Shipcove_Package_Validator {
 		return $out;
 	}
 
+	/**
+	 * Counts a skipped entry, keeping the first name for each reason.
+	 *
+	 * @param string $reason Why it was skipped.
+	 * @param string $name   The entry name.
+	 */
 	private function skip_note( $reason, $name ) {
 		if ( ! isset( $this->skip_counts[ $reason ] ) ) {
 			$this->skip_counts[ $reason ] = array( 0, $name );
 		}
-		$this->skip_counts[ $reason ][0]++;
+		++$this->skip_counts[ $reason ][0];
 	}
 
 	/**
@@ -265,7 +333,7 @@ class Shipcove_Package_Validator {
 			$this->problems[] = 'The package is not a valid zip file (code ' . $rc . ').';
 			return $result;
 		}
-		$n = $zip->numFiles;
+		$n = $zip->numFiles; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- ZipArchive's own property.
 		if ( $n > $this->limits['maxEntries'] ) {
 			$this->problems[] = "The package has $n entries; the limit is {$this->limits['maxEntries']}.";
 			$zip->close();
@@ -338,9 +406,9 @@ class Shipcove_Package_Validator {
 			if ( 'skip' === $action ) {
 				$this->skip_note( $detail, $name );
 			} elseif ( 'deploy' === $action ) {
-				$deploy_files++;
+				++$deploy_files;
 				$deploy_bytes += $size;
-				$parts = explode( '/', $name );
+				$parts         = explode( '/', $name );
 				if ( count( $parts ) > 2 ) {
 					$dirs[ $parts[1] ] = true;
 				}
@@ -423,7 +491,7 @@ class Shipcove_Package_Validator {
 			$wp_files = 0;
 			foreach ( $file_entries as $name => $unused ) {
 				if ( 0 === strpos( $name, 'wp-content/' ) ) {
-					$wp_files++;
+					++$wp_files;
 				}
 			}
 			if ( $wp_files !== $manifest['files']['count'] ) {
@@ -449,6 +517,12 @@ class Shipcove_Package_Validator {
 		return $result;
 	}
 
+	/**
+	 * An entry name made safe to show and cut to 200 characters.
+	 *
+	 * @param string $s The name.
+	 * @return string
+	 */
 	private function clip( $s ) {
 		$s = preg_replace( '/[\x00-\x1f\x7f]/', '?', (string) $s );
 		return strlen( $s ) > 200 ? substr( $s, 0, 200 ) . '…' : $s;

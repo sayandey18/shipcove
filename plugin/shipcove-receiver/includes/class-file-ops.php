@@ -2,12 +2,24 @@
 /**
  * Extracting a validated package into a staging directory, entry by entry,
  * verifying every SHA-256 on the way.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Entries are streamed from the ZIP to disk 1 MiB at a time while their SHA-256 is
+// checked, so this uses PHP's file streams: WP_Filesystem can only write a whole file
+// from memory, and it may need FTP details that a REST request does not have.
+// Exception messages are never printed: the runner stores them as plain text in the
+// job log, which the API returns as JSON and wp-admin escapes when it shows them.
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.file_system_operations_fread, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_chmod, WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+/**
+ * Extracts a validated package into the staging folder.
+ */
 class Shipcove_File_Ops {
 
 	/**
@@ -21,6 +33,7 @@ class Shipcove_File_Ops {
 	 * @param callable $has_time   Returns false when the slice is over.
 	 * @param string   $receiver   Receiver plugin directory name.
 	 * @return bool True when all entries are done.
+	 * @throws RuntimeException When the package cannot be read or an entry cannot be extracted.
 	 */
 	public static function extract( $zip_path, $staged, $meta_dir, array $checksums, array &$state, callable $has_time, $receiver ) {
 		$zip = new ZipArchive();
@@ -28,7 +41,7 @@ class Shipcove_File_Ops {
 			throw new RuntimeException( 'Cannot open the package.' );
 		}
 		try {
-			$n = $zip->numFiles;
+			$n = $zip->numFiles; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- ZipArchive's own property.
 			if ( ! isset( $state['ei'] ) ) {
 				$state['ei'] = 0;
 			}
@@ -41,7 +54,7 @@ class Shipcove_File_Ops {
 				if ( false === $st ) {
 					throw new RuntimeException( "Cannot read zip entry #$i." );
 				}
-				$name = $st['name'];
+				$name           = $st['name'];
 				list( $action ) = Shipcove_Package_Validator::classify( $name, $receiver );
 				if ( 'reject' === $action ) {
 					throw new RuntimeException( 'Package entry rejected during extraction: ' . substr( $name, 0, 200 ) );
@@ -67,6 +80,17 @@ class Shipcove_File_Ops {
 		}
 	}
 
+	/**
+	 * Extracts one entry to its path and checks its SHA-256.
+	 *
+	 * @param ZipArchive $zip       The open package.
+	 * @param string     $name      The entry name.
+	 * @param string     $dest      Where to write it.
+	 * @param int        $size      The size the package lists.
+	 * @param array      $checksums Path to sha256.
+	 * @throws RuntimeException When the entry cannot be written or its checksum
+	 *         differs.
+	 */
 	private static function extract_one( ZipArchive $zip, $name, $dest, $size, array $checksums ) {
 		if ( ! isset( $checksums[ $name ] ) ) {
 			throw new RuntimeException( 'No checksum for ' . substr( $name, 0, 200 ) );
@@ -112,11 +136,11 @@ class Shipcove_File_Ops {
 			fclose( $out );
 		}
 		if ( $written !== $size ) {
-			@unlink( $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			wp_delete_file( $dest );
 			throw new RuntimeException( 'Entry ' . substr( $name, 0, 200 ) . ' is shorter than its declared size.' );
 		}
 		if ( ! hash_equals( $checksums[ $name ], hash_final( $ctx ) ) ) {
-			@unlink( $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			wp_delete_file( $dest );
 			throw new RuntimeException( 'Checksum mismatch for ' . substr( $name, 0, 200 ) );
 		}
 		if ( defined( 'FS_CHMOD_FILE' ) ) {
@@ -124,7 +148,13 @@ class Shipcove_File_Ops {
 		}
 	}
 
-	/** Read checksums.sha256 from the zip. */
+	/**
+	 * Read checksums.sha256 from the zip.
+	 *
+	 * @param string $zip_path The package.
+	 * @return array Path to sha256.
+	 * @throws RuntimeException When the package or its checksums cannot be read.
+	 */
 	public static function read_checksums( $zip_path ) {
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $zip_path ) ) {

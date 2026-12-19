@@ -6,12 +6,21 @@
  * stored in the job record, so a slice that dies (timeout, fatal error) is
  * resumed by the next call. Production is only touched in the `swap` step,
  * which keeps a journal so it can be reversed.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Exception messages are never printed: the runner stores them as plain text in the
+// job log, which the API returns as JSON and wp-admin escapes when it shows them.
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+/**
+ * Runs the steps of a deployment or rollback, one time slice per request.
+ */
 class Shipcove_Runner {
 
 	const STEPS_DEPLOY   = array( 'preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup' );
@@ -29,13 +38,39 @@ class Shipcove_Runner {
 	const MAX_CRASHES    = 3;
 	const SQLITE_PLUGIN  = 'sqlite-database-integration/load.php';
 
-	/** @var array */
+	/**
+	 * The job record.
+	 *
+	 * @var array
+	 */
 	private $job;
-	/** @var array */
+
+	/**
+	 * The job's progress, saved as its state.
+	 *
+	 * @var array
+	 */
 	private $st;
+
+	/**
+	 * Unix time at which this slice stops.
+	 *
+	 * @var float
+	 */
 	private $deadline;
+
+	/**
+	 * When the state was last saved (Unix time).
+	 *
+	 * @var float
+	 */
 	private $last_save = 0;
 
+	/**
+	 * How long one slice may run, in seconds, from the PHP time limit.
+	 *
+	 * @return int
+	 */
 	public static function step_seconds() {
 		if ( null !== Shipcove_Util::config( 'STEP_SECONDS' ) ) {
 			return max( 3, (int) Shipcove_Util::config( 'STEP_SECONDS' ) );
@@ -47,14 +82,30 @@ class Shipcove_Runner {
 		return max( 5, min( 20, $max - 10 ) );
 	}
 
+	/**
+	 * The receiver plugin's basename, like
+	 * shipcove-receiver/shipcove-receiver.php.
+	 *
+	 * @return string
+	 */
 	public static function receiver_basename() {
 		return plugin_basename( SHIPCOVE_RECEIVER_FILE );
 	}
 
+	/**
+	 * The receiver plugin's folder name.
+	 *
+	 * @return string
+	 */
 	public static function receiver_dirname() {
 		return basename( SHIPCOVE_RECEIVER_DIR );
 	}
 
+	/**
+	 * The database lock that lets only one slice run at a time for this site.
+	 *
+	 * @return string
+	 */
 	public static function lock_name() {
 		return 'shipcove_run_' . substr( md5( DB_NAME . '|' . Shipcove_DB::prefix() ), 0, 16 );
 	}
@@ -62,6 +113,7 @@ class Shipcove_Runner {
 	/**
 	 * Run one slice of a job.
 	 *
+	 * @param string $id The job id.
 	 * @return array [http status, response body]
 	 */
 	public static function drive( $id ) {
@@ -95,6 +147,14 @@ class Shipcove_Runner {
 		}
 	}
 
+	/**
+	 * A job as the apply endpoint returns it.
+	 *
+	 * @param array     $job  The job.
+	 * @param bool|null $done Whether the job has ended; null to tell from its
+	 *                        status.
+	 * @return array
+	 */
 	public static function response( array $job, $done ) {
 		$api = Shipcove_Jobs::to_api( $job );
 		$out = array(
@@ -118,29 +178,62 @@ class Shipcove_Runner {
 		return $out;
 	}
 
+	/**
+	 * Sets up a runner for one job.
+	 *
+	 * @param array $job The job.
+	 */
 	private function __construct( array $job ) {
 		$this->job = $job;
 		$this->st  = $job['state'];
 	}
 
+	/**
+	 * The job's steps in order.
+	 *
+	 * @return string[]
+	 */
 	private function steps() {
 		return 'rollback' === $this->job['kind'] ? self::STEPS_ROLLBACK : self::STEPS_DEPLOY;
 	}
 
+	/**
+	 * Whether this slice has time left.
+	 *
+	 * @return bool
+	 */
 	public function has_time() {
 		return microtime( true ) < $this->deadline;
 	}
 
+	/**
+	 * Adds a line to the job's log.
+	 *
+	 * @param string $level info, warning or error.
+	 * @param string $msg   The text.
+	 */
 	private function log( $level, $msg ) {
 		Shipcove_Jobs::log( $this->job['id'], $level, $msg );
 	}
 
+	/**
+	 * Records a warning on the job and in its log.
+	 *
+	 * @param string $msg The warning.
+	 */
 	private function warn( $msg ) {
 		$this->st['warnings']   = isset( $this->st['warnings'] ) ? $this->st['warnings'] : array();
 		$this->st['warnings'][] = $msg;
 		$this->log( 'warning', $msg );
 	}
 
+	/**
+	 * Sets the job's overall progress from how far the current step is.
+	 *
+	 * @param float       $step_fraction How far the current step is, from 0 to 1.
+	 * @param string|null $message       A message to show, or null to keep the
+	 *                                   current one.
+	 */
 	private function progress( $step_fraction, $message = null ) {
 		$steps = $this->steps();
 		$total = 0;
@@ -161,7 +254,11 @@ class Shipcove_Runner {
 		}
 	}
 
-	/** Persist state (throttled unless $force). */
+	/**
+	 * Persist state (throttled unless $force).
+	 *
+	 * @param bool $force Save even if the state was saved less than a second ago.
+	 */
 	private function save( $force = false ) {
 		if ( ! $force && microtime( true ) - $this->last_save < 1.0 ) {
 			return;
@@ -179,6 +276,9 @@ class Shipcove_Runner {
 		);
 	}
 
+	/**
+	 * Runs steps until the job ends or the slice is out of time.
+	 */
 	private function run() {
 		@ignore_user_abort( true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		$seconds = self::step_seconds();
@@ -213,9 +313,10 @@ class Shipcove_Runner {
 			}
 		}
 
-		while ( $this->st['si'] < count( $steps ) ) {
-			$step              = $steps[ $this->st['si'] ];
-			$this->job['step'] = $step;
+		$step_count = count( $steps );
+		while ( $this->st['si'] < $step_count ) {
+			$step                 = $steps[ $this->st['si'] ];
+			$this->job['step']    = $step;
 			$this->st['inflight'] = $step;
 			$this->save( true );
 			try {
@@ -228,10 +329,10 @@ class Shipcove_Runner {
 			$this->st['inflight'] = '';
 			if ( $done ) {
 				$this->log( 'info', 'Step "' . $step . '" finished.' );
-				$this->st['si']++;
+				++$this->st['si'];
 				$this->st['sub'] = array();
 				$this->progress( 0 );
-				if ( $this->st['si'] >= count( $steps ) ) {
+				if ( $this->st['si'] >= $step_count ) {
 					$this->complete();
 					return;
 				}
@@ -243,6 +344,9 @@ class Shipcove_Runner {
 		}
 	}
 
+	/**
+	 * Marks the job as completed.
+	 */
 	private function complete() {
 		$this->job['status']   = 'completed';
 		$this->job['progress'] = 1;
@@ -261,6 +365,11 @@ class Shipcove_Runner {
 		Shipcove_Maintenance::mark_job_active( false );
 	}
 
+	/**
+	 * Ends the job after an error, undoing a swap that did not finish.
+	 *
+	 * @param Throwable $e The error.
+	 */
 	private function fail( Throwable $e ) {
 		$msg = $e->getMessage();
 		if ( ! empty( $this->st['swap']['finished'] ) && empty( $this->st['swap']['reverted'] ) ) {
@@ -308,14 +417,22 @@ class Shipcove_Runner {
 		);
 	}
 
-	/* ------------------------------------------------------------------ */
-	/* Paths and helpers                                                   */
-	/* ------------------------------------------------------------------ */
+	// Paths and helpers.
 
+	/**
+	 * The job's folder.
+	 *
+	 * @return string
+	 */
 	private function job_dir() {
 		return Shipcove_Storage::job_dir( $this->job['id'] );
 	}
 
+	/**
+	 * The files to swap in: the staged package, or the backup for a rollback.
+	 *
+	 * @return string
+	 */
 	private function staged_dir() {
 		if ( 'rollback' === $this->job['kind'] ) {
 			return Shipcove_Storage::backup_dir( $this->job['rollback_of'], false ) . '/files';
@@ -323,6 +440,11 @@ class Shipcove_Runner {
 		return $this->job_dir() . '/staged';
 	}
 
+	/**
+	 * The SQL to import: the package dump, or the backup dump for a rollback.
+	 *
+	 * @return string
+	 */
 	private function sql_file() {
 		if ( 'rollback' === $this->job['kind'] ) {
 			return Shipcove_Storage::backup_dir( $this->job['rollback_of'], false ) . '/database.sql.php';
@@ -330,10 +452,22 @@ class Shipcove_Runner {
 		return $this->job_dir() . '/database.sql';
 	}
 
+	/**
+	 * A folder inside wp-content.
+	 *
+	 * @param string $dir The folder name.
+	 * @return string
+	 */
 	private static function content_path( $dir ) {
 		return untrailingslashit( WP_CONTENT_DIR ) . '/' . $dir;
 	}
 
+	/**
+	 * An option's raw value, read from production's options table.
+	 *
+	 * @param string $name The option name.
+	 * @return string|null
+	 */
 	private static function prod_option( $name ) {
 		$t = Shipcove_DB::prefix() . 'options';
 		return Shipcove_DB::value( 'SELECT option_value FROM ' . Shipcove_DB::ident( $t ) . ' WHERE option_name = ' . Shipcove_DB::quote( $name ) . ' LIMIT 1' );
@@ -356,10 +490,15 @@ class Shipcove_Runner {
 		return $out;
 	}
 
-	/* ------------------------------------------------------------------ */
-	/* Steps                                                               */
-	/* ------------------------------------------------------------------ */
+	// Steps.
 
+	/**
+	 * Checks the server, the database, disk space and the package before anything
+	 * changes.
+	 *
+	 * @return bool
+	 * @throws RuntimeException When something stops the job.
+	 */
 	private function step_preflight() {
 		global $wpdb;
 		$this->progress( 0, 'Checking the server.' );
@@ -402,11 +541,11 @@ class Shipcove_Runner {
 			if ( is_link( $path ) ) {
 				throw new RuntimeException( 'wp-content/' . $d . ' is a symlink; Shipcove cannot swap it.' );
 			}
-			if ( file_exists( $path ) && ! is_writable( $path ) ) {
+			if ( file_exists( $path ) && ! is_writable( $path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- The swap renames these folders with PHP itself.
 				throw new RuntimeException( 'wp-content/' . $d . ' is not writable by PHP.' );
 			}
 		}
-		if ( ! is_writable( WP_CONTENT_DIR ) ) {
+		if ( ! is_writable( WP_CONTENT_DIR ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- The swap renames folders here with PHP itself.
 			throw new RuntimeException( 'wp-content is not writable by PHP.' );
 		}
 		if ( ! Shipcove_Storage::same_device( Shipcove_Storage::data_dir(), WP_CONTENT_DIR ) ) {
@@ -419,7 +558,8 @@ class Shipcove_Runner {
 		Shipcove_DB::q( 'RENAME TABLE ' . Shipcove_DB::ident( $probe ) . ' TO ' . Shipcove_DB::ident( $probe . '2' ) );
 		Shipcove_DB::q( 'DROP TABLE ' . Shipcove_DB::ident( $probe . '2' ) );
 
-		$prod_db = (int) $wpdb->get_var(
+		// A one-off size read from information_schema; nothing to cache.
+		$prod_db = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
 				'SELECT COALESCE(SUM(data_length + index_length),0) FROM information_schema.TABLES WHERE table_schema = %s AND table_name LIKE %s',
 				DB_NAME,
@@ -442,10 +582,10 @@ class Shipcove_Runner {
 			if ( ! $b || empty( $b['available'] ) || empty( $b['filesAvailable'] ) || ! is_file( $this->sql_file() ) ) {
 				throw new RuntimeException( 'The backup of that deployment is no longer available.' );
 			}
-			$this->st['restoreDirs']   = isset( $b['dirs'] ) ? $b['dirs'] : array();
-			$this->st['removeDirs']    = isset( $b['createdDirs'] ) ? $b['createdDirs'] : array();
-			$this->st['restoreIndex']  = ! empty( $b['index'] );
-			$need                      = (int) ( ( filesize( $this->sql_file() ) * 2 + $prod_db * 1.3 ) * 1.1 );
+			$this->st['restoreDirs']  = isset( $b['dirs'] ) ? $b['dirs'] : array();
+			$this->st['removeDirs']   = isset( $b['createdDirs'] ) ? $b['createdDirs'] : array();
+			$this->st['restoreIndex'] = ! empty( $b['index'] );
+			$need                     = (int) ( ( filesize( $this->sql_file() ) * 2 + $prod_db * 1.3 ) * 1.1 );
 		}
 		$free = Shipcove_Storage::disk_free();
 		if ( null === $free ) {
@@ -462,6 +602,11 @@ class Shipcove_Runner {
 		return true;
 	}
 
+	/**
+	 * The wp-content folders this job replaces.
+	 *
+	 * @return string[]
+	 */
 	private function managed_dirs() {
 		if ( 'rollback' === $this->job['kind'] ) {
 			return isset( $this->st['restoreDirs'] ) ? $this->st['restoreDirs'] : array();
@@ -469,19 +614,24 @@ class Shipcove_Runner {
 		return isset( $this->st['package']['dirs'] ) ? $this->st['package']['dirs'] : array();
 	}
 
+	/**
+	 * Extracts the package into the staging folder.
+	 *
+	 * @return bool True when the step is done; false to go on in the next slice.
+	 */
 	private function step_extract() {
-		$sub      = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
-		$pkg      = $this->job_dir() . '/package.zip';
-		$staged   = $this->staged_dir();
+		$sub    = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
+		$pkg    = $this->job_dir() . '/package.zip';
+		$staged = $this->staged_dir();
 		if ( empty( $sub ) && is_dir( $staged ) ) {
 			Shipcove_Storage::rrmdir( $staged );
 		}
 		if ( ! is_dir( $staged ) ) {
 			wp_mkdir_p( $staged );
 		}
-		$checksums = Shipcove_File_Ops::read_checksums( $pkg );
-		$self      = $this;
-		$done      = Shipcove_File_Ops::extract(
+		$checksums       = Shipcove_File_Ops::read_checksums( $pkg );
+		$self            = $this;
+		$done            = Shipcove_File_Ops::extract(
 			$pkg,
 			$staged,
 			$this->job_dir(),
@@ -501,6 +651,11 @@ class Shipcove_Runner {
 		return $done;
 	}
 
+	/**
+	 * The collations the database server has.
+	 *
+	 * @return string[]
+	 */
 	private function server_collations() {
 		$names = array();
 		foreach ( Shipcove_DB::rows( 'SHOW COLLATION' ) as $r ) {
@@ -509,10 +664,17 @@ class Shipcove_Runner {
 		return $names;
 	}
 
+	/**
+	 * Imports the SQL dump under a temporary table prefix.
+	 *
+	 * @return bool True when the step is done; false to go on in the next slice.
+	 * @throws RuntimeException When the dump cannot be imported.
+	 * @throws Throwable An error from a batch, after its transaction is rolled back.
+	 */
 	private function step_db_import() {
-		$sub  = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
-		$file = $this->sql_file();
-		$tmp  = $this->st['tmpPrefix'];
+		$sub   = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
+		$file  = $this->sql_file();
+		$tmp   = $this->st['tmpPrefix'];
 		$is_rb = 'rollback' === $this->job['kind'];
 		if ( ! isset( $sub['offset'] ) ) {
 			$sub = array(
@@ -591,7 +753,7 @@ class Shipcove_Runner {
 				} catch ( Shipcove_SQL_Exception $e ) {
 					throw new RuntimeException( 'database.sql: ' . $e->getMessage() );
 				}
-				$sub['statements']++;
+				++$sub['statements'];
 				if ( microtime( true ) - $committed > 1.0 ) {
 					$sub['offset']   = $reader->offset();
 					$this->st['sub'] = $sub;
@@ -622,14 +784,30 @@ class Shipcove_Runner {
 		return false;
 	}
 
+	/**
+	 * Records a warning; for callbacks that cannot call warn().
+	 *
+	 * @param string $msg The warning.
+	 */
 	public function public_warn( $msg ) {
 		$this->warn( $msg );
 	}
 
+	/**
+	 * The largest SQL statement accepted, in bytes.
+	 *
+	 * @return int
+	 */
 	public static function max_statement() {
 		return (int) Shipcove_Util::config( 'MAX_SQL_STATEMENT_BYTES', 16777216 );
 	}
 
+	/**
+	 * Adjusts the imported tables for production: prefixed option and meta keys,
+	 * the production users when they are kept, and the active plugins.
+	 *
+	 * @return bool
+	 */
 	private function step_db_prepare() {
 		$tmp   = $this->st['tmpPrefix'];
 		$p     = $this->st['prodPrefix'];
@@ -677,7 +855,7 @@ class Shipcove_Runner {
 
 		// Active plugins: keep the receiver, drop the SQLite integration.
 		$raw     = Shipcove_DB::value( 'SELECT option_value FROM ' . $opt . " WHERE option_name = 'active_plugins' LIMIT 1" );
-		$plugins = is_string( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore
+		$plugins = is_string( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Read straight from the imported table, before WordPress uses it; no classes allowed.
 		$plugins = is_array( $plugins ) ? array_values( array_filter( $plugins, 'is_string' ) ) : array();
 		if ( in_array( self::SQLITE_PLUGIN, $plugins, true ) ) {
 			$plugins = array_values( array_diff( $plugins, array( self::SQLITE_PLUGIN ) ) );
@@ -687,15 +865,19 @@ class Shipcove_Runner {
 			$plugins[] = self::receiver_basename();
 		}
 		if ( null === $raw ) {
-			Shipcove_DB::q( 'INSERT INTO ' . $opt . " (option_name, option_value, autoload) VALUES ('active_plugins', " . Shipcove_DB::quote( serialize( $plugins ) ) . ", 'yes')" );
+			Shipcove_DB::q( 'INSERT INTO ' . $opt . " (option_name, option_value, autoload) VALUES ('active_plugins', " . Shipcove_DB::quote( serialize( $plugins ) ) . ", 'yes')" ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Same format WordPress stores options in.
 		} else {
-			Shipcove_DB::q( 'UPDATE ' . $opt . ' SET option_value = ' . Shipcove_DB::quote( serialize( $plugins ) ) . " WHERE option_name = 'active_plugins'" );
+			Shipcove_DB::q( 'UPDATE ' . $opt . ' SET option_value = ' . Shipcove_DB::quote( serialize( $plugins ) ) . " WHERE option_name = 'active_plugins'" ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Same format WordPress stores options in.
 		}
 		Shipcove_DB::q( 'DELETE FROM ' . $opt . " WHERE option_name = 'rewrite_rules'" );
 		return true;
 	}
 
-	/** Text columns of a table that can hold URLs. */
+	/**
+	 * Text columns of a table that can hold URLs.
+	 *
+	 * @param string $table The table.
+	 */
 	private static function text_columns( $table ) {
 		$cols = array();
 		foreach ( Shipcove_DB::rows( 'SHOW COLUMNS FROM ' . Shipcove_DB::ident( $table ) ) as $c ) {
@@ -706,6 +888,12 @@ class Shipcove_Runner {
 		return $cols;
 	}
 
+	/**
+	 * Replaces the source site URL with the production URL in the imported tables.
+	 *
+	 * @return bool True when the step is done; false to go on in the next slice.
+	 * @throws Throwable An error from a batch, after its transaction is rolled back.
+	 */
 	private function step_db_replace() {
 		$from = $this->job['source_url'];
 		$to   = $this->st['targetUrl'];
@@ -728,7 +916,8 @@ class Shipcove_Runner {
 		$sr = new Shipcove_Search_Replace( $from, $to );
 		Shipcove_DB::session_for_import( 'utf8mb4' );
 
-		while ( $sub['ti'] < count( $sub['tables'] ) ) {
+		$table_count = count( $sub['tables'] );
+		while ( $sub['ti'] < $table_count ) {
 			if ( ! $this->has_time() ) {
 				break;
 			}
@@ -738,12 +927,12 @@ class Shipcove_Runner {
 			if ( $cols ) {
 				Shipcove_DB::q( 'START TRANSACTION' );
 				try {
-					$done = $this->replace_table( $table, $cols, $sr, $sub );
-					$sub['changed'] += $sr->changed;
-					$sub['bad']     += $sr->bad_serialized;
-					$sr->changed     = 0;
+					$done               = $this->replace_table( $table, $cols, $sr, $sub );
+					$sub['changed']    += $sr->changed;
+					$sub['bad']        += $sr->bad_serialized;
+					$sr->changed        = 0;
 					$sr->bad_serialized = 0;
-					$this->st['sub'] = $sub;
+					$this->st['sub']    = $sub;
 					$this->save( true );
 					Shipcove_DB::q( 'COMMIT' );
 				} catch ( Throwable $e ) {
@@ -755,9 +944,9 @@ class Shipcove_Runner {
 				if ( self::has_column( $table, self::ROW_ID ) ) {
 					Shipcove_DB::q( 'ALTER TABLE ' . Shipcove_DB::ident( $table ) . ' DROP COLUMN ' . Shipcove_DB::ident( self::ROW_ID ) );
 				}
-				$sub['ti']++;
-				$sub['last']   = null;
-				$sub['offset'] = 0;
+				++$sub['ti'];
+				$sub['last']     = null;
+				$sub['offset']   = 0;
 				$this->st['sub'] = $sub;
 				$this->save( true );
 			}
@@ -778,6 +967,11 @@ class Shipcove_Runner {
 	/** Process rows of one table until done or out of time. Returns true when the table is done. */
 	const ROW_ID = 'shipcove_tmp_row_id';
 
+	/**
+	 * Adds a temporary unique row id column to a table.
+	 *
+	 * @param string $table The table.
+	 */
 	private static function add_row_id( $table ) {
 		$qt = Shipcove_DB::ident( $table );
 		if ( Shipcove_DB::rows( 'SHOW KEYS FROM ' . $qt . " WHERE Key_name = 'PRIMARY'" ) ) {
@@ -788,13 +982,29 @@ class Shipcove_Runner {
 		}
 	}
 
+	/**
+	 * Whether a table has a column.
+	 *
+	 * @param string $table  The table.
+	 * @param string $column The column.
+	 * @return bool
+	 */
 	private static function has_column( $table, $column ) {
 		return (bool) Shipcove_DB::rows( 'SHOW COLUMNS FROM ' . Shipcove_DB::ident( $table ) . ' LIKE ' . Shipcove_DB::quote( $column ) );
 	}
 
+	/**
+	 * Replaces URLs in one table's text columns, a batch of rows at a time.
+	 *
+	 * @param string                  $table The table.
+	 * @param string[]                $cols  Its text columns.
+	 * @param Shipcove_Search_Replace $sr    The replacer.
+	 * @param array                   $sub   Step progress.
+	 * @return bool True when the table is done.
+	 */
 	private function replace_table( $table, array $cols, Shipcove_Search_Replace $sr, array &$sub ) {
-		$qt    = Shipcove_DB::ident( $table );
-		$pk    = Shipcove_SQL_Dumper::single_pk( $table );
+		$qt = Shipcove_DB::ident( $table );
+		$pk = Shipcove_SQL_Dumper::single_pk( $table );
 		if ( ! $pk ) {
 			// Tables without a single-column primary key (staging copies only) get a
 			// temporary row id, so every row is visited exactly once even when the
@@ -823,7 +1033,7 @@ class Shipcove_Runner {
 			$sel   = array_unique( array_merge( array( $pk ), $cols ) );
 			$where = $filter . ( null === $sub['last'] ? '' : ' AND ' . Shipcove_DB::ident( $pk ) . ' > ' . Shipcove_DB::quote( $sub['last'] ) );
 			$sql   = 'SELECT ' . implode( ',', array_map( array( 'Shipcove_DB', 'ident' ), $sel ) ) . ' FROM ' . $qt . ' WHERE ' . $where . ' ORDER BY ' . Shipcove_DB::ident( $pk ) . ' LIMIT ' . $batch;
-			$rows = Shipcove_DB::rows( $sql );
+			$rows  = Shipcove_DB::rows( $sql );
 			foreach ( $rows as $row ) {
 				$set = array();
 				foreach ( $cols as $c ) {
@@ -847,6 +1057,11 @@ class Shipcove_Runner {
 		return false;
 	}
 
+	/**
+	 * Backs up production's tables before the swap.
+	 *
+	 * @return bool True when the step is done; false to go on in the next slice.
+	 */
 	private function step_backup_db() {
 		$file = Shipcove_Storage::backup_dir( $this->job['id'] ) . '/database.sql.php';
 		$sub  = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
@@ -881,25 +1096,34 @@ class Shipcove_Runner {
 		return $done;
 	}
 
-	/* ------------------------------------------------------------------ */
-	/* Swap and its reversal                                               */
-	/* ------------------------------------------------------------------ */
+	// Swap and its reversal.
 
+	/**
+	 * Records one swap action, so a failed swap can be undone.
+	 *
+	 * @param array $entry The action.
+	 */
 	private function journal( $entry ) {
 		$this->st['swap']['journal'][] = $entry;
 		$this->save( true );
 	}
 
+	/**
+	 * Swaps the new tables and files in, keeping a journal of each action.
+	 *
+	 * @return bool
+	 * @throws RuntimeException When a part of the swap fails; the job then switches back.
+	 */
 	private function step_swap() {
 		$this->progress( 0, 'Switching the site to the new version.' );
-		$is_rb     = 'rollback' === $this->job['kind'];
-		$staged    = $this->staged_dir();
-		$bfiles    = Shipcove_Storage::backup_dir( $this->job['id'] ) . '/files';
-		$tmp       = $this->st['tmpPrefix'];
-		$old       = $this->st['oldPrefix'];
-		$p         = $this->st['prodPrefix'];
-		$dirs      = $this->managed_dirs();
-		$receiver  = self::receiver_dirname();
+		$is_rb    = 'rollback' === $this->job['kind'];
+		$staged   = $this->staged_dir();
+		$bfiles   = Shipcove_Storage::backup_dir( $this->job['id'] ) . '/files';
+		$tmp      = $this->st['tmpPrefix'];
+		$old      = $this->st['oldPrefix'];
+		$p        = $this->st['prodPrefix'];
+		$dirs     = $this->managed_dirs();
+		$receiver = self::receiver_dirname();
 
 		if ( ! is_dir( $bfiles ) && ! wp_mkdir_p( $bfiles ) ) {
 			throw new RuntimeException( 'Cannot create the file backup folder.' );
@@ -1000,7 +1224,12 @@ class Shipcove_Runner {
 			// backup was taken were added later (by the rolled-back deployment or
 			// since), so they are moved aside too. They are in this rollback's own
 			// backup, so rolling back the rollback brings them back.
-			$restored = array_map( function ( $x ) use ( $p ) { return $p . $x[0]; }, $pairs );
+			$restored = array_map(
+				function ( $x ) use ( $p ) {
+					return $p . $x[0];
+				},
+				$pairs
+			);
 			$added    = array();
 			foreach ( array_diff( $this->prod_tables(), $restored ) as $live ) {
 				$suffix = substr( $live, strlen( $p ) );
@@ -1020,7 +1249,15 @@ class Shipcove_Runner {
 		Shipcove_DB::q( 'RENAME TABLE ' . implode( ', ', $renames ) );
 		$this->journal( array( 'db_done' ) );
 
-		$skipped = array_diff( $this->prod_tables(), array_map( function ( $x ) use ( $p ) { return $p . $x[0]; }, $pairs ) );
+		$skipped = array_diff(
+			$this->prod_tables(),
+			array_map(
+				function ( $x ) use ( $p ) {
+					return $p . $x[0];
+				},
+				$pairs
+			)
+		);
 		if ( 'rollback' === $this->job['kind'] ) {
 			$skipped = array();
 		}
@@ -1070,18 +1307,22 @@ class Shipcove_Runner {
 		return true;
 	}
 
-	/** Undo whatever the swap journal says was done, newest first. */
+	/**
+	 * Undo whatever the swap journal says was done, newest first.
+	 *
+	 * @throws RuntimeException When some actions could not be undone.
+	 */
 	private function revert_swap() {
-		$journal = isset( $this->st['swap']['journal'] ) ? $this->st['swap']['journal'] : array();
-		$tmp     = $this->st['tmpPrefix'];
-		$old     = $this->st['oldPrefix'];
-		$p       = $this->st['prodPrefix'];
+		$journal  = isset( $this->st['swap']['journal'] ) ? $this->st['swap']['journal'] : array();
+		$tmp      = $this->st['tmpPrefix'];
+		$old      = $this->st['oldPrefix'];
+		$p        = $this->st['prodPrefix'];
 		$problems = array();
 		Shipcove_Maintenance::enable();
 		foreach ( array_reverse( $journal ) as $entry ) {
 			if ( 'db' === $entry[0] ) {
 				// The rename is atomic: it happened if any old table exists.
-				$pairs = isset( $this->st['swap']['tables'] ) ? $this->st['swap']['tables'] : array();
+				$pairs      = isset( $this->st['swap']['tables'] ) ? $this->st['swap']['tables'] : array();
 				$old_exists = false;
 				foreach ( $pairs as $pr ) {
 					if ( $pr[1] && Shipcove_DB::table_exists( $old . $pr[0] ) ) {
@@ -1145,6 +1386,12 @@ class Shipcove_Runner {
 		}
 	}
 
+	/**
+	 * Deletes the old tables and the job's files, prunes old backups and asks for
+	 * a permalink rebuild.
+	 *
+	 * @return bool
+	 */
 	private function step_cleanup() {
 		$this->progress( 0, 'Cleaning up.' );
 		if ( ! empty( $this->st['oldPrefix'] ) ) {
@@ -1167,7 +1414,12 @@ class Shipcove_Runner {
 		return true;
 	}
 
-	/** Delete old backups beyond the retention count and leftovers of finished jobs. */
+	/**
+	 * Delete old backups beyond the retention count and leftovers of finished
+	 * jobs.
+	 *
+	 * @param string $keep_id A job whose backup is kept whatever its age.
+	 */
 	public static function prune( $keep_id = '' ) {
 		$keep = max( 1, (int) Shipcove_Util::config( 'KEEP_BACKUPS', 3 ) );
 		$jobs = Shipcove_Jobs::all_with_status( array( 'completed' ) );
@@ -1178,7 +1430,7 @@ class Shipcove_Runner {
 			if ( empty( $job['state']['backup']['available'] ) || $job['id'] === $keep_id ) {
 				continue;
 			}
-			$n++;
+			++$n;
 			if ( $n <= $keep ) {
 				continue;
 			}

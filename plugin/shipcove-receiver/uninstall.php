@@ -5,6 +5,8 @@
  * It never touches what the plugin left behind under its old name, WPShip
  * Receiver (wpship_* tables and options, wpship-* flags and its data folder):
  * those belong to that plugin and are removed only when it is deleted.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
@@ -36,7 +38,7 @@ foreach ( array( 'shipcove_keys', 'shipcove_data_dir', 'shipcove_db_version', 's
 
 foreach ( array( WP_CONTENT_DIR . '/shipcove-maintenance.flag', WP_CONTENT_DIR . '/shipcove-active.flag', WPMU_PLUGIN_DIR . '/shipcove-guard.php' ) as $shipcove_f ) {
 	if ( is_file( $shipcove_f ) ) {
-		@unlink( $shipcove_f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		wp_delete_file( $shipcove_f );
 	}
 }
 
@@ -47,7 +49,7 @@ foreach ( array( WP_CONTENT_DIR . '/shipcove-maintenance.flag', WP_CONTENT_DIR .
  */
 function shipcove_uninstall_rrmdir( $dir ) {
 	if ( is_link( $dir ) || is_file( $dir ) ) {
-		@unlink( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		wp_delete_file( $dir );
 		return;
 	}
 	if ( ! is_dir( $dir ) ) {
@@ -58,7 +60,8 @@ function shipcove_uninstall_rrmdir( $dir ) {
 			shipcove_uninstall_rrmdir( $dir . '/' . $item );
 		}
 	}
-	@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+	// The folder is empty by now. WP_Filesystem is not set up during uninstall and may need FTP details.
+	@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 }
 
 /**

@@ -1,21 +1,43 @@
 <?php
 /**
  * Job (deployment / rollback) records and their logs.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Jobs and their logs live in the plugin's own tables (see Shipcove_DB::install()),
+// which WordPress has no API for. They are read fresh on every request on purpose:
+// a cached job could hand two requests the same step of a deployment.
+// Exception messages are never printed: they end up as plain text in the job log.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+/**
+ * Reads and writes job records and their log lines.
+ */
 class Shipcove_Jobs {
 
 	const OPEN_STATUSES = array( 'uploading', 'uploaded', 'ready', 'applying' );
 	const STALE_SECONDS = 3600;
 
+	/**
+	 * The jobs table.
+	 *
+	 * @return string
+	 */
 	private static function t() {
 		return Shipcove_DB::table( 'jobs' );
 	}
 
+	/**
+	 * A job row with its JSON columns decoded.
+	 *
+	 * @param array|null $row A row from the jobs table.
+	 * @return array|null
+	 */
 	private static function decode( $row ) {
 		if ( ! $row ) {
 			return null;
@@ -32,6 +54,13 @@ class Shipcove_Jobs {
 		return $row;
 	}
 
+	/**
+	 * Adds a job.
+	 *
+	 * @param array $fields Columns to set, over the defaults.
+	 * @return array The new job.
+	 * @throws RuntimeException When the job cannot be saved.
+	 */
 	public static function create( array $fields ) {
 		global $wpdb;
 		$now  = time();
@@ -57,6 +86,12 @@ class Shipcove_Jobs {
 		return self::get( $data['id'] );
 	}
 
+	/**
+	 * A job by id.
+	 *
+	 * @param string $id The job id.
+	 * @return array|null Null when there is no such job.
+	 */
 	public static function get( $id ) {
 		global $wpdb;
 		if ( ! Shipcove_Util::is_id( $id ) ) {
@@ -65,6 +100,14 @@ class Shipcove_Jobs {
 		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %s', $id ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
+	/**
+	 * Changes columns of a job. Arrays for state and manifest are stored as JSON.
+	 *
+	 * @param string $id     The job id.
+	 * @param array  $fields Columns to set.
+	 *
+	 * @throws RuntimeException When the job cannot be saved.
+	 */
 	public static function update( $id, array $fields ) {
 		global $wpdb;
 		if ( isset( $fields['state'] ) && ! is_string( $fields['state'] ) ) {
@@ -82,6 +125,13 @@ class Shipcove_Jobs {
 		}
 	}
 
+	/**
+	 * Adds a line to a job's log.
+	 *
+	 * @param string $id      The job id.
+	 * @param string $level   info, warning or error.
+	 * @param string $message The text.
+	 */
 	public static function log( $id, $level, $message ) {
 		global $wpdb;
 		$wpdb->insert(
@@ -95,6 +145,14 @@ class Shipcove_Jobs {
 		);
 	}
 
+	/**
+	 * A job's log lines, oldest first.
+	 *
+	 * @param string $id    The job id.
+	 * @param int    $after Only lines after this log id.
+	 * @param int    $limit The most lines to return.
+	 * @return array[]
+	 */
 	public static function logs( $id, $after = 0, $limit = 200 ) {
 		global $wpdb;
 		$rows = $wpdb->get_results(
@@ -106,7 +164,7 @@ class Shipcove_Jobs {
 			),
 			ARRAY_A
 		);
-		$out = array();
+		$out  = array();
 		foreach ( (array) $rows as $r ) {
 			$out[] = array(
 				'id'      => (int) $r['id'],
@@ -118,11 +176,24 @@ class Shipcove_Jobs {
 		return $out;
 	}
 
+	/**
+	 * The id of a job's newest log line, or 0.
+	 *
+	 * @param string $id The job id.
+	 * @return int
+	 */
 	public static function last_log_id( $id ) {
 		global $wpdb;
 		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . Shipcove_DB::table( 'log' ) . ' WHERE job_id = %s', $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
+	/**
+	 * One page of jobs, newest first.
+	 *
+	 * @param int $page     The page number, from 1.
+	 * @param int $per_page Jobs per page, up to 100.
+	 * @return array[]
+	 */
 	public static function page( $page, $per_page ) {
 		global $wpdb;
 		$per_page = max( 1, min( 100, (int) $per_page ) );
@@ -135,10 +206,16 @@ class Shipcove_Jobs {
 		return array( array_map( array( __CLASS__, 'decode' ), (array) $rows ), $total );
 	}
 
+	/**
+	 * All jobs with one of the given statuses, newest first.
+	 *
+	 * @param string[] $statuses The statuses.
+	 * @return array[]
+	 */
 	public static function all_with_status( array $statuses ) {
 		global $wpdb;
 		$in   = implode( ',', array_fill( 0, count( $statuses ), '%s' ) );
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . " WHERE status IN ($in) ORDER BY created_at DESC, id DESC", $statuses ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . " WHERE status IN ($in) ORDER BY created_at DESC, id DESC", $statuses ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One %s per status, built above.
 		return array_map( array( __CLASS__, 'decode' ), (array) $rows );
 	}
 
@@ -161,6 +238,12 @@ class Shipcove_Jobs {
 		return $act;
 	}
 
+	/**
+	 * Marks a job as cancelled.
+	 *
+	 * @param array  $job The job.
+	 * @param string $why The reason, shown with the job.
+	 */
 	public static function cancel( array $job, $why = 'Cancelled.' ) {
 		self::update(
 			$job['id'],
@@ -178,6 +261,15 @@ class Shipcove_Jobs {
 		}
 	}
 
+	/**
+	 * A job as the REST API returns it.
+	 *
+	 * @param array $job        The job.
+	 * @param bool  $with_logs  Whether to include log lines.
+	 * @param int   $logs_after Only log lines after this log id.
+	 * @param int   $log_limit  The most log lines to include.
+	 * @return array
+	 */
 	public static function to_api( array $job, $with_logs = false, $logs_after = 0, $log_limit = 200 ) {
 		$state    = $job['state'];
 		$received = isset( $state['received'] ) ? (int) $state['received'] : 0;

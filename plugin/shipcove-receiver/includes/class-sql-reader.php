@@ -3,29 +3,78 @@
  * Streams SQL statements from a file, honouring quotes and comments, and
  * reports the byte offset after each statement so an import can resume.
  * No WordPress dependency.
+ *
+ * @package Shipcove_Receiver
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Reads SQL files of any size 1 MiB at a time, so it uses PHP's file streams
+// (WP_Filesystem can only read a whole file into memory). It has no WordPress
+// dependency and is unit-tested on its own. Exception messages are never printed:
+// the runner stores them as plain text in the job log.
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.file_system_operations_fread, WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+/**
+ * Reads a SQL dump one statement at a time.
+ */
 class Shipcove_SQL_Reader {
 
 	const BLOCK = 1048576;
 
-	/** @var resource */
+	/**
+	 * The open SQL file.
+	 *
+	 * @var resource
+	 */
 	private $fh;
-	private $buf  = '';
-	private $base = 0; // File offset of $buf[0].
-	private $eof  = false;
+
+	/**
+	 * Text read from the file and not yet returned.
+	 *
+	 * @var string
+	 */
+	private $buf = '';
+
+	/**
+	 * File offset of $buf[0].
+	 *
+	 * @var int
+	 */
+	private $base = 0;
+
+	/**
+	 * Whether the whole file has been read.
+	 *
+	 * @var bool
+	 */
+	private $eof = false;
+
+	/**
+	 * Largest statement accepted, in bytes.
+	 *
+	 * @var int
+	 */
 	private $max;
+
+	/**
+	 * Size of the file in bytes.
+	 *
+	 * @var int
+	 */
 	private $size;
 
 	/**
+	 * Opens a SQL file for reading.
+	 *
 	 * @param string $file        Path.
 	 * @param int    $offset      Byte offset to start at (a statement boundary).
 	 * @param int    $max_stmt    Largest statement accepted, in bytes.
 	 * @param bool   $php_header  Skip a first line starting with "<?php" (Shipcove's own dumps).
+	 *
+	 * @throws RuntimeException When the file cannot be opened.
 	 */
 	public function __construct( $file, $offset = 0, $max_stmt = 16777216, $php_header = false ) {
 		$this->fh = fopen( $file, 'rb' );
@@ -44,12 +93,20 @@ class Shipcove_SQL_Reader {
 		$this->base = (int) $offset;
 	}
 
+	/**
+	 * Closes the file.
+	 */
 	public function __destruct() {
 		if ( is_resource( $this->fh ) ) {
 			fclose( $this->fh );
 		}
 	}
 
+	/**
+	 * The size of the file in bytes.
+	 *
+	 * @return int
+	 */
 	public function size() {
 		return $this->size;
 	}
@@ -59,6 +116,11 @@ class Shipcove_SQL_Reader {
 		return $this->base;
 	}
 
+	/**
+	 * Reads the next block of the file into the buffer.
+	 *
+	 * @return bool False at the end of the file.
+	 */
 	private function fill() {
 		if ( $this->eof ) {
 			return false;
@@ -89,6 +151,14 @@ class Shipcove_SQL_Reader {
 		}
 	}
 
+	/**
+	 * Takes the next statement from the file, reading more as needed. A ";"
+	 * inside quoted text or a comment does not end a statement.
+	 *
+	 * @return string|null The statement without its ";", or null at the end.
+	 * @throws RuntimeException For a statement over the size limit, or unclosed
+	 *                          quotes or comments at the end of the file.
+	 */
 	private function scan() {
 		$i     = 0;
 		$state = '';
@@ -102,9 +172,9 @@ class Shipcove_SQL_Reader {
 					continue;
 				}
 				// End of file: the remainder is a last statement without ";".
-				$rest       = $this->buf;
+				$rest        = $this->buf;
 				$this->base += strlen( $rest );
-				$this->buf  = '';
+				$this->buf   = '';
 				if ( '' !== $state && '-' !== $state && '*' !== $state ) {
 					throw new RuntimeException( 'Unterminated string or identifier at the end of the SQL file.' );
 				}
@@ -125,12 +195,12 @@ class Shipcove_SQL_Reader {
 					}
 					if ( "'" === $c || '"' === $c || '`' === $c ) {
 						$state = $c;
-						$i++;
+						++$i;
 						continue 2;
 					}
 					if ( '#' === $c ) {
 						$state = '-';
-						$i++;
+						++$i;
 						continue 2;
 					}
 					// '-' or '/': need a lookahead character.
@@ -146,7 +216,7 @@ class Shipcove_SQL_Reader {
 						$state = '*';
 						$i    += 2;
 					} else {
-						$i++;
+						++$i;
 					}
 					break;
 				case '-':
@@ -178,19 +248,24 @@ class Shipcove_SQL_Reader {
 					}
 					if ( '\\' === $this->buf[ $i ] ) {
 						if ( $i + 1 >= $len && ! $this->fill() ) {
-							$i++;
+							++$i;
 							continue 2;
 						}
 						$i += 2;
 					} else {
 						$state = '';
-						$i++;
+						++$i;
 					}
 			}
 		}
 	}
 
-	/** Remove leading whitespace and plain comments (keeps /*! conditional comments). */
+	/**
+	 * Remove leading whitespace and plain comments (keeps /*! conditional
+	 * comments).
+	 *
+	 * @param string $sql A statement.
+	 */
 	public static function strip_leading_comments( $sql ) {
 		while ( true ) {
 			$sql = ltrim( $sql );
