@@ -44,7 +44,13 @@ const LARGE_AREA = 90_000;
 const STAGGER_MS = 80;
 const MAX_STAGGER = 5;
 
-const seen = new WeakSet<Element>();
+/**
+ * Blocks that need no more work: shown by a reveal, or on screen when the script
+ * first saw them. A block that is tagged but not shown yet is not in here, so a
+ * re-run of the effect picks it up again. (React runs effects twice in
+ * development, and a re-run used to skip tagged blocks, which left them blank.)
+ */
+const done = new WeakSet<Element>();
 
 function reduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -60,7 +66,7 @@ export function Motion() {
     if (!main) return;
 
     const found = Array.from(main.querySelectorAll<HTMLElement>(REVEAL)).filter(
-      (el) => !seen.has(el) && !el.closest(".hero, .shero"),
+      (el) => !done.has(el) && !el.closest(".hero, .shero"),
     );
     // Reveal a block once: skip anything inside another block that reveals.
     const set = new Set(found);
@@ -72,10 +78,17 @@ export function Motion() {
     const below: HTMLElement[] = [];
     const fold = window.innerHeight;
     for (const el of blocks) {
-      seen.add(el);
+      // Tagged by an earlier run and still waiting: observe it again.
+      if (el.classList.contains("rv")) {
+        below.push(el);
+        continue;
+      }
       const box = el.getBoundingClientRect();
       // Already on screen (or above it): leave it exactly as painted.
-      if (box.top < fold * 0.92) continue;
+      if (box.top < fold * 0.92) {
+        done.add(el);
+        continue;
+      }
       if (box.width * box.height > LARGE_AREA) el.classList.add("rv-lg");
       el.classList.add("rv");
       below.push(el);
@@ -95,6 +108,7 @@ export function Motion() {
           });
         showing.forEach((el, i) => {
           io.unobserve(el);
+          done.add(el);
           el.style.setProperty("--d", `${Math.min(i, MAX_STAGGER) * STAGGER_MS}ms`);
           el.classList.add("in");
           // Once shown, hand the block back to its own hover styles.
