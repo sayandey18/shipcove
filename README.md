@@ -131,9 +131,9 @@ The full, step-by-step guide (with host settings for Plesk and cPanel) is in
    has these files:
    - `Shipcove-Setup-<version>.exe`: the desktop app for Windows.
    - `Shipcove-<version>-amd64.deb`: the desktop app for Debian, Ubuntu and
-     their derivatives (from v0.5.0 on).
+     their derivatives.
    - `Shipcove-<version>-x86_64.AppImage`: the desktop app for other Linux
-     distributions, no install needed (from v0.5.0 on).
+     distributions, no install needed.
    - `shipcove-receiver-<plugin version>.zip`: the WordPress plugin.
    - `SHA256SUMS`: checksums that confirm the files arrived intact.
 2. **Install the plugin** on your live site: in wp-admin, **Plugins → Add New

@@ -39,8 +39,7 @@ panel. You don't need SSH, FTP or a database tool.
   - `shipcove-receiver.zip` (the plugin)
   - the program for your computer: `Shipcove-Setup-<version>.exe` on Windows;
     on Linux `Shipcove-<version>-amd64.deb` (Debian, Ubuntu, Linux Mint, Pop!_OS)
-    or `Shipcove-<version>-x86_64.AppImage` (other distributions). The Linux
-    files are in releases from v0.5.0 on.
+    or `Shipcove-<version>-x86_64.AppImage` (other distributions).
 
   Where to get them: open the repository on GitHub, click **Releases** on the
   right-hand side, open the newest release and download both files under
