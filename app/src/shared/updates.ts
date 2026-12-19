@@ -77,13 +77,24 @@ export function releaseNotesToText(notes: unknown, maxLength = 8000): string {
       .map((n) => (n && typeof n === 'object' && typeof (n as { note?: unknown }).note === 'string' ? (n as { note: string }).note : ''))
       .filter(Boolean)
       .join('\n\n');
-  const text = html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+  // Remove script and style blocks, then every tag, until nothing changes, so
+  // pieces like "<scr<script>ipt>" can't leave a tag behind.
+  let previous: string;
+  do {
+    previous = html;
+    html = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  } while (html !== previous);
+  html = html
     .replace(/<li[^>]*>/gi, '\n• ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h[1-6]|ul|ol|pre|blockquote|tr)>/gi, '\n')
-    .replace(/<h[1-6][^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+    .replace(/<h[1-6][^>]*>/gi, '\n');
+  do {
+    previous = html;
+    html = html.replace(/<[^>]*>/g, '');
+  } while (html !== previous);
+  const text = html
+    // What is left is text: "<" here came from an escaped "&lt;" or a stray character, and the page shows it as text.
     .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+\d*);/gi, (m, e: string) => {
       const k = e.toLowerCase();
       if (k.startsWith('#x')) return safeChar(parseInt(k.slice(2), 16), m);

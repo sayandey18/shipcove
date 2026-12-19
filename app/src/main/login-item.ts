@@ -1,4 +1,5 @@
-import path from 'node:path';
+// Linux paths, whatever system the code runs on (the tests run on Windows too).
+import { posix as path } from 'node:path';
 
 /** The argument Shipcove is started with at sign-in, so it opens in the background. */
 export const LOGIN_ARG = '--launched-at-login';

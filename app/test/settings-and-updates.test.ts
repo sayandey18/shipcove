@@ -526,6 +526,7 @@ describe('release notes', () => {
     expect(text).toBe('Fixed\nPublishing <b> works\n\n• One\n• Two');
     expect(releaseNotesToText([{ version: '1', note: '<p>A</p>' }, { version: '2', note: null }])).toBe('A');
     expect(releaseNotesToText(null)).toBe('');
+    expect(releaseNotesToText('<p>Hi</p><scr<script>x</script>ipt>alert(1)</script>')).not.toMatch(/<script/i);
     expect(releaseNotesToText('x'.repeat(10_000), 100)).toHaveLength(101);
   });
 });
