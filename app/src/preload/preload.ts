@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import { IPC, RUN_CHANNEL, type ShipcoveApi } from '../shared/ipc';
+import { IPC, RUN_CHANNEL, UPDATE_CHANNEL, type ShipcoveApi } from '../shared/ipc';
 import type { RunMessage } from '../shared/types';
+import type { UpdateState } from '../shared/updates';
 
 /**
  * The only bridge between the page and the main process. It exposes named
@@ -24,6 +25,19 @@ const api: ShipcoveApi = {
   saveReceiverPlugin: () => ipcRenderer.invoke(IPC.pluginSaveZip),
   setTheme: (theme) => ipcRenderer.invoke(IPC.windowSetTheme, theme),
   readConnectionString: () => ipcRenderer.invoke(IPC.clipboardReadConnection),
+  getSettings: () => ipcRenderer.invoke(IPC.settingsGet),
+  setPreferences: (change) => ipcRenderer.invoke(IPC.settingsSet, change),
+  rememberSelection: (selection) => ipcRenderer.invoke(IPC.settingsRememberSelection, selection),
+  updateState: () => ipcRenderer.invoke(IPC.updatesState),
+  checkForUpdates: () => ipcRenderer.invoke(IPC.updatesCheck),
+  downloadUpdate: () => ipcRenderer.invoke(IPC.updatesDownload),
+  cancelUpdateDownload: () => ipcRenderer.invoke(IPC.updatesCancel),
+  installUpdate: () => ipcRenderer.invoke(IPC.updatesInstall),
+  onUpdateState: (listener) => {
+    const wrapped = (_event: IpcRendererEvent, state: UpdateState) => listener(state);
+    ipcRenderer.on(UPDATE_CHANNEL, wrapped);
+    return () => ipcRenderer.removeListener(UPDATE_CHANNEL, wrapped);
+  },
   pathForFile: (file) => webUtils.getPathForFile(file),
   onRunMessage: (listener) => {
     const wrapped = (_event: IpcRendererEvent, message: RunMessage) => listener(message);

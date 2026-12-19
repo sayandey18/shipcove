@@ -104,4 +104,15 @@ deb:
 appImage:
   artifactName: Shipcove-${version}-x86_64.${ext}
 
-publish: null
+# Where installed copies look for updates (electron-updater, app/src/main/updater.ts).
+# electron-builder writes this into resources/app-update.yml, and writes the
+# update files next to the packages: latest.yml and the .exe.blockmap for
+# Windows, latest-linux.yml for the .deb and AppImage. The build scripts run
+# with --publish never: the Release workflow uploads those files with the
+# packages (.github/workflows/release.yml). The repository is public, so no
+# token is built into the app.
+publish:
+  provider: github
+  owner: sayandey18
+  repo: shipcove
+  releaseType: prerelease

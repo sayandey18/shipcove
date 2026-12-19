@@ -1,4 +1,6 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, safeStorage } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, Tray } from 'electron';
+import { existsSync, promises as fs, readFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createEngine } from './engine';
 import { toErrorPayload } from './errors';
@@ -8,7 +10,11 @@ import { migrateLegacyUserData } from './legacy-migration';
 import { hardenApp, isTrustedSender } from './security';
 import { SettingsStore } from './settings-store';
 import { TargetsStore } from './targets-store';
-import { IPC, RUN_CHANNEL } from '../shared/ipc';
+import { createLoginItem, LOGIN_ARG } from './login-item';
+import { detectUpdateSupport } from './update-support';
+import { UpdateService } from './updater';
+import { createUpdaterBackend } from './updater-backend';
+import { IPC, RUN_CHANNEL, UPDATE_CHANNEL } from '../shared/ipc';
 import type { IpcResult, RunMessage } from '../shared/types';
 
 const RENDERER_INDEX = path.join(__dirname, '..', 'renderer', 'index.html');
@@ -29,6 +35,11 @@ if (!app.requestSingleInstanceLock()) {
 hardenApp(RENDERER_INDEX);
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+/** Set when Shipcove is really quitting, so closing the window isn't sent to the tray. */
+let quitting = false;
+/** Started at sign-in: open in the background (minimised, or in the tray). */
+const launchedAtLogin = process.argv.includes(LOGIN_ARG);
 
 /** Title bar colours per theme; they match the dark frame (--c-chrome in styles.css) the page draws around its content. */
 const TITLE_BAR = {
@@ -47,7 +58,44 @@ function setWindowTheme(theme: 'light' | 'dark'): void {
   if (!isMac) win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLE_BAR_HEIGHT });
 }
 
-function createWindow(): BrowserWindow {
+function showWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createWindow({ background: false });
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+/** The tray icon, while "Minimize to the system tray" is on. */
+function setTray(enabled: boolean): void {
+  if (!enabled) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+  const size = process.platform === 'win32' ? 16 : 22;
+  tray = new Tray(nativeImage.createFromPath(WINDOW_ICON).resize({ width: size, height: size }));
+  tray.setToolTip('Shipcove');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Shipcove', click: showWindow },
+      { type: 'separator' },
+      {
+        label: 'Quit Shipcove',
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ]),
+  );
+  tray.on('click', showWindow);
+}
+
+function createWindow({ background }: { background: boolean }): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -76,29 +124,101 @@ function createWindow(): BrowserWindow {
       spellcheck: false,
     },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    // Started at sign-in: stay in the tray when it's on, otherwise start minimised.
+    if (!background) win.show();
+    else if (!tray) {
+      win.showInactive();
+      win.minimize();
+    }
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+  // With the tray on, closing the window keeps Shipcove (and any publish) running.
+  win.on('close', (event) => {
+    if (tray && !quitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
   void win.loadFile(RENDERER_INDEX);
   return win;
 }
 
-app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  }
+app.on('second-instance', () => showWindow());
+app.on('before-quit', () => {
+  quitting = true;
 });
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   const userData = app.getPath('userData');
-  const send = (message: RunMessage) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(RUN_CHANNEL, message);
+  const toPage = (channel: string, payload: unknown) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
   };
+  let updates: UpdateService | null = null;
+  const send = (message: RunMessage) => {
+    toPage(RUN_CHANNEL, message);
+    // A finished publish or rollback may unblock "Restart to install".
+    if (message.kind === 'finished') queueMicrotask(() => updates?.emit());
+  };
+  const runs = new RunManager(send);
+  const settings = new SettingsStore(path.join(userData, 'settings.json'));
+
+  const support = detectUpdateSupport({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    env: process.env,
+    resourcesPath: process.resourcesPath,
+    exists: existsSync,
+    readText: (file) => {
+      try {
+        return readFileSync(file, 'utf8');
+      } catch {
+        return null;
+      }
+    },
+  });
+  updates = new UpdateService({
+    support,
+    currentVersion: app.getVersion(),
+    backend: () => createUpdaterBackend(support.installKind, (m) => console.log(`[updater] ${m}`)),
+    isRunActive: () => runs.current() !== null,
+    send: (state) => toPage(UPDATE_CHANNEL, state),
+    beforeInstall: () => {
+      quitting = true;
+      setTray(false);
+    },
+    log: (m) => console.log(`[updater] ${m}`),
+  });
+  const loginItem = createLoginItem({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    env: process.env,
+    homeDir: os.homedir(),
+    setLoginItemSettings: (s) => app.setLoginItemSettings(s),
+    writeFile: async (file, text) => {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, text, 'utf8');
+    },
+    removeFile: (file) => fs.rm(file, { force: true }),
+  });
+  // Tray icons work on Windows and on Linux desktops with a status area (most
+  // need AppIndicator support on GNOME). macOS isn't a Shipcove platform.
+  const traySupported = process.platform === 'win32' || process.platform === 'linux';
+
+  const startup = (await settings.get()).preferences;
+  if (startup.minimizeToTray && traySupported) setTray(true);
+  // Rewrite the sign-in entry on each start, so it follows an AppImage that was moved or updated.
+  if (startup.launchAtLogin && loginItem.supported) void loginItem.set(true).catch((e: unknown) => console.warn(`Could not refresh the sign-in entry: ${String(e)}`));
+  updates.configure(startup);
 
   const handlers = createHandlers({
     engine: createEngine(),
     targets: new TargetsStore(path.join(userData, 'targets.json'), safeStorage),
-    settings: new SettingsStore(path.join(userData, 'settings.json')),
-    runs: new RunManager(send),
+    settings,
+    runs,
     appVersion: app.getVersion(),
     platform: process.platform,
     workDir: path.join(app.getPath('temp'), 'shipcove-work'),
@@ -115,6 +235,12 @@ void app.whenReady().then(() => {
     },
     setWindowTheme,
     readClipboardText: () => clipboard.readText(),
+    updates,
+    loginItem,
+    tray: { supported: traySupported, apply: (enabled) => setTray(enabled && traySupported) },
+    electronVersion: process.versions.electron,
+    arch: process.arch,
+    osVersion: `${os.type()} ${os.release()}`,
   });
 
   for (const channel of Object.values(IPC)) {
@@ -131,16 +257,14 @@ void app.whenReady().then(() => {
     });
   }
 
-  mainWindow = createWindow();
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
+  mainWindow = createWindow({ background: launchedAtLogin });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow({ background: false });
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // With the tray on, Shipcove keeps running until it's quit from the tray menu.
+  if (process.platform !== 'darwin' && !tray) app.quit();
 });
