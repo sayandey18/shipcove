@@ -36,17 +36,15 @@ passed** are green.
    `CLAUDE_REVIEW_MODEL`. While the secret is missing, the job says the review
    is off and passes. It runs only for pull requests from branches of this
    repository, never for forks.
-2. **Protect `main`** (on since 19 December 2026). To set it up again:
-   Settings → Rules → Rulesets → New ruleset → Import a ruleset, and choose
-   [`.github/rulesets/protect-main.json`](../.github/rulesets/protect-main.json).
-   It blocks force pushes and deleting `main`, requires a pull request for
-   every change, and before a pull request can be merged requires "CI
-   passed", "Security passed", no new high CodeQL alerts and every review
-   conversation resolved. Nobody can bypass these rules, repository admins
-   included: there are no direct pushes to `main`, and a pull request with a
-   failing check can't be merged until the check is fixed. If a "Protect
-   main" ruleset that lists the 14 CI jobs by name already exists, change its
-   required checks to these.
+2. **Protect `main`** (on since 19 December 2026, under Settings → Rules →
+   Rulesets → "Protect main"). It blocks force pushes and deleting `main`,
+   requires a pull request for every change, and before a pull request can be
+   merged requires "CI passed", "Security passed", no new high CodeQL alerts
+   and every review conversation resolved. Nobody can bypass these rules,
+   repository admins included: there are no direct pushes to `main`, and a
+   pull request with a failing check can't be merged until the check is
+   fixed. If you rename the "CI passed" or "Security passed" check, change
+   the ruleset's required checks to match.
 
 ## Turn a check off
 
