@@ -451,10 +451,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          coverage: none
       - name: Install
         run: npm ci
       - name: Lint
@@ -464,7 +460,9 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: WordPress plugin syntax check and tests
+        # PHP 8.3 comes with the Ubuntu runner.
         run: |
+          php --version | head -1
           find wordpress -name '*.php' -print0 | xargs -0 -n1 php -l > /tmp/lint.txt || { cat /tmp/lint.txt; exit 1; }
           php wordpress/tests/run.php
       - name: Build (no WordPress)

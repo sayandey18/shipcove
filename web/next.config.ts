@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const dev = process.env.NODE_ENV !== "production";
 const wordpressHost = process.env.WORDPRESS_HOSTNAME || (process.env.WORDPRESS_URL ? new URL(process.env.WORDPRESS_URL).hostname : "");
 const indexable = process.env.SITE_INDEXABLE === "true";
+// Only over HTTPS: on http://localhost, Safari would "upgrade" the site's own files to https and fail to load them.
+const httpsSite = (process.env.SITE_URL ?? (process.env.VERCEL ? "https://" : "")).startsWith("https://");
 
 /**
  * Content Security Policy: everything comes from this site, apart from
@@ -23,7 +25,7 @@ const csp = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  ...(dev ? [] : ["upgrade-insecure-requests"]),
+  ...(httpsSite ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const securityHeaders = [

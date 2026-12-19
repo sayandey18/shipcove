@@ -6,10 +6,11 @@
  *
  *   WORDPRESS_URL=https://cms.example npm run fallback:refresh
  *
+ * The JSON goes to standard output; the npm script saves it to the file.
  * Only published content is read. Review the diff before committing.
  */
-import { writeFileSync } from "node:fs";
 import { defaultAbout, defaultContact, defaultDownload, defaultHome, defaultMenus, defaultPrivacy, defaultSettings } from "../src/content/defaults.ts";
+import { cleanHtml } from "../src/lib/html.ts";
 import { mergeWithDefaults, type Issue } from "../src/lib/wordpress/merge.ts";
 
 const base = process.env.WORDPRESS_URL?.replace(/\/+$/, "");
@@ -61,11 +62,10 @@ const out = {
   contact: merge(defaultContact, { ...contact.acf, ways }),
   privacy: {
     ...merge(defaultPrivacy, { ...privacy.acf, storage }),
-    body_html: privacy.content?.rendered ?? defaultPrivacy.body_html,
+    body_html: cleanHtml(privacy.content?.rendered ?? defaultPrivacy.body_html),
     modified: privacy.modified_gmt ? `${privacy.modified_gmt}Z` : "",
   },
 };
 for (const i of issues) console.warn(`ignored ${i.path}: ${i.problem}`);
-const file = new URL("../src/content/fallback.json", import.meta.url);
-writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
-console.log(`Saved ${file.pathname}. Review the diff before committing.`);
+process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+console.warn("Saved src/content/fallback.json. Review the diff before committing.");
