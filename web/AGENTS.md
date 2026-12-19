@@ -10,6 +10,7 @@ the rules for `web/`.
 |---|---|
 | `src/app/` | Routes: `/`, `/download`, `/about`, `/contact`, `/privacy`, the 404 page, `/api/revalidate` (change webhook), `/api/preview` (draft preview), `sitemap.xml`, `robots.txt`, `llms.txt`, share images |
 | `src/app/design.css` | The approved design's CSS, ported as-is. Class names match the design files |
+| `src/app/motion.css`, `src/app/template.tsx`, `src/components/Motion.tsx` | Motion: hero entrance, scroll reveals, page transitions, hover effects, light parallax |
 | `src/components/` | Page sections. `home/visuals.tsx` and `mockups.tsx` are the coded product pictures |
 | `src/content/` | The content model (`types.ts`), the approved copy (`defaults.ts`) and the saved fallback |
 | `src/lib/wordpress/` | REST client, field-by-field merge over the defaults, queries, cache tags |
@@ -40,6 +41,12 @@ the rules for `web/`.
 - **Signatures:** webhook and preview links are HMAC-SHA256 over `"<timestamp>.<payload>"`.
   The PHP and TypeScript sides share a test vector (`tests/unit/signature.test.ts`,
   `wordpress/tests/run.php`). Change both together.
+- **Motion only animates toward the design.** Every effect ends on the approved page,
+  so a settled page still matches its artboard. Keep it in CSS (`motion.css`) where you
+  can, animate only opacity, transform, translate, scale and filter, and put it inside
+  `prefers-reduced-motion: no-preference`. Content must stay visible without JavaScript:
+  only `Motion.tsx` hides a block, and only one below the fold that it will reveal.
+  `tests/e2e/motion.spec.ts` checks this in Chrome, Firefox and Safari.
 - **No dependency upgrades of the desktop app.** `web/` has its own `package.json` and lockfile.
 
 ## Commands

@@ -1,0 +1,483 @@
+/*
+ * Motion for the live site. The approved design (design.css) is the page at rest;
+ * everything here only animates toward that state, so a settled page looks exactly
+ * like its artboard.
+ *
+ * Rules:
+ * - Everything sits inside `prefers-reduced-motion: no-preference`. With reduced
+ *   motion the page is static (design.css also switches animations off then).
+ * - Only opacity, transform, translate, scale and filter are animated, so the
+ *   browser can run them on the compositor without new layout.
+ * - Nothing here is needed to read the page: without JavaScript, the hero still
+ *   plays its CSS entrance and every other block is simply visible.
+ * - Scroll reveals: Motion.tsx tags blocks below the fold with `.rv` and adds
+ *   `.in` when they enter the screen. `.mo` on <html> says the script is running.
+ * - Parallax uses scroll-driven animations where the browser has them
+ *   (Chrome, Edge, Safari); elsewhere those decorations simply stay still.
+ */
+
+@property --spot {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes mo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+}
+@keyframes mo-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mo-app {
+  from {
+    opacity: 0;
+    transform: translateY(48px) scale(0.975);
+  }
+}
+@keyframes mo-float-l {
+  from {
+    opacity: 0;
+    transform: translateX(-16px) scale(0.96);
+  }
+}
+@keyframes mo-float-r {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.96);
+  }
+}
+@keyframes mo-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes mo-par-slow {
+  to {
+    translate: 0 90px;
+    opacity: 0.55;
+  }
+}
+@keyframes mo-par-up-1 {
+  to {
+    translate: 0 -36px;
+  }
+}
+@keyframes mo-par-up-2 {
+  to {
+    translate: 0 -72px;
+  }
+}
+@keyframes mo-par-wm {
+  from {
+    translate: 0 60px;
+    opacity: 0.35;
+  }
+}
+@keyframes mo-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes mo-ring {
+  0% {
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2), 0 0 18px rgba(99, 102, 241, 0.8), 0 0 0 0 rgba(129, 140, 248, 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2), 0 0 18px rgba(99, 102, 241, 0.8), 0 0 0 12px rgba(129, 140, 248, 0);
+  }
+}
+
+/* Page transitions (React <ViewTransition> in app/template.tsx). The old page
+   fades out quickly and the new one rises in; the header and footer hold still. */
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+::view-transition-old(.page) {
+  animation: vt-out 0.18s var(--ease-io) both;
+}
+::view-transition-new(.page) {
+  animation: vt-in 0.42s var(--ease-out) 0.08s both;
+}
+::view-transition-group(site-nav) {
+  z-index: 2;
+  animation: none;
+}
+::view-transition-old(site-nav),
+::view-transition-new(site-nav) {
+  animation: none;
+}
+.nav {
+  view-transition-name: site-nav;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* The spinner on a button that is waiting (the contact form). Hidden when still. */
+.spin {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---------- hero entrance: plays once on load, CSS only ---------- */
+  .hero-in > *,
+  .shero-in > * {
+    animation: mo-rise 0.9s var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 70ms + 40ms);
+  }
+  .hero-in > :nth-child(2),
+  .shero-in > :nth-child(2) {
+    --i: 1;
+  }
+  .hero-in > :nth-child(3),
+  .shero-in > :nth-child(3) {
+    --i: 2;
+  }
+  .hero-in > :nth-child(4),
+  .shero-in > :nth-child(4) {
+    --i: 3;
+  }
+  .hero-in > :nth-child(5),
+  .shero-in > :nth-child(5) {
+    --i: 4;
+  }
+  .hero-in > :nth-child(n + 6),
+  .shero-in > :nth-child(n + 6) {
+    --i: 5;
+  }
+  /* The headline is the page's largest text: keep it quick so it paints early. */
+  .hero-in > .h1,
+  .shero-in > .h1 {
+    animation-duration: 0.8s;
+  }
+  .shero .wrap > :not(.shero-in) {
+    animation: mo-rise 1s var(--ease-out) 0.45s both;
+  }
+  .hero-app {
+    animation: mo-app 1.2s var(--ease-out) 0.38s both;
+  }
+  .hero .float {
+    animation: mo-float-r 0.9s var(--ease-out) both;
+  }
+  .hero .float:nth-of-type(1) {
+    animation-delay: 0.85s;
+  }
+  .hero .float:nth-of-type(2) {
+    animation-delay: 1.05s;
+  }
+  .hero .float:nth-of-type(3) {
+    animation-name: mo-float-l;
+    animation-delay: 0.95s;
+  }
+  .hero .glow,
+  .shero .glow,
+  .hero .gridlines,
+  .shero .gridlines {
+    animation: mo-fade 1.6s var(--ease-soft) both;
+  }
+
+  /* ---------- scroll reveals (classes set by Motion.tsx) ---------- */
+  .mo .rv {
+    transition:
+      opacity 0.8s var(--ease-out) var(--d, 0ms),
+      transform 0.9s var(--ease-out) var(--d, 0ms),
+      filter 0.8s var(--ease-out) var(--d, 0ms);
+  }
+  .mo .rv:not(.in) {
+    opacity: 0;
+    transform: translateY(26px);
+    filter: blur(4px);
+  }
+  /* Large panels move a little less, so they don't feel heavy. */
+  .mo .rv.rv-lg:not(.in) {
+    transform: translateY(36px) scale(0.985);
+    filter: none;
+  }
+  /* The how-it-works line draws itself once its step is shown. */
+  .mo .rv .seg {
+    transform-origin: left center;
+    transition: transform 1s var(--ease-out) calc(var(--d, 0ms) + 250ms);
+  }
+  .mo .rv:not(.in) .seg {
+    transform: scaleX(0);
+  }
+
+  /* ---------- parallax: decorations only, never the content ---------- */
+  @supports (animation-timeline: scroll()) {
+    .hero .glow,
+    .shero .glow {
+      animation:
+        mo-fade 1.6s var(--ease-soft) both,
+        mo-par-slow linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range: normal, 0 100vh;
+    }
+    .hero .float:nth-of-type(1),
+    .hero .float:nth-of-type(3) {
+      animation:
+        mo-float-r 0.9s var(--ease-out) 0.85s both,
+        mo-par-up-1 linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range: normal, 0 110vh;
+    }
+    .hero .float:nth-of-type(3) {
+      animation-name: mo-float-l, mo-par-up-1;
+      animation-delay: 0.95s, 0s;
+    }
+    .hero .float:nth-of-type(2) {
+      animation:
+        mo-float-r 0.9s var(--ease-out) 1.05s both,
+        mo-par-up-2 linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range: normal, 0 130vh;
+    }
+    .wm {
+      animation: mo-par-wm linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+  }
+
+  /* ---------- micro-interactions ---------- */
+  .btn {
+    transition:
+      translate 0.25s var(--ease-out),
+      scale 0.2s var(--ease-out),
+      box-shadow 0.3s var(--ease-out),
+      background-color 0.3s var(--ease-out),
+      color 0.3s var(--ease-out);
+  }
+  .btn > svg {
+    transition: translate 0.3s var(--ease-out);
+  }
+  .btn:active:not([disabled]) {
+    scale: 0.98;
+  }
+  .pill svg,
+  .alink svg,
+  .dpill svg {
+    transition: translate 0.3s var(--ease-out);
+  }
+  .pill,
+  .dpill,
+  .dtag,
+  .mk,
+  .dchip,
+  .drow {
+    transition:
+      background-color 0.3s var(--ease-out),
+      box-shadow 0.3s var(--ease-out),
+      color 0.3s var(--ease-out);
+  }
+  .nav-links a,
+  .foot-cols a,
+  .toc a {
+    transition:
+      color 0.25s var(--ease-out),
+      background-color 0.25s var(--ease-out),
+      box-shadow 0.25s var(--ease-out);
+  }
+  .nav-links a {
+    position: relative;
+  }
+  .nav-links a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(165, 180, 252, 0), #a5b4fc, rgba(165, 180, 252, 0));
+    scale: 0 1;
+    opacity: 0;
+    transition:
+      scale 0.35s var(--ease-out),
+      opacity 0.35s var(--ease-out);
+  }
+  .gc {
+    transition:
+      translate 0.45s var(--ease-out),
+      box-shadow 0.45s var(--ease-out);
+  }
+  .gc::before {
+    transition: --spot 0.45s var(--ease-out);
+  }
+  .wayc {
+    transition: translate 0.35s var(--ease-out);
+  }
+  .pplus,
+  .plus {
+    transition:
+      transform 0.35s var(--ease-out),
+      background-color 0.3s var(--ease-out);
+  }
+  .dfield {
+    transition:
+      border-color 0.25s var(--ease-out),
+      background-color 0.25s var(--ease-out),
+      box-shadow 0.25s var(--ease-out);
+  }
+
+  /* Hover only where there is a real pointer, so a tap on a phone doesn't leave
+     a card lifted. */
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not([disabled]) {
+      translate: 0 -1px;
+    }
+    .btn-white:hover:not([disabled]) {
+      box-shadow: 0 16px 36px -12px rgba(129, 140, 248, 0.85);
+    }
+    .btn-ghost:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+    }
+    .btn:hover > svg:last-child:not(:first-child) {
+      translate: 2px 0;
+    }
+    .pill:hover svg,
+    .alink:hover svg,
+    .dpill:hover svg {
+      translate: 3px 0;
+    }
+    .dark .pill:hover,
+    .dpill:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+    .mk:hover,
+    .dtag:hover,
+    .dchip:hover,
+    .drow:hover {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+    .nav-links a:hover::after {
+      scale: 1 1;
+      opacity: 1;
+    }
+    .toc a:hover {
+      color: #f4f5f8;
+    }
+    /* Cards lift a little and catch a soft light where the pointer is
+       (--mx/--my come from Motion.tsx). */
+    .gc:hover {
+      translate: 0 -3px;
+      box-shadow: 0 48px 90px -50px rgba(0, 0, 0, 0.95), 0 24px 60px -40px rgba(99, 102, 241, 0.45);
+    }
+    .gc:hover::before {
+      --spot: 1;
+    }
+    .gc::before {
+      background:
+        radial-gradient(
+          380px circle at var(--mx, 50%) var(--my, 0%),
+          rgba(129, 140, 248, calc(0.1 * var(--spot))),
+          rgba(129, 140, 248, 0) 70%
+        ),
+        radial-gradient(520px circle at 50% -12%, rgba(99, 102, 241, 0.13), rgba(99, 102, 241, 0) 62%);
+    }
+    .wayc:hover {
+      transform: none;
+      translate: 0 -3px;
+    }
+    .pfaq summary:hover .pplus {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  /* FAQ answers slide open (browsers with ::details-content; others open at once). */
+  @supports selector(::details-content) {
+    .pfaq details {
+      interpolate-size: allow-keywords;
+    }
+    .pfaq details::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size 0.4s var(--ease-out),
+        content-visibility 0.4s allow-discrete;
+    }
+    .pfaq details[open]::details-content {
+      block-size: auto;
+    }
+  }
+  .pfaq details[open] p {
+    animation: mo-rise 0.5s var(--ease-out) both;
+  }
+  .pfaq details .plus {
+    transition: transform 0.35s var(--ease-out);
+  }
+
+  /* Mobile menu: fades in, then its links follow one after another. */
+  .mnav {
+    animation: mo-fade 0.25s var(--ease-out) both;
+  }
+  .mnav-links > *,
+  .mnav-cta > * {
+    animation: mo-drop 0.45s var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 45ms + 60ms);
+  }
+  .mnav-links > :nth-child(2) {
+    --i: 1;
+  }
+  .mnav-links > :nth-child(3) {
+    --i: 2;
+  }
+  .mnav-links > :nth-child(4) {
+    --i: 3;
+  }
+  .mnav-links > :nth-child(n + 5) {
+    --i: 4;
+  }
+  .mnav-cta > * {
+    --i: 5;
+  }
+  .mnav-cta > :nth-child(2) {
+    --i: 6;
+  }
+
+  /* Form feedback appears gently; the sending button shows a small spinner. */
+  .fnote {
+    animation: mo-rise 0.5s var(--ease-out) both;
+  }
+  .spin {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: mo-spin 0.7s linear infinite;
+  }
+
+  /* The current point on the About timeline breathes softly. */
+  .tl .dot.on {
+    animation: mo-ring 2.4s var(--ease-out) infinite;
+  }
+}

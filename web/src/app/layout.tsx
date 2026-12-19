@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { draftMode } from "next/headers";
 import { Footer } from "@/components/layout/Footer";
 import { Nav } from "@/components/layout/Nav";
+import { Motion } from "@/components/Motion";
 import { env } from "@/lib/env";
 import { getMenus, getSettings } from "@/lib/wordpress/queries";
 import "./globals.css";
@@ -37,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { isEnabled: draft } = await draftMode();
   const [settings, menus] = await Promise.all([getSettings(draft), getMenus(draft)]);
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${mono.variable}`} data-scroll-behavior="smooth">
       <body>
         <a className="skip" href="#main">
           Skip to content
@@ -54,6 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
           <Footer groups={menus.footer} settings={settings} />
         </div>
+        <Motion />
       </body>
     </html>
   );

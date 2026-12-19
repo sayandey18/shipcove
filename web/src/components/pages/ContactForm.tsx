@@ -89,7 +89,14 @@ export function ContactForm({ form, privacyHref }: { form: ContactContent["form"
           ) : null}
         </p>
         <button className="btn btn-white btn-block" type="submit" disabled={pending}>
-          {pending ? form.sending_label : form.submit_label}
+          {pending ? (
+            <>
+              <span className="spin" aria-hidden="true" />
+              {form.sending_label}
+            </>
+          ) : (
+            form.submit_label
+          )}
         </button>
       </div>
     </form>

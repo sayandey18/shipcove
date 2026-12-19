@@ -17,8 +17,8 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${port}`, trace: "retain-on-failure" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testMatch: /pages|a11y/ },
-    { name: "webkit", use: { ...devices["Desktop Safari"] }, testMatch: /pages|a11y/ },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testMatch: /pages|a11y|motion/ },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testMatch: /pages|a11y|motion/ },
   ],
   webServer: {
     command: `npx next start -p ${port}`,

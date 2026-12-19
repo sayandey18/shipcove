@@ -9,7 +9,7 @@ import { FEATURE_TILES, STEP_VISUALS, type TileLayout } from "./visuals";
 export function HomeHero({ c, settings }: { c: HomeContent; settings: Settings }) {
   const [f1, f2, f3] = c.floats;
   return (
-    <section className="dark" style={{ position: "relative", overflow: "hidden", marginTop: "-76px", paddingTop: "76px" }}>
+    <section className="dark hero" style={{ position: "relative", overflow: "hidden", marginTop: "-76px", paddingTop: "76px" }}>
       <div className="gridlines" />
       <div
         className="glow"
@@ -21,7 +21,7 @@ export function HomeHero({ c, settings }: { c: HomeContent; settings: Settings }
         }}
       />
       <div className="wrap" style={{ position: "relative", paddingTop: "0" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "26px", padding: "64px 0 0" }}>
+        <div className="hero-in" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: "26px", padding: "64px 0 0" }}>
           {settings.announcement_text ? (
             <SmartLink className="pill" href={settings.announcement_url || "/about"}>
               {settings.announcement_badge ? <b>{settings.announcement_badge}</b> : null} {settings.announcement_text}{" "}
@@ -67,6 +67,7 @@ export function HomeHero({ c, settings }: { c: HomeContent; settings: Settings }
             </div>
           ) : null}
           <div
+            className="hero-app"
             style={{
               position: "relative",
               WebkitMaskImage: "linear-gradient(#000 78%, transparent)",
