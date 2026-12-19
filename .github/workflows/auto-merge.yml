@@ -1,0 +1,76 @@
+# Merges a pull request into main once every check on it has passed.
+#
+# It runs after CI or Security finishes, when a label changes, when a draft is
+# marked ready, or by hand (Actions -> Auto-merge -> Run workflow, with a pull
+# request number; tick "Only check it" to see the verdict without merging).
+# The rules it applies are in .github/scripts/auto-merge.sh
+# and docs/AUTO-MERGE.md. In short, it merges only when:
+#   - the pull request targets main, comes from a branch of this repository,
+#     was opened by someone with write access, is not a draft, has no "hold"
+#     label and has no merge conflicts;
+#   - CI and Security both finished successfully on its newest commit,
+#     including "CI passed", "Security passed" and GitHub's "CodeQL" check;
+#   - no other check or status on that commit failed or is still running.
+#
+# Safety: this workflow never checks out or runs pull request code. It checks
+# out main and only reads the pull request through the GitHub API.
+name: Auto-merge
+
+on:
+  workflow_run:
+    workflows: [CI, Security]
+    types: [completed]
+  pull_request_target:
+    types: [labeled, unlabeled, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to check and merge"
+        required: true
+      check_only:
+        description: "Only check it and say whether it would merge"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+  statuses: read
+
+jobs:
+  merge:
+    name: Merge when green
+    runs-on: ubuntu-latest
+    concurrency:
+      group: auto-merge-${{ github.event.pull_request.number || inputs.pr || github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check and merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_FROM_EVENT: ${{ github.event.pull_request.number }}
+          PR_FROM_INPUT: ${{ inputs.pr }}
+          RUN_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+          DRY_RUN: ${{ inputs.check_only && '1' || '' }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request_target) prs="$PR_FROM_EVENT" ;;
+            workflow_dispatch)   prs="$PR_FROM_INPUT" ;;
+            workflow_run)        prs=$(echo "$RUN_PRS" | jq -r '.[].number') ;;
+          esac
+          if [ -z "${prs:-}" ]; then
+            echo "No pull request of this repository goes with this event."
+            exit 0
+          fi
+          for pr in $prs; do
+            bash .github/scripts/auto-merge.sh "$pr"
+          done

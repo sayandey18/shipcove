@@ -431,3 +431,25 @@ jobs:
             dist-installer/Shipcove-*-amd64.deb
             dist-installer/Shipcove-*-x86_64.AppImage
           if-no-files-found: error
+
+  # One check that sums up every job above. The "Protect main" ruleset and the
+  # Auto-merge workflow wait for this name, so keep it when jobs are added:
+  # list every new job under "needs".
+  ci-passed:
+    name: CI passed
+    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed or was skipped on purpose
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$bad" ]; then
+            echo "::error::These jobs did not pass: $bad"
+            exit 1
+          fi
+          # Detect decides which jobs run; if it did not succeed, nothing ran.
+          [ "$(echo "$RESULTS" | jq -r '.detect.result')" = success ] || { echo "::error::Detect components did not run"; exit 1; }

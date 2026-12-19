@@ -1,0 +1,176 @@
+# Security checks for every pull request. Each job looks only for problems a
+# pull request adds, so old code doesn't block new work:
+#
+# - CodeQL reads the TypeScript, JavaScript, Python and workflow files. GitHub
+#   turns its results into the "CodeQL" check, which fails when a pull request
+#   adds a high or critical security alert.
+# - Semgrep reads the plugin's PHP (CodeQL can't) and the TypeScript, and
+#   fails on any new finding.
+# - Dependency review fails when a pull request adds a package with a known
+#   vulnerability of moderate severity or worse.
+# - Claude security review reads the change the way a security reviewer would.
+#   It runs only once the ANTHROPIC_API_KEY repository secret exists, and only
+#   for pull requests from branches of this repository.
+#
+# "Security passed" sums them up; the Auto-merge workflow waits for it.
+# See docs/AUTO-MERGE.md.
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  semgrep:
+    name: Semgrep (PHP and TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Semgrep
+        run: python -m pip install --quiet semgrep==1.190.0
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          args=(--config p/php --config p/javascript --config p/typescript --config p/secrets
+                --severity ERROR --severity WARNING
+                --exclude plugin/dist --exclude plugin/tests --exclude e2e --exclude '*.test.ts'
+                --metrics off)
+          if [ "$EVENT" = pull_request ]; then
+            # The checkout is the pull request merged into main; its first
+            # parent is main. Fail only on what the pull request adds.
+            semgrep scan "${args[@]}" --error --baseline-commit "$(git rev-parse HEAD^1)"
+          else
+            # On main and on the weekly run, list findings without failing.
+            semgrep scan "${args[@]}"
+          fi
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure
+
+  claude-review:
+    name: Claude security review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - name: Is the review switched on?
+        id: on
+        run: |
+          if [ "$SAME_REPO" != true ]; then
+            echo "::notice::Pull request from a fork: the Claude review runs only for branches of this repository. Auto-merge never merges forks."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_KEY" != true ]; then
+            echo "::notice::The ANTHROPIC_API_KEY repository secret is not set, so the Claude review is off. See docs/AUTO-MERGE.md."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.on.outputs.run == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+      - name: Review the change
+        id: review
+        if: steps.on.outputs.run == 'true'
+        # Pinned to a commit: this step gets the API key.
+        uses: anthropics/claude-code-security-review@0c6a49f1fa56a1d472575da86a94dbc1edb78eda
+        with:
+          claude-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude-model: ${{ vars.CLAUDE_REVIEW_MODEL || 'claude-opus-4-1-20250805' }}
+          comment-pr: true
+          # Review every push, not only the first one, so nothing new merges unread.
+          run-every-commit: true
+          exclude-directories: plugin/dist,node_modules
+          custom-security-scan-instructions: .github/security-review/instructions.txt
+      - name: Fail on findings, or if the review didn't finish
+        if: steps.on.outputs.run == 'true'
+        env:
+          COUNT: ${{ steps.review.outputs.findings-count }}
+        run: |
+          # The action reports 0 findings when it fails, so check its result file.
+          f=claudecode-results.json
+          if [ ! -s "$f" ] || ! jq -e 'type == "object" and (.error | not) and (.findings | type == "array")' "$f" > /dev/null; then
+            echo "::error::The Claude security review did not finish, so this pull request can't be cleared. Open the job log for the reason."
+            exit 1
+          fi
+          n=$(jq '.findings | length' "$f")
+          if [ "$n" -gt 0 ]; then
+            echo "::error::The Claude security review found $n possible security problem(s). They are listed in a comment on the pull request."
+            exit 1
+          fi
+          echo "No security problems found (action reported ${COUNT:-0})."
+
+  security-passed:
+    name: Security passed
+    needs: [codeql, semgrep, dependency-review, claude-review]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every security job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$bad" ]; then
+            echo "::error::These security jobs did not pass: $bad"
+            exit 1
+          fi

@@ -382,7 +382,11 @@ request and on pushes to `main` and `shipcove/**` branches:
 | Windows installer: build, silent install, launch, uninstall | Windows |
 | Linux packages: build the `.deb` and AppImage, install the `.deb`, launch both (engine, keyring, a Studio site in `~/Studio`), remove the `.deb` | Ubuntu |
 
-A pull request is ready to merge only when every check is green.
+Every pull request also gets security checks (CodeQL, Semgrep, dependency
+review, and an optional Claude security review). A pull request is ready to
+merge only when every check is green; pull requests from this repository's
+own branches then merge automatically. How that works, and how to hold one
+back, is in [docs/AUTO-MERGE.md](docs/AUTO-MERGE.md).
 
 ## Project structure
 
@@ -455,7 +459,9 @@ hosts and control panels we haven't tested yet. Please read
 6. **Open a pull request** against `main` and fill in the
    [pull request template](.github/pull_request_template.md): what a user saw
    before, what they see now, and how you checked it.
-7. **Wait for CI and review.** Every pull request is reviewed before it is merged.
+7. **Wait for CI and review.** The maintainer reviews and merges pull requests
+   from forks; branches of this repository merge automatically once every
+   check passes ([docs/AUTO-MERGE.md](docs/AUTO-MERGE.md)).
 
 Coding conventions in brief:
 

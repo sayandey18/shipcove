@@ -115,6 +115,8 @@ README.md  CONTRIBUTING.md  LICENSE ← front page, guide for contributors, GPL-
 brand/                              ← the logo (SVG master) and the script that makes the icons
 .claude/skills/                     ← step-by-step recipes for agents
 .github/workflows/ci.yml            ← every push and PR
+.github/workflows/security.yml      ← CodeQL, Semgrep, dependency review, Claude security review
+.github/workflows/auto-merge.yml    ← merges a PR into main once everything is green
 .github/workflows/release.yml       ← manual release from main
 .github/ISSUE_TEMPLATE/             ← bug report and feature request forms
 app/
@@ -260,8 +262,17 @@ and `shipcove/**` branches:
   Ubuntu's AppArmor restriction on (so its profile is tested), launches both
   (engine wired, GNOME keyring working, a Studio site in `~/Studio` listed),
   removes the `.deb`, uploads `shipcove-linux-packages`.
+- **CI passed**: one check that sums up every job above.
 
-A PR is ready only when every check is green.
+`.github/workflows/security.yml` runs on every pull request: CodeQL
+(TypeScript, JavaScript, Python, workflows), Semgrep (the plugin's PHP and the
+TypeScript), dependency review, and the Claude security review once the
+`ANTHROPIC_API_KEY` secret is set. Each fails only on problems the pull request
+adds. **Security passed** sums them up.
+
+A PR is ready only when every check is green. Then the Auto-merge workflow
+merges it into `main` by itself (see [`docs/AUTO-MERGE.md`](docs/AUTO-MERGE.md)).
+If you add a CI job, add it to `needs` of the "CI passed" job.
 
 ## Releases
 
@@ -339,8 +350,15 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
   for the wire format, `docs/TROUBLESHOOTING.md` for new errors,
   `docs/KNOWN-LIMITATIONS.md`, `docs/SETUP.md` for user steps, and the next
   `docs/release-notes/v<version>.md`.
-- Every PR is reviewed before it is merged. Do not merge your own PR unless
-  the owner has said so.
+- **PRs merge themselves.** Once every check on a PR to `main` is green, the
+  Auto-merge workflow merges it ([`docs/AUTO-MERGE.md`](docs/AUTO-MERGE.md)).
+  So a PR must be finished before you mark it ready. Open it as a **draft**,
+  or add the **`hold`** label, when the owner has to try something by hand
+  first or has not yet decided it should go in, and say so in the description.
+  Never merge a PR by hand unless the owner has said so.
+- Never change `.github/workflows/auto-merge.yml`, `.github/scripts/auto-merge.sh`,
+  `security.yml` or the "CI passed" job to merge more, check less or skip a
+  check unless the owner asked for exactly that, and say so plainly in the PR.
 - Commit messages: a short summary line, a blank line, then why.
 
 ## Testing expectations
