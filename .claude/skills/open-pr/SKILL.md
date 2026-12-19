@@ -60,21 +60,18 @@ Fill in `.github/pull_request_template.md`:
 
 ## 5. Watch CI
 
-Every job must be green ("CI passed" sums them up): Engine and App on Ubuntu and Windows, Plugin on PHP
+Every job must be green: Engine and App on Ubuntu and Windows, Plugin on PHP
 7.4/8.1/8.3 (including "Committed plugin ZIP matches the source"), the four
 End-to-end jobs, the Windows installer and the Linux packages. If a job fails,
 read its log or uploaded report, fix the cause in the same branch and push
 again. Never skip,
 weaken or delete a test to get green.
 
-Security (CodeQL, Semgrep, dependency review, Claude security review) must be
-green too. A finding is fixed in the same branch, never silenced to get green.
+Security (CodeQL, Semgrep, dependency review, Claude security review; see
+`docs/SECURITY-CHECKS.md`) must be green too. Fix a finding in the same
+branch; never silence it to get green.
 
-## 6. Merge
+## 6. Review
 
-When every check is green, the Auto-merge workflow merges the PR into `main`
-by itself (`docs/AUTO-MERGE.md`). If the owner has to try something by hand
-first (for example Plugin Check on a real site), open the PR as a draft or
-add the `hold` label, and say in the description what is waiting. Answer
-review comments with a fix or a clear reason. Never merge a PR by hand unless
-the owner has said so.
+Every PR is reviewed before merge. Answer review comments with a fix or a
+clear reason. Do not merge your own PR unless the owner has said so.

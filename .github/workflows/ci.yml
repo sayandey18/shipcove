@@ -432,9 +432,9 @@ jobs:
             dist-installer/Shipcove-*-x86_64.AppImage
           if-no-files-found: error
 
-  # One check that sums up every job above. The "Protect main" ruleset and the
-  # Auto-merge workflow wait for this name, so keep it when jobs are added:
-  # list every new job under "needs".
+  # One check that sums up every job above. The "Protect main" ruleset
+  # (.github/rulesets/protect-main.json) requires this name, so keep it when
+  # jobs are added: list every new job under "needs".
   ci-passed:
     name: CI passed
     needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages]

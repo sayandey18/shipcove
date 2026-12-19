@@ -133,9 +133,7 @@ php plugin/tests/unit/run.php            # plugin unit tests
    - **Versions**: whether the app or plugin version changed.
 3. Link the issue it fixes (for example `Fixes #12`).
 4. Wait for CI. A pull request is ready only when every check is green.
-5. The maintainer reviews and merges pull requests from forks. (Branches of
-   this repository merge automatically once every check passes; see
-   [`docs/AUTO-MERGE.md`](docs/AUTO-MERGE.md).)
+5. Every pull request is reviewed before it is merged.
 
 ## Releases
 

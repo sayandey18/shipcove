@@ -49,8 +49,7 @@ gh api -X POST repos/sayandey18/shipcove/actions/workflows/release.yml/dispatche
 
 The workflow refuses to run if the tag does not match `app/package.json`, the
 plugin's `.sha256` or the release notes are missing, the tag or release
-already exists, or there is no successful CI run on main (a push, or the run the
-Auto-merge workflow starts after it merges) on that commit. It then
+already exists, or there is no successful CI push run on that commit. It then
 takes the Windows installer, the Linux packages and the plugin ZIP from that
 CI run, checks the plugin ZIP against the committed checksum, writes `SHA256SUMS`,
 publishes (pre-release by default) and downloads the files again to verify

@@ -12,8 +12,7 @@
 #   It runs only once the ANTHROPIC_API_KEY repository secret exists, and only
 #   for pull requests from branches of this repository.
 #
-# "Security passed" sums them up; the Auto-merge workflow waits for it.
-# See docs/AUTO-MERGE.md.
+# "Security passed" sums them up. See docs/SECURITY-CHECKS.md.
 name: Security
 
 on:
@@ -114,10 +113,10 @@ jobs:
         id: on
         run: |
           if [ "$SAME_REPO" != true ]; then
-            echo "::notice::Pull request from a fork: the Claude review runs only for branches of this repository. Auto-merge never merges forks."
+            echo "::notice::Pull request from a fork: the Claude review runs only for branches of this repository. Forks get the other security checks."
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$HAS_KEY" != true ]; then
-            echo "::notice::The ANTHROPIC_API_KEY repository secret is not set, so the Claude review is off. See docs/AUTO-MERGE.md."
+            echo "::notice::The ANTHROPIC_API_KEY repository secret is not set, so the Claude review is off. See docs/SECURITY-CHECKS.md."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"

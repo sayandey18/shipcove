@@ -42,7 +42,6 @@ Repository and CI
   details (the repository is public).
 - Workflow changes that run pull request code with write permissions or
   secrets (pull_request_target or workflow_run that checks out the pull
-  request), that widen a workflow's permissions without need, or that change
-  .github/workflows/auto-merge.yml or .github/scripts/auto-merge.sh to merge
-  more than they did before.
+  request), that widen a workflow's permissions without need, or that switch
+  off or weaken a check in .github/workflows/security.yml or ci.yml.
 - Shipping the app with --no-sandbox.
