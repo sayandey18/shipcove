@@ -25,6 +25,7 @@ publish can be rolled back from History.
 | `installer/` | Windows NSIS installer and Linux `.deb` + AppImage (electron-builder). Bundle the plugin ZIP. Not signed (Windows signing can be switched on, see `docs/CODE-SIGNING.md`). | Node scripts |
 | `e2e/` | Docker end-to-end suite: real Studio-style SQLite source, real Apache/PHP/MySQL target behind TLS. | Node + PHP |
 | `docs/` | User and protocol docs, release notes. | Markdown |
+| `web/` | The public website: Next.js 16 front end with WordPress as a headless CMS, plus the Shipcove Site WordPress plugin. Separate from the product; see `web/AGENTS.md`. | TypeScript, PHP 8.3 |
 
 `docs/PROTOCOL.md` is the contract between the engine and the plugin. If you
 change behaviour on either side of the wire, change PROTOCOL.md in the same PR.
@@ -148,6 +149,8 @@ plugin/
 installer/         build-win.mjs, build-linux.mjs, lib/stage.mjs (shared steps),
                    electron-builder.yml, scripts/ (plugin ZIP, packaged smoke test)
 e2e/               run.mjs, docker-compose.yml, docker/, lib/, php/, scripts/
+web/               the website: src/ (Next.js), wordpress/ (site plugin, Docker,
+                   seed), tests/ (vitest, Playwright); see web/AGENTS.md
 docs/              PROTOCOL, SETUP, TESTING, TROUBLESHOOTING, SECURITY,
                    KNOWN-LIMITATIONS, release-notes/, design/
 ```
@@ -261,6 +264,12 @@ and `shipcove/**` branches:
   Ubuntu's AppArmor restriction on (so its profile is tested), launches both
   (engine wired, GNOME keyring working, a Studio site in `~/Studio` listed),
   removes the `.deb`, uploads `shipcove-linux-packages`.
+- **Website**: lint, type-check, unit tests, plugin syntax and tests, build
+  without WordPress, Playwright and accessibility checks in Chromium, Firefox
+  and WebKit.
+- **Website with WordPress**: starts the Docker WordPress with the approved
+  content, builds against it, sends a contact message and checks that an edit
+  in WordPress reaches the page.
 - **CI passed**: one check that sums up every job above. If you add a CI job,
   add it to that job's `needs`.
 

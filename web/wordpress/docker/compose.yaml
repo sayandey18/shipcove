@@ -1,0 +1,87 @@
+# Local WordPress for developing the Shipcove website (WordPress 7.2, PHP 8.3,
+# MariaDB 11 — the PHP and WordPress versions Rocket.net runs). Start it with
+#   bash wordpress/docker/start.sh
+# from web/. wp-admin: http://localhost:8890/wp-admin (admin / admin, local only).
+name: shipcove-web
+
+x-wp-env: &wp-env
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_USER: wordpress
+  WORDPRESS_DB_PASSWORD: wordpress
+  WORDPRESS_DB_NAME: wordpress
+  WORDPRESS_CONFIG_EXTRA: |
+    define( 'WP_ENVIRONMENT_TYPE', 'local' );
+    define( 'DISALLOW_FILE_EDIT', true );
+    define( 'SHIPCOVE_SITE_FRONTEND_URL', getenv_docker( 'SHIPCOVE_SITE_FRONTEND_URL', 'http://localhost:3000' ) );
+    define( 'SHIPCOVE_SITE_WEBHOOK_URL', getenv_docker( 'SHIPCOVE_SITE_WEBHOOK_URL', 'http://host.docker.internal:3000/api/revalidate' ) );
+    define( 'SHIPCOVE_SITE_REVALIDATE_SECRET', getenv_docker( 'SHIPCOVE_SITE_REVALIDATE_SECRET', '' ) );
+    define( 'SHIPCOVE_SITE_PREVIEW_SECRET', getenv_docker( 'SHIPCOVE_SITE_PREVIEW_SECRET', '' ) );
+    define( 'SHIPCOVE_SITE_FORWARD_SECRET', getenv_docker( 'SHIPCOVE_SITE_FORWARD_SECRET', '' ) );
+    define( 'SHIPCOVE_SITE_LOCAL_SMTP', 'mailpit:1025' );
+
+services:
+  # Catches every email WordPress sends (contact form messages): http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 30
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    # Apache listens on 8890 inside the container too, so WordPress can reach
+    # itself at http://localhost:8890 (WP-Cron sends change notifications that way).
+    command: >-
+      sh -c "sed -i 's/^Listen 80$$/Listen 8890/' /etc/apache2/ports.conf &&
+      sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8890>/' /etc/apache2/sites-available/000-default.conf &&
+      exec docker-entrypoint.sh apache2-foreground"
+    ports:
+      - "127.0.0.1:8890:8890"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file: .env
+    environment: *wp-env
+    volumes:
+      - wp:/var/www/html
+      - ../shipcove-site:/var/www/html/wp-content/plugins/shipcove-site
+      - ../seed:/seed:ro
+      - ${SHIPCOVE_LOCAL_PLUGINS:-./no-local-plugins}:/local-plugins:ro
+
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: ["cli"]
+    user: "33:33"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - wordpress
+    env_file: .env
+    environment: *wp-env
+    volumes:
+      - wp:/var/www/html
+      - ../shipcove-site:/var/www/html/wp-content/plugins/shipcove-site
+      - ../seed:/seed:ro
+      - ./setup.sh:/setup.sh:ro
+      - ${SHIPCOVE_LOCAL_PLUGINS:-./no-local-plugins}:/local-plugins:ro
+
+volumes:
+  db:
+  wp:

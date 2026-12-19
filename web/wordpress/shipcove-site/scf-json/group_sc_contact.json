@@ -1,0 +1,256 @@
+{
+    "key": "group_sc_contact",
+    "title": "Contact page",
+    "fields": [
+        {
+            "name": "seo",
+            "label": "Search and sharing",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Page title",
+                    "type": "text",
+                    "instructions": "Shown in search results and browser tabs. About 60 characters.",
+                    "key": "field_sc_contact_seo_title"
+                },
+                {
+                    "name": "description",
+                    "label": "Description",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "instructions": "About 155 characters.",
+                    "key": "field_sc_contact_seo_description"
+                },
+                {
+                    "name": "image",
+                    "label": "Share image",
+                    "type": "image",
+                    "return_format": "array",
+                    "preview_size": "medium",
+                    "library": "all",
+                    "instructions": "1200 × 630. Leave empty to use the generated image.",
+                    "key": "field_sc_contact_seo_image"
+                },
+                {
+                    "name": "noindex",
+                    "label": "Hide this page from search engines",
+                    "type": "true_false",
+                    "ui": 1,
+                    "key": "field_sc_contact_seo_noindex"
+                }
+            ],
+            "key": "field_sc_contact_seo"
+        },
+        {
+            "name": "hero",
+            "label": "Hero",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_contact_hero_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_contact_hero_title"
+                },
+                {
+                    "name": "title_accent",
+                    "label": "Heading, highlighted part",
+                    "type": "text",
+                    "instructions": "Shown in the gradient colour after the heading.",
+                    "key": "field_sc_contact_hero_title_accent"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_contact_hero_lead"
+                }
+            ],
+            "key": "field_sc_contact_hero"
+        },
+        {
+            "name": "ways_head",
+            "label": "Ways to reach us heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_contact_ways_head_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_contact_ways_head_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_contact_ways_head_lead"
+                }
+            ],
+            "key": "field_sc_contact_ways_head"
+        },
+        {
+            "name": "form_head",
+            "label": "Message section",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_contact_form_head_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_contact_form_head_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "text",
+                    "key": "field_sc_contact_form_head_lead"
+                },
+                {
+                    "name": "warning",
+                    "label": "Warning note",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_contact_form_head_warning"
+                }
+            ],
+            "key": "field_sc_contact_form_head"
+        },
+        {
+            "name": "form",
+            "label": "Form wording",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "name_label",
+                    "label": "Name label",
+                    "type": "text",
+                    "key": "field_sc_contact_form_name_label"
+                },
+                {
+                    "name": "email_label",
+                    "label": "Email label",
+                    "type": "text",
+                    "key": "field_sc_contact_form_email_label"
+                },
+                {
+                    "name": "topic_label",
+                    "label": "Topic label",
+                    "type": "text",
+                    "key": "field_sc_contact_form_topic_label"
+                },
+                {
+                    "name": "message_label",
+                    "label": "Message label",
+                    "type": "text",
+                    "key": "field_sc_contact_form_message_label"
+                },
+                {
+                    "name": "topics",
+                    "label": "Topics",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add line",
+                    "sub_fields": [
+                        {
+                            "name": "text",
+                            "label": "Text",
+                            "type": "text",
+                            "key": "field_sc_contact_form_topics_text"
+                        }
+                    ],
+                    "instructions": "Keep these the same as the topic list in the Contact Form 7 form.",
+                    "key": "field_sc_contact_form_topics"
+                },
+                {
+                    "name": "privacy_note",
+                    "label": "Note under the form",
+                    "type": "text",
+                    "instructions": "The words “privacy policy” become a link.",
+                    "key": "field_sc_contact_form_privacy_note"
+                },
+                {
+                    "name": "submit_label",
+                    "label": "Send button",
+                    "type": "text",
+                    "key": "field_sc_contact_form_submit_label"
+                },
+                {
+                    "name": "sending_label",
+                    "label": "Button while sending",
+                    "type": "text",
+                    "key": "field_sc_contact_form_sending_label"
+                },
+                {
+                    "name": "sent_title",
+                    "label": "Sent: title",
+                    "type": "text",
+                    "key": "field_sc_contact_form_sent_title"
+                },
+                {
+                    "name": "sent_body",
+                    "label": "Sent: text",
+                    "type": "text",
+                    "key": "field_sc_contact_form_sent_body"
+                },
+                {
+                    "name": "error_body",
+                    "label": "Could not send: text",
+                    "type": "text",
+                    "key": "field_sc_contact_form_error_body"
+                }
+            ],
+            "key": "field_sc_contact_form"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "shipcove_page_slug",
+                "operator": "==",
+                "value": "contact"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "The four ways to reach us are Cards. Validation and email happen in Contact Form 7.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}

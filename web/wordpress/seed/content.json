@@ -1,0 +1,890 @@
+{
+  "settings": {
+    "site_name": "Shipcove",
+    "description": "Publish WordPress Studio sites to your live host in one click, with a backup first and a rollback ready.",
+    "announcement_badge": "New",
+    "announcement_text": "WPShip is now Shipcove",
+    "announcement_url": "/about",
+    "github_url": "https://github.com/sayandey18/shipcove",
+    "docs_url": "https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md",
+    "releases_url": "https://github.com/sayandey18/shipcove/releases",
+    "issues_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
+    "security_url": "https://github.com/sayandey18/shipcove/security/advisories/new",
+    "contact_email": "[CONTACT EMAIL]",
+    "privacy_email": "[PRIVACY EMAIL]",
+    "copyright_holder": "[COPYRIGHT HOLDER]",
+    "footer_note": "Shipcove is an independent project and is not affiliated with or endorsed by the WordPress Foundation, Automattic, WordPress Studio, Plesk or cPanel. WordPress is a trademark of the WordPress Foundation.",
+    "download_label": "Download",
+    "contact_form_id": 0,
+    "default_share_image": null
+  },
+  "menus": {
+    "primary": [
+      {
+        "label": "Product",
+        "url": "/#product"
+      },
+      {
+        "label": "How it works",
+        "url": "/#how"
+      },
+      {
+        "label": "Security",
+        "url": "/#security"
+      },
+      {
+        "label": "Docs",
+        "url": "https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md"
+      },
+      {
+        "label": "About",
+        "url": "/about"
+      }
+    ],
+    "footer": [
+      {
+        "title": "Product",
+        "items": [
+          {
+            "label": "Features",
+            "url": "/#product"
+          },
+          {
+            "label": "How it works",
+            "url": "/#how"
+          },
+          {
+            "label": "Security",
+            "url": "/#security"
+          },
+          {
+            "label": "Download",
+            "url": "/download"
+          }
+        ]
+      },
+      {
+        "title": "Resources",
+        "items": [
+          {
+            "label": "Setup guide",
+            "url": "https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md"
+          },
+          {
+            "label": "Troubleshooting",
+            "url": "https://github.com/sayandey18/shipcove/blob/main/docs/TROUBLESHOOTING.md"
+          },
+          {
+            "label": "Known limitations",
+            "url": "https://github.com/sayandey18/shipcove/blob/main/docs/KNOWN-LIMITATIONS.md"
+          },
+          {
+            "label": "Release notes",
+            "url": "https://github.com/sayandey18/shipcove/releases"
+          }
+        ]
+      },
+      {
+        "title": "Project",
+        "items": [
+          {
+            "label": "About",
+            "url": "/about"
+          },
+          {
+            "label": "Contact",
+            "url": "/contact"
+          },
+          {
+            "label": "Privacy",
+            "url": "/privacy"
+          },
+          {
+            "label": "GitHub",
+            "url": "https://github.com/sayandey18/shipcove"
+          }
+        ]
+      }
+    ]
+  },
+  "pages": {
+    "home": {
+      "title": "Home",
+      "fields": {
+        "seo": {
+          "title": "Shipcove: publish WordPress Studio sites to your live host",
+          "description": "Shipcove publishes the WordPress site you built in WordPress Studio to your real host, with a backup first and a one-click rollback. Free for Windows and Linux.",
+          "image": null,
+          "noindex": false
+        },
+        "hero": {
+          "kicker": "",
+          "title": "Your Studio site, live.",
+          "title_accent": "In one safe click.",
+          "lead": "Shipcove publishes the WordPress site you built in WordPress Studio to your real host. It backs up the live site first, swaps the new version in over HTTPS, and keeps a rollback one click away.",
+          "note": "Free and open source · No SSH or FTP · Works with any PHP host on HTTPS",
+          "windows_label": "Download for Windows",
+          "linux_label": "Download for Linux"
+        },
+        "floats": [
+          {
+            "text": "Live site backed up first"
+          },
+          {
+            "text": "Roll back in one click"
+          },
+          {
+            "text": "Signed, HTTPS only"
+          }
+        ],
+        "platforms": {
+          "intro": "Runs on your computer. Publishes to the host you already have.",
+          "groups": [
+            {
+              "label": "Your computer",
+              "marks": [
+                {
+                  "name": "Windows",
+                  "note": "64-bit"
+                },
+                {
+                  "name": "Linux",
+                  "note": ".deb · AppImage"
+                }
+              ]
+            },
+            {
+              "label": "Your stack",
+              "marks": [
+                {
+                  "name": "WordPress",
+                  "note": "6.0+"
+                },
+                {
+                  "name": "PHP",
+                  "note": "7.4+"
+                },
+                {
+                  "name": "MySQL",
+                  "note": ""
+                },
+                {
+                  "name": "MariaDB",
+                  "note": ""
+                },
+                {
+                  "name": "WordPress Studio",
+                  "note": ""
+                }
+              ]
+            },
+            {
+              "label": "Your host",
+              "marks": [
+                {
+                  "name": "Plesk",
+                  "note": ""
+                },
+                {
+                  "name": "cPanel",
+                  "note": ""
+                },
+                {
+                  "name": "Any panel",
+                  "note": "on HTTPS"
+                }
+              ]
+            }
+          ],
+          "footnote": "Checked by hand on a real Plesk server. Nothing depends on one control panel."
+        },
+        "facts": [
+          {
+            "value": "1",
+            "unit": " click",
+            "label": "to publish once your live site is connected"
+          },
+          {
+            "value": "3",
+            "unit": "",
+            "label": "newest backups kept on your server, automatically"
+          },
+          {
+            "value": "8",
+            "unit": " MiB",
+            "label": "upload chunks that pick up after a dropped connection"
+          },
+          {
+            "value": "0",
+            "unit": "",
+            "label": "analytics or telemetry. Your sites stay yours"
+          }
+        ],
+        "compare": {
+          "kicker": "The last step, solved",
+          "title": "Going live used to take an afternoon.",
+          "lead": "WordPress Studio made building locally easy. Shipcove does the part that came after, the same careful way every time.",
+          "manual_title": "By hand",
+          "manual_badge": "7 steps · no way back",
+          "manual_steps": [
+            {
+              "text": "Export the database from Studio"
+            },
+            {
+              "text": "Convert SQLite to MySQL"
+            },
+            {
+              "text": "Zip and upload wp-content over FTP"
+            },
+            {
+              "text": "Import the SQL in phpMyAdmin"
+            },
+            {
+              "text": "Search and replace every URL"
+            },
+            {
+              "text": "Repair serialized data that broke"
+            },
+            {
+              "text": "Hope there's a backup somewhere"
+            }
+          ],
+          "shipcove_title": "With Shipcove",
+          "shipcove_badge": "1 click · rollback ready"
+        },
+        "product": {
+          "kicker": "Product",
+          "title": "Every careful step of a publish, done for you.",
+          "lead": "The steps a careful developer would take by hand, in the same order, every time. You watch each one happen."
+        },
+        "how": {
+          "kicker": "How it works",
+          "title": "Set up once. Publish whenever you like.",
+          "lead": "Three steps the first time. After that, it's one button."
+        },
+        "security": {
+          "kicker": "Security",
+          "title": "Built so a publish can't hurt your live site.",
+          "lead": "Your files go straight from your computer to your server. Nothing passes through us, and every step is checked before it runs."
+        },
+        "requirements": {
+          "kicker": "Requirements",
+          "title": "What you need.",
+          "computer_title": "On your computer",
+          "computer_rows": [
+            {
+              "label": "Windows",
+              "value": "64-bit installer"
+            },
+            {
+              "label": "Debian and Ubuntu",
+              "value": ".deb package"
+            },
+            {
+              "label": "Other Linux",
+              "value": "AppImage"
+            },
+            {
+              "label": "WordPress Studio",
+              "value": "with your site"
+            },
+            {
+              "label": "macOS",
+              "value": "not supported yet"
+            }
+          ],
+          "live_title": "On your live site",
+          "live_rows": [
+            {
+              "label": "WordPress",
+              "value": "6.0 or newer"
+            },
+            {
+              "label": "PHP",
+              "value": "7.4 or newer"
+            },
+            {
+              "label": "Database",
+              "value": "MySQL or MariaDB"
+            },
+            {
+              "label": "Connection",
+              "value": "HTTPS"
+            },
+            {
+              "label": "Install type",
+              "value": "single site, no multisite"
+            }
+          ],
+          "warning": "Shipcove is in test releases. A publish replaces content added on the live site since your last publish, such as orders, comments and form entries, so try your first publish on a staging site.",
+          "warning_link_label": "See known limitations",
+          "warning_link_url": "https://github.com/sayandey18/shipcove/blob/main/docs/KNOWN-LIMITATIONS.md"
+        },
+        "faq": {
+          "kicker": "FAQ",
+          "title": "Questions, answered.",
+          "lead": "Can't find yours?",
+          "link_label": "Ask us",
+          "link_url": "/contact"
+        },
+        "cta": {
+          "title": "Your next publish is one click away.",
+          "lead": "Free for Windows and Linux. Set up in a few minutes."
+        }
+      }
+    },
+    "download": {
+      "title": "Download",
+      "fields": {
+        "seo": {
+          "title": "Download Shipcove for Windows and Linux",
+          "description": "Download the free Shipcove desktop app for Windows or Linux and the Shipcove Receiver plugin for your live WordPress site.",
+          "image": null,
+          "noindex": false
+        },
+        "hero": {
+          "kicker": "Download · free · GPL-2.0-or-later",
+          "title": "Download",
+          "title_accent": "Shipcove.",
+          "lead": "The desktop app goes on your computer. The free Shipcove Receiver plugin goes on your live WordPress site. No account needed."
+        },
+        "release_notes_label": "Release notes",
+        "app": {
+          "kicker": "On your computer",
+          "title": "The desktop app.",
+          "lead": "Pick the build for your system. macOS isn't supported yet."
+        },
+        "plugin": {
+          "kicker": "On your live site",
+          "title": "The Shipcove Receiver plugin.",
+          "lead": "Upload it under Plugins → Add New Plugin → Upload Plugin, then create an access key under Settings → Shipcove.",
+          "tags": [
+            {
+              "text": "WordPress 6.0+"
+            },
+            {
+              "text": "PHP 7.4+"
+            },
+            {
+              "text": "MySQL or MariaDB"
+            },
+            {
+              "text": "HTTPS"
+            },
+            {
+              "text": "Single site"
+            }
+          ],
+          "button_label": "Download plugin ZIP"
+        },
+        "after": {
+          "kicker": "Before and after you install",
+          "title": "Check it. Bring your history.",
+          "lead": ""
+        },
+        "checksum": {
+          "title": "Check your download",
+          "intro": "Put the file next to SHA256SUMS from the release and run:",
+          "command": "sha256sum -c SHA256SUMS --ignore-missing",
+          "windows_note": "On Windows, run Get-FileHash in PowerShell and compare the hash."
+        },
+        "move": {
+          "badge": "Coming from WPShip?",
+          "title": "Your hosts, keys, history and backups come with you.",
+          "body": "Shipcove was called WPShip up to app 0.5.0 and plugin 1.0.6. Uninstall WPShip, install Shipcove, then add Shipcove Receiver next to WPShip Receiver.",
+          "link_label": "Moving from WPShip, step by step",
+          "link_url": "https://github.com/sayandey18/shipcove/blob/main/docs/SETUP.md"
+        }
+      }
+    },
+    "about": {
+      "title": "About",
+      "fields": {
+        "seo": {
+          "title": "About Shipcove",
+          "description": "Shipcove is an independent, open-source project that makes publishing a WordPress Studio site to a live host safe and simple.",
+          "image": null,
+          "noindex": false
+        },
+        "hero": {
+          "kicker": "About",
+          "title": "Going live should be",
+          "title_accent": "the easy part.",
+          "lead": "Shipcove is an independent, open-source project for people who build WordPress sites on their own computer and want them online without an afternoon of exports, uploads and search-and-replace."
+        },
+        "story": {
+          "kicker": "Why it exists",
+          "title": "Building locally got easy. Going live didn't.",
+          "paragraphs": [
+            {
+              "text": "WordPress Studio made it simple to build a site on your own computer. Putting that site on a real server was still manual and easy to get wrong: a missed URL, a database that won't import, a live site with no way back."
+            },
+            {
+              "text": "Shipcove turns that step into one button, and takes a backup first so the button is safe to press."
+            }
+          ],
+          "logo_note": "The name is a ship leaving a safe harbour. The logo's two sails meet in a point, like an arrow pointing up, for the same reason."
+        },
+        "promises_head": {
+          "kicker": "What we care about",
+          "title": "Four promises.",
+          "lead": ""
+        },
+        "timeline_head": {
+          "kicker": "The story so far",
+          "title": "Shipped in public.",
+          "lead": "Every release, with what changed, is on GitHub."
+        },
+        "timeline": [
+          {
+            "date": "December 2026",
+            "text": "First test release, as WPShip, for Windows."
+          },
+          {
+            "date": "December 2026",
+            "text": "A redesigned app that sits alongside WordPress Studio, and Linux packages."
+          },
+          {
+            "date": "December 2026",
+            "text": "WPShip becomes Shipcove, with a new home on GitHub."
+          }
+        ],
+        "people_kicker": "Who builds it",
+        "contribute_label": "Contribute on GitHub",
+        "contribute_url": "https://github.com/sayandey18/shipcove"
+      }
+    },
+    "contact": {
+      "title": "Contact",
+      "fields": {
+        "seo": {
+          "title": "Contact Shipcove",
+          "description": "Report a bug, suggest a feature, report a security issue privately, or send the Shipcove team a message.",
+          "image": null,
+          "noindex": false
+        },
+        "hero": {
+          "kicker": "Contact",
+          "title": "Talk to",
+          "title_accent": "us.",
+          "lead": "Bugs and ideas move fastest on GitHub, where everyone can see the answer. For anything else, send a message."
+        },
+        "ways_head": {
+          "kicker": "Pick the fastest way",
+          "title": "Where to reach us.",
+          "lead": ""
+        },
+        "form_head": {
+          "kicker": "Send a message",
+          "title": "We read every message.",
+          "lead": "We reply by email.",
+          "warning": "Never send a connection string, access key or password. Anyone with a connection string can replace your whole site."
+        },
+        "form": {
+          "name_label": "Your name",
+          "email_label": "Email",
+          "topic_label": "Topic",
+          "message_label": "Message",
+          "topics": [
+            {
+              "text": "A question about Shipcove"
+            },
+            {
+              "text": "Hosting company or partnership"
+            },
+            {
+              "text": "Press"
+            },
+            {
+              "text": "Something else"
+            }
+          ],
+          "privacy_note": "We use your details only to reply. See the privacy policy.",
+          "submit_label": "Send message",
+          "sending_label": "Sending…",
+          "sent_title": "Thanks, your message is on its way.",
+          "sent_body": "We reply by email, usually within a few days.",
+          "error_body": "Your message couldn't be sent. Please try again, or email us instead."
+        }
+      }
+    },
+    "privacy": {
+      "title": "Privacy",
+      "content": "<!-- wp:heading {\"anchor\":\"p-who\"} -->\n<h2 class=\"wp-block-heading\" id=\"p-who\">Who we are</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>This website is run by [OPERATOR NAME], [ADDRESS] (“we”). We are responsible for the personal data described here. Shipcove itself is free, open-source software under GPL-2.0-or-later.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"anchor\":\"p-app\"} -->\n<h2 class=\"wp-block-heading\" id=\"p-app\">The Shipcove app and plugin</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>The desktop app works on your computer and talks only to the live sites you add to it. It needs no account and has no analytics, crash reporting or update checks that contact us.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>[shipcove_storage_cards]</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Backups include your site's database, which can hold your site's users and their details. Deleting the Shipcove Receiver plugin in wp-admin removes its tables, keys, history and backups. For your own site's visitors, your site's privacy notice applies.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"anchor\":\"p-site\"} -->\n<h2 class=\"wp-block-heading\" id=\"p-site\">This website</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p><b>Contact form and email:</b> your name, email address and message, used only to reply. [HOW LONG MESSAGES ARE KEPT]. The legal basis is our legitimate interest in answering you.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p><b>Server logs:</b> our hosts, [HOSTING PROVIDERS], keep standard request logs (such as IP address and browser) for security, for [LOG RETENTION].</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p><b>Cookies and analytics:</b> We use no cookies and no analytics.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>We don't sell personal data or use it for advertising.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"anchor\":\"p-gh\"} -->\n<h2 class=\"wp-block-heading\" id=\"p-gh\">GitHub and other services</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>Downloads, issues and source code are hosted on GitHub, and GitHub's own privacy statement applies there. Anything you post in a GitHub issue is public, so never include a connection string, password or private details of your site.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"anchor\":\"p-rights\"} -->\n<h2 class=\"wp-block-heading\" id=\"p-rights\">Your rights</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>Depending on where you live, you can ask to see, correct or delete the personal data we hold about you, object to how we use it, or complain to your local data protection authority. Email us and we will answer within [RESPONSE TIME]. This website is not meant for children.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"anchor\":\"p-changes\"} -->\n<h2 class=\"wp-block-heading\" id=\"p-changes\">Changes and contact</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>If we change this policy, we update the date at the top and say what changed. Questions about privacy go to <a href=\"mailto:[PRIVACY EMAIL]\">[PRIVACY EMAIL]</a>.</p>\n<!-- /wp:paragraph -->",
+      "fields": {
+        "seo": {
+          "title": "Shipcove privacy policy",
+          "description": "What the Shipcove app, plugin and website collect, where it stays, and your rights.",
+          "image": null,
+          "noindex": false
+        },
+        "hero": {
+          "kicker": "Privacy policy · draft",
+          "title": "Your sites stay",
+          "title_accent": "yours.",
+          "lead": ""
+        },
+        "in_short_title": "In short",
+        "in_short": [
+          {
+            "text": "The Shipcove app and plugin have no analytics or tracking, and send nothing to us."
+          },
+          {
+            "text": "Your sites, connection strings and backups stay on your computer and your own server."
+          },
+          {
+            "text": "This website only collects what you send through the contact form."
+          }
+        ]
+      }
+    }
+  },
+  "cards": {
+    "home-features": [
+      {
+        "icon": "",
+        "visual": "progress",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Watch every step, live",
+        "body": "Export, upload, checks, import, URL rewrite, backup and switch-over, each with its own status. Cancel at any point before the switch."
+      },
+      {
+        "icon": "",
+        "visual": "backup",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Backup before every publish",
+        "body": "The live database and folders are saved first. The 3 newest backups stay on your server."
+      },
+      {
+        "icon": "",
+        "visual": "accounts",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Live accounts kept",
+        "body": "Users and passwords on the live site stay as they are by default."
+      },
+      {
+        "icon": "",
+        "visual": "rollback",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "One-click rollback",
+        "body": "Every publish and rollback is recorded on your server. Changed your mind? Undo it from History, or undo the undo."
+      },
+      {
+        "icon": "",
+        "visual": "urls",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "URLs rewritten, even in serialized data",
+        "body": "Widgets, page builders and plugin settings keep working, because string lengths are fixed without ever unserializing your data."
+      },
+      {
+        "icon": "",
+        "visual": "sqlite",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "SQLite to MySQL",
+        "body": "Studio sites run on SQLite. Shipcove converts the database for your live MySQL or MariaDB server."
+      },
+      {
+        "icon": "",
+        "visual": "resumable",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Big sites, resumable",
+        "body": "Packages upload in chunks. A dropped connection picks up where it stopped."
+      },
+      {
+        "icon": "",
+        "visual": "holding",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Visitors see a holding page",
+        "body": "While the switch happens, visitors get a short maintenance page instead of a half-updated site."
+      },
+      {
+        "icon": "",
+        "visual": "swap",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "A swap, not a slow overwrite",
+        "body": "New tables load beside the live ones, then switch in within seconds. Permalinks are rebuilt after."
+      }
+    ],
+    "home-steps": [
+      {
+        "icon": "",
+        "visual": "receiver",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Install the receiver",
+        "body": "Add the free Shipcove Receiver plugin to your live site and create an access key under Settings → Shipcove."
+      },
+      {
+        "icon": "",
+        "visual": "connect",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Connect the app",
+        "body": "Paste the connection string into Target hosts and test it. The secret stays encrypted on your computer."
+      },
+      {
+        "icon": "",
+        "visual": "publish",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Publish to live site",
+        "body": "Pick your Studio site and click once. If you change your mind, roll back from History."
+      }
+    ],
+    "home-security": [
+      {
+        "icon": "lock",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "HTTPS only",
+        "body": "The app and plugin talk only over your site's HTTPS address. The plugin refuses anything else."
+      },
+      {
+        "icon": "key",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Signed requests",
+        "body": "Every request is signed with HMAC-SHA256. The secret itself is never sent."
+      },
+      {
+        "icon": "file",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Every file checked",
+        "body": "Each file is checked against its SHA-256 checksum before anything changes."
+      },
+      {
+        "icon": "code",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Restricted SQL",
+        "body": "Only CREATE TABLE and INSERT statements from a package are allowed to run."
+      },
+      {
+        "icon": "shield",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Guessing blocked",
+        "body": "30 failed attempts in 5 minutes blocks that address for 15 minutes."
+      },
+      {
+        "icon": "eye_off",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "No tracking",
+        "body": "No analytics, no telemetry. Secrets stay in Windows or your Linux keyring."
+      }
+    ],
+    "download-builds": [
+      {
+        "icon": "windows",
+        "visual": "windows",
+        "badge": "Most people",
+        "link_label": "Download for Windows",
+        "link_url": "",
+        "title": "Windows",
+        "body": "64-bit. The installer isn't code-signed yet, so the first time Windows shows a SmartScreen warning: choose More info, then Run anyway."
+      },
+      {
+        "icon": "terminal",
+        "visual": "deb",
+        "badge": "",
+        "link_label": "Download .deb",
+        "link_url": "",
+        "title": "Debian and Ubuntu",
+        "body": "Install with sudo apt install, then open Shipcove from your apps. Needs GNOME Keyring or KWallet."
+      },
+      {
+        "icon": "terminal",
+        "visual": "appimage",
+        "badge": "",
+        "link_label": "Download AppImage",
+        "link_url": "",
+        "title": "Other Linux",
+        "body": "No install needed: make it executable and run it. Needs GNOME Keyring or KWallet."
+      }
+    ],
+    "about-promises": [
+      {
+        "icon": "shield",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Safe by default",
+        "body": "The live site is backed up first and can be rolled back, and the app says so next to every button that replaces it."
+      },
+      {
+        "icon": "idea",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Plain words",
+        "body": "You shouldn't need to be a developer to publish your own site, so the app names things by what they mean."
+      },
+      {
+        "icon": "file",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Honest about limits",
+        "body": "What has and hasn't been tested is published, and updated with every release."
+      },
+      {
+        "icon": "code",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Open by default",
+        "body": "The app, the engine and the plugin are GPL-2.0-or-later and built in public on GitHub."
+      }
+    ],
+    "contact-ways": [
+      {
+        "icon": "bug",
+        "visual": "",
+        "badge": "",
+        "link_label": "Open a bug report",
+        "link_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
+        "title": "Report a bug",
+        "body": "Include the app and plugin versions, your control panel and any error code starting with shipcove_."
+      },
+      {
+        "icon": "idea",
+        "visual": "",
+        "badge": "",
+        "link_label": "Request a feature",
+        "link_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
+        "title": "Suggest a feature",
+        "body": "Tell us the problem you want solved, not only the solution you have in mind."
+      },
+      {
+        "icon": "lock",
+        "visual": "",
+        "badge": "",
+        "link_label": "Report privately",
+        "link_url": "https://github.com/sayandey18/shipcove/security/advisories/new",
+        "title": "Security issue",
+        "body": "Please don't post it in a public issue. Report it privately instead."
+      },
+      {
+        "icon": "mail",
+        "visual": "email",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "Everything else",
+        "body": "Partnerships, hosting companies, press and anything that isn't a bug."
+      }
+    ],
+    "privacy-storage": [
+      {
+        "icon": "",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "On your computer",
+        "body": "Your Studio sites, target hosts and settings. Key secrets are encrypted by Windows for your account, or with a key in your Linux keyring."
+      },
+      {
+        "icon": "",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "On your server",
+        "body": "Access keys (encrypted with your site's WordPress keys), publish history and logs, the 3 newest backups, and IP addresses of recent failed sign-in attempts, kept briefly to block guessing."
+      },
+      {
+        "icon": "",
+        "visual": "",
+        "badge": "",
+        "link_label": "",
+        "link_url": "",
+        "title": "In transit",
+        "body": "Packages go directly from your computer to your server over HTTPS. They never pass through us."
+      }
+    ]
+  },
+  "faqs": [
+    {
+      "question": "Is Shipcove free?",
+      "answer": "Yes. The app, the engine and the plugin are free and open source under GPL-2.0-or-later, built in public on GitHub."
+    },
+    {
+      "question": "Which hosts does it work with?",
+      "answer": "Any host that runs WordPress 6.0+ on PHP 7.4+ with MySQL or MariaDB over HTTPS. Nothing depends on a particular control panel: it has been checked by hand on Plesk, and the setup guide covers cPanel too. You don't need SSH or FTP."
+    },
+    {
+      "question": "What if something goes wrong?",
+      "answer": "Shipcove backs up the live site before it changes anything. Roll back from History in the app with one click."
+    },
+    {
+      "question": "What happens to orders or comments on the live site?",
+      "answer": "A publish replaces the live database, so content added there since your last publish is overwritten. Live user accounts are kept by default."
+    },
+    {
+      "question": "Does it work on a Mac?",
+      "answer": "Not yet. The app runs on Windows and Linux 64-bit today."
+    },
+    {
+      "question": "I used WPShip. What changes?",
+      "answer": "WPShip is now Shipcove. Install the new app and plugin, and your target hosts, keys, history and backups come with you."
+    }
+  ],
+  "people": [
+    {
+      "name": "[MAINTAINER NAME]",
+      "role": "",
+      "bio": "[ONE OR TWO LINES ABOUT THE MAINTAINER OR COMPANY]. Contributions are welcome: bug fixes, tests, documentation and reports from hosts that haven't been tested yet.",
+      "github_url": "",
+      "photo": null
+    }
+  ],
+  "contact_form": {
+    "title": "Shipcove contact",
+    "topics": [
+      "A question about Shipcove",
+      "Hosting company or partnership",
+      "Press",
+      "Something else"
+    ]
+  }
+}
