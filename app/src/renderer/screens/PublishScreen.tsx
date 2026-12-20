@@ -7,7 +7,7 @@ import { useSavePlugin } from '../components/useSavePlugin';
 import { formatRelative, formatShortDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
-import type { AppErrorPayload, HistoryEntry, StudioSite, TargetPublic } from '../../shared/types';
+import { OPEN_JOB_STATUSES, type AppErrorPayload, type HistoryEntry, type StudioSite, type TargetPublic } from '../../shared/types';
 
 export function PublishScreen() {
   const { info, sites, targets, run, dispatchRun, selectedSiteId, selectedTargetId } = useStore();
@@ -23,7 +23,8 @@ export function PublishScreen() {
   const target = targetList.find((t) => t.id === selectedTargetId) ?? null;
 
   // A publish has the whole screen while it runs and until it is put away.
-  if (run.current && run.current.info.kind === 'deploy') {
+  // Finishing a publish left unfinished is shown on History, where it was started.
+  if (run.current && run.current.info.kind === 'deploy' && !run.current.info.resumes) {
     return (
       <>
         <RunPanel
@@ -598,15 +599,22 @@ function SafetyLine({ icon: Icon, children }: { icon: LucideIcon; children: Reac
 
 function LastPublish({ target }: { target: TargetPublic }) {
   const { run, setScreen, setSelectedTargetId } = useStore();
-  const [entry, setEntry] = useState<{ targetId: string; job: HistoryEntry | null; failed: boolean } | null>(null);
+  const [entry, setEntry] = useState<{ targetId: string; job: HistoryEntry | null; unfinished: HistoryEntry | null; failed: boolean } | null>(null);
   const lastRunEnd = run.current?.outcome?.finishedAt ?? '';
 
   useEffect(() => {
     let cancelled = false;
     call(getApi().listHistory(target.id)).then(
-      (list) => !cancelled && setEntry({ targetId: target.id, job: list.find((j) => j.kind === 'deploy') ?? null, failed: false }),
+      (list) =>
+        !cancelled &&
+        setEntry({
+          targetId: target.id,
+          job: list.find((j) => j.kind === 'deploy') ?? null,
+          unfinished: list.find((j) => OPEN_JOB_STATUSES.includes(j.status)) ?? null,
+          failed: false,
+        }),
       // A convenience only; History shows the error if the server can't be reached.
-      () => !cancelled && setEntry({ targetId: target.id, job: null, failed: true }),
+      () => !cancelled && setEntry({ targetId: target.id, job: null, unfinished: null, failed: true }),
     );
     return () => {
       cancelled = true;
@@ -629,6 +637,12 @@ function LastPublish({ target }: { target: TargetPublic }) {
               {job.status}
             </Badge>
           </div>
+          {current.unfinished && (
+            <p className="mt-1.5 text-small text-warning-ink">
+              A {current.unfinished.kind === 'deploy' ? 'publish' : 'rollback'} on this site hasn't finished, so new publishes are turned down. Resume or cancel
+              it in History.
+            </p>
+          )}
           <Button
             variant="link"
             iconRight={ArrowRight}

@@ -58,6 +58,12 @@ interface RequestOptions {
   signal?: AbortSignal | undefined;
   timeoutMs?: number;
   retry?: RetryMode;
+  /**
+   * Send the request with this method instead, and name the real one in
+   * X-HTTP-Method-Override (WordPress's REST server honours it). The signature
+   * still covers the real method, which is what the plugin sees.
+   */
+  sendAs?: 'POST';
 }
 
 export interface ApiResult<T> {
@@ -130,7 +136,7 @@ export class ShipcoveClient {
       try {
         return (await this.request<ChunkResponse>('PUT', route, options)).data;
       } catch (error) {
-        if (!isPutBlocked(error)) throw error;
+        if (!isMethodBlocked(error)) throw error;
         this.logFn('info', 'The server does not accept PUT uploads, switching to POST.');
         this.chunkMethod = 'POST';
       }
@@ -173,8 +179,21 @@ export class ShipcoveClient {
     ).data;
   }
 
+  /**
+   * Cancels a job that has not started applying. Some servers refuse DELETE
+   * (Apache does on a site with plain permalinks, where the request goes to
+   * the site's front page); then the same request is sent as POST with
+   * X-HTTP-Method-Override: DELETE.
+   */
   async cancel(id: string, signal?: AbortSignal): Promise<Job> {
-    return (await this.request<Job>('DELETE', `/deployments/${encodeId(id)}`, { signal })).data;
+    const route = `/deployments/${encodeId(id)}`;
+    try {
+      return (await this.request<Job>('DELETE', route, { signal })).data;
+    } catch (error) {
+      if (!isMethodBlocked(error)) throw error;
+      this.logFn('info', 'The server does not accept DELETE requests; sending the cancel as POST with X-HTTP-Method-Override.');
+      return (await this.request<Job>('DELETE', route, { signal, sendAs: 'POST' })).data;
+    }
   }
 
   // ---- Transport -------------------------------------------------------
@@ -302,10 +321,11 @@ export class ShipcoveClient {
       ...authHeaders(this.keyId, this.secret, method, signedPath, body, timestamp),
     };
     if (contentType) headers['Content-Type'] = contentType;
+    if (options.sendAs) headers['X-HTTP-Method-Override'] = method;
 
     const timeout = AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs);
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-    const init: RequestInit = { method, headers, redirect: 'manual', signal };
+    const init: RequestInit = { method: options.sendAs ?? method, headers, redirect: 'manual', signal };
     if (body !== undefined) init.body = body;
     const response = await this.fetchImpl(this.buildUrl(signedPath, options.query), init);
     const text = await response.text();
@@ -422,7 +442,8 @@ function encodeId(id: string): string {
   return id;
 }
 
-function isPutBlocked(error: unknown): boolean {
+/** The host refused the HTTP method itself (not the plugin): 405, 501, or a 403 that isn't Shipcove's. */
+function isMethodBlocked(error: unknown): boolean {
   if (!(error instanceof ShipcoveError) || error.status === undefined) return false;
   const apiCode = (error.details?.apiCode as string | null | undefined) ?? '';
   return error.status === 405 || error.status === 501 || (error.status === 403 && !apiCode.startsWith('shipcove_'));

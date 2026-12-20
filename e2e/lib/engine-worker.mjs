@@ -43,6 +43,13 @@ try {
   } else if (input.op === 'rollback') {
     const res = await mod.rollback({ connection, deploymentId: a.deploymentId, onEvent });
     out = { ok: res.job?.status === 'completed', id: res.rollbackId, status: res.job?.status, job: res.job, final: res.final };
+  } else if (input.op === 'resume') {
+    // What the app's Resume button calls: no package file, the server already has it.
+    const res = await mod.resume({ connection, deploymentId: a.deploymentId, onEvent });
+    out = { ok: res.job?.status === 'completed', id: res.job?.id, status: res.job?.status, job: res.job, final: res.final };
+  } else if (input.op === 'cancel') {
+    const job = await mod.cancelDeployment({ connection, deploymentId: a.deploymentId });
+    out = { ok: job.status === 'cancelled', id: job.id, status: job.status, job };
   } else {
     throw new Error(`unknown op ${input.op}`);
   }
