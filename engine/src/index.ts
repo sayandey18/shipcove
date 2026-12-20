@@ -37,6 +37,7 @@ export { checkAndCleanDump, classifyStatement, SqlStatementSplitter, type DumpCh
 // Packages
 export { buildPackage, formatBytes, type BuildPackageOptions, type BuiltPackage } from './package/builder';
 export { collectWpContent, DEPLOYED_DIRS, type SkippedEntry } from './package/files';
+export { previewPackage, type PackagePreview, type PreviewPackageOptions } from './package/preview';
 export { validateManifest, type PackageManifest } from './package/manifest';
 export { verifyPackage, DEFAULT_LIMITS, type PackageLimits, type VerifyResult } from './package/verify';
 export { sha256File } from './package/zip';

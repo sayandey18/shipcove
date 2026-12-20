@@ -2,6 +2,7 @@ import type {
   ConnectionResult,
   DeployOptions,
   EngineEvent,
+  PublishPreview,
   EngineStatus,
   HistoryEntry,
   StudioSite,
@@ -62,6 +63,12 @@ export interface EngineAdapter {
   detectSites(options: DetectOptions): Promise<DetectOutcome>;
   testConnection(target: TargetCredentials, signal?: AbortSignal): Promise<ConnectionResult>;
   deploy(request: DeployRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome>;
+  /**
+   * What a publish of this site would send (files, sizes, what is left out and
+   * why, database tables), worked out on this computer without exporting or
+   * uploading anything.
+   */
+  previewPublish(site: StudioSite, signal?: AbortSignal): Promise<PublishPreview>;
   /**
    * Newest first. `backupAvailable` must be true only when the server reports
    * both backup.available and backup.filesAvailable (PROTOCOL.md 3.6, 3.8).

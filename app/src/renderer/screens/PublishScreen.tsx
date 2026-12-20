@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Folder, Info, Lock, Plug, Plus, RefreshCw, Rocket, Server, ShieldCheck, TriangleAlert, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
+import { PublishPreview } from '../components/PublishPreview';
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
 import { useSavePlugin } from '../components/useSavePlugin';
@@ -777,6 +778,7 @@ function ConfirmPublish({
         </div>
         <Switch checked={preserveUsers} onChange={setPreserveUsers} labelledBy={keepId} disabled={starting} />
       </div>
+      <PublishPreview siteId={site.id} />
       <div className="mt-4 space-y-3">
         {!preserveUsers && (
           <Callout tone="danger" title="The live site's users will be replaced.">

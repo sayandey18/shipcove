@@ -5,6 +5,7 @@ import yazl from 'yazl';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildPackage, type BuiltPackage } from '../src/package/builder';
 import { collectWpContent, isInside } from '../src/package/files';
+import { previewPackage } from '../src/package/preview';
 import { validateManifest } from '../src/package/manifest';
 import { verifyPackage } from '../src/package/verify';
 import { listZip } from '../src/package/zip';
@@ -289,6 +290,49 @@ describe('building a package from a Studio site', () => {
       expect(pkg.manifest.phpVersion).toBe('8.2');
     } finally {
       await pkg.cleanup();
+    }
+  });
+});
+
+describe('previewing a publish', () => {
+  it('lists the same files a package would hold, with sizes, what is left out and the database tables', async () => {
+    const preview = await previewPackage({ sitePath: site });
+    const collected = await collectWpContent({ sitePath: site });
+    expect(preview.files.count).toBe(collected.files.length);
+    expect(preview.files.bytes).toBe(collected.totalBytes);
+    expect(preview.skipped).toEqual(collected.skipped);
+    // Folders add up to the total, largest first.
+    expect(preview.files.byFolder.reduce((n, f) => n + f.bytes, 0)).toBe(preview.files.bytes);
+    expect(preview.files.byFolder[0]).toMatchObject({ folder: 'uploads', count: 2 });
+    expect(preview.files.byFolder.map((f) => f.folder).sort()).toEqual(['(wp-content)', 'mu-plugins', 'plugins', 'themes', 'uploads']);
+    expect(preview.files.largest[0]).toEqual({ path: 'wp-content/uploads/2026/12/photo.jpg', bytes: 4096 });
+    // The fixture database is a real Studio site with the standard WordPress tables.
+    expect(preview.tablePrefix).toBe('wp_');
+    expect(preview.database.tables).toContain('wp_options');
+    expect(preview.database.tables).toContain('wp_posts');
+    expect(preview.database.tables.every((t) => t.startsWith('wp_'))).toBe(true);
+    // The same tables the real build exported.
+    expect([...preview.database.tables].sort()).toEqual([...built.dbExport.tables].sort());
+    expect(preview.database.sqliteBytes).toBeGreaterThan(0);
+  });
+
+  it('honours .deployignore like the build does', async () => {
+    await writeFile(path.join(site, '.deployignore'), 'wp-content/uploads/2026/12/*.jpg\n');
+    try {
+      const preview = await previewPackage({ sitePath: site });
+      expect(preview.files.largest.map((f) => f.path)).not.toContain('wp-content/uploads/2026/12/photo.jpg');
+      expect(preview.skipped.some((s) => s.archivePath === 'wp-content/uploads/2026/12/photo.jpg')).toBe(true);
+    } finally {
+      await rm(path.join(site, '.deployignore'));
+    }
+  });
+
+  it('refuses a folder that is not a Studio site', async () => {
+    const empty = await mkdtemp(path.join(os.tmpdir(), 'shipcove-not-a-site-'));
+    try {
+      await expect(previewPackage({ sitePath: empty })).rejects.toMatchObject({ code: 'SITE_INVALID' });
+    } finally {
+      await rm(empty, { recursive: true, force: true });
     }
   });
 });

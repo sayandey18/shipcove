@@ -4,8 +4,10 @@ import type {
   ConnectionResult,
   EngineStatus,
   HistoryEntry,
+  PublishPreview,
   StudioSite,
 } from '../../shared/types';
+import { PREVIEW_SKIPPED_MAX } from '../../shared/types';
 import { AppError } from '../errors';
 import type {
   DeployOutcome,
@@ -21,7 +23,7 @@ import type {
 /** The parts of @shipcove/engine this adapter uses. Tests pass a fake. */
 export type EngineModule = Pick<
   typeof engine,
-  'ENGINE_VERSION' | 'detectStudioSites' | 'inspectSite' | 'connect' | 'deploy' | 'rollback' | 'history' | 'isShipcoveError'
+  'ENGINE_VERSION' | 'detectStudioSites' | 'inspectSite' | 'connect' | 'deploy' | 'previewPackage' | 'rollback' | 'history' | 'isShipcoveError'
 >;
 
 type EngineEventIn = engine.EngineEvent;
@@ -171,6 +173,21 @@ export class RealEngine implements EngineAdapter {
     );
     for (const warning of result.warnings) onEvent({ type: 'log', level: 'warn', message: warning, at: now() });
     return { deploymentId: result.deploymentId };
+  }
+
+  async previewPublish(site: StudioSite, signal?: AbortSignal): Promise<PublishPreview> {
+    const preview = await this.call(() => this.mod.previewPackage({ sitePath: site.path, ...(signal ? { signal } : {}) }));
+    // The ones worth a warning first, so a cut-short list still shows them.
+    const skipped = [...preview.skipped]
+      .sort((a, b) => Number(!!b.warn) - Number(!!a.warn))
+      .slice(0, PREVIEW_SKIPPED_MAX)
+      .map((s) => ({ path: s.archivePath, reason: s.reason, warn: !!s.warn }));
+    return {
+      files: preview.files,
+      skipped,
+      skippedTotal: preview.skipped.length,
+      database: { tables: preview.database.tables.length, sqliteBytes: preview.database.sqliteBytes },
+    };
   }
 
   async listHistory(target: TargetCredentials, signal?: AbortSignal): Promise<HistoryEntry[]> {

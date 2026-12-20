@@ -121,6 +121,9 @@ function handlersWith(over: Partial<HandlerDeps> = {}) {
       deploy: async () => ({}),
       listHistory: async () => [],
       rollback: async () => ({}),
+      previewPublish: async () => {
+        throw new Error('not used');
+      },
     },
     targets: new TargetsStore(path.join(dir, 'targets.json'), fakeCipher()),
     settings,

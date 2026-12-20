@@ -238,9 +238,15 @@ smoke test saves the rest (see [Changing the design](#changing-the-design)).
 - **Blocked**: the button stays visible but disabled, and the status
   tile says the one thing to fix with a button for it.
 - **Confirm**: a dialog naming the site and target, the "keep
-  production's users" switch, and a danger callout when users will be
-  replaced. The confirm button says what will happen ("Publish now",
-  "Publish and replace users").
+  production's users" switch, then **What will be published**
+  (`PublishPreview`): worked out on this computer as the dialog opens
+  (skeleton while it loads), it gives the number of files, their size before
+  compression and the number of database tables, the size per wp-content
+  folder, any left-out item worth a warning (a link outside the site) in
+  warning ink, and "Show what is left out (n)", which lists the rest grouped by
+  reason. If it can't be worked out it shows an `ErrorBox`, but never blocks
+  the publish. Then a danger callout when users will be replaced. The confirm
+  button says what will happen ("Publish now", "Publish and replace users").
 
 ### Publishing, result, cancel
 
