@@ -7,7 +7,12 @@ description: Prepare and publish a new Shipcove version (Windows installer, Linu
 
 A release is a GitHub release with `Shipcove-Setup-<version>.exe`,
 `Shipcove-<version>-amd64.deb`, `Shipcove-<version>-x86_64.AppImage`,
-`shipcove-receiver-<plugin version>.zip` and `SHA256SUMS`. It is built from the
+`shipcove-receiver-<plugin version>.zip`, `SHA256SUMS`, and the update files
+installed copies read to update themselves: `latest.yml`,
+`Shipcove-Setup-<version>.exe.blockmap` and `latest-linux.yml`. Publishing the
+release is what makes installed copies offer it in Settings → Updates
+(pre-releases too, while "Include test releases" is on), so never publish one
+by mistake, and never rename or delete those update files afterwards. It is built from the
 artifacts of a green CI run on `main`, never on a laptop. Only release when the
 owner asks.
 
@@ -26,8 +31,11 @@ On a branch `shipcove/release-v<version>`:
    - the bold test-release banner (keep it while Shipcove is still a test
      release; see the latest notes for its current wording),
    - `## What's fixed` / `## What's new`, in plain words, what a user notices,
-   - `## Updating from v<previous>` (reinstall the app; upload the new plugin
-     ZIP if the plugin changed, and its version),
+   - `## Updating from v<previous>` (Settings → Updates in the app, or
+     reinstall it for versions without automatic updates; upload the new
+     plugin ZIP if the plugin changed, and its version). The text under the
+     release's heading is what the app shows as "What's new", so keep its
+     first lines useful on their own,
    - `## What to download` (the Windows `.exe`, the Linux `.deb` and AppImage,
      the plugin ZIP and `SHA256SUMS`),
    - `## What was tested` (the CI and e2e runs on the release commit),
@@ -65,5 +73,8 @@ them.
    `gh release download` needs GraphQL, which may be blocked) and run
    `sha256sum -c SHA256SUMS`.
 4. Confirm the plugin ZIP's checksum equals `plugin/dist/shipcove-receiver-<plugin version>.zip.sha256`.
+5. Run `node installer/scripts/check-update-files.mjs <that folder> <version>`:
+   `latest.yml` and `latest-linux.yml` must name the version and match the
+   `.exe`, `.deb` and AppImage, or installed copies can't update to it.
 
 Report the release link, the file names and that the checksums matched.

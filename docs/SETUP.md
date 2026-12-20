@@ -289,10 +289,20 @@ Shipcove keeps backups of the **3 most recent** publishes. Those show
 - **The plugin:** in wp-admin go to **Plugins → Add New Plugin → Upload Plugin**,
   choose the new `shipcove-receiver.zip`, click **Install Now**, then
   **Replace current with uploaded**. Your access keys and history are kept.
-- **The Windows program:** run the new `Shipcove-Setup-<version>.exe`. Your saved
-  websites are kept.
-- **On Linux:** install the new `.deb` the same way (`sudo apt install ./Shipcove-<version>-amd64.deb`),
-  or replace the old AppImage with the new one. Your saved websites are kept.
+- **The Shipcove program:** open **Settings → Updates** (at the bottom of the
+  left-hand column) and click **Check for updates**. Shipcove also checks by
+  itself when it starts. When a new version is found, read what's new, click
+  **Download update**, then **Restart to install**. Nothing downloads or
+  installs until you click. If a publish is running, the restart waits until it
+  finishes. Your saved websites are kept.
+  - On Windows the new version installs quietly and Shipcove opens again.
+  - With the `.deb` on Linux, your computer asks for your password to install it.
+  - With the AppImage, the AppImage file is replaced with the new one.
+- **If your Shipcove is older than the first version with automatic updates**,
+  update it by hand once: on Windows run the new `Shipcove-Setup-<version>.exe`;
+  on Linux install the new `.deb` the same way
+  (`sudo apt install ./Shipcove-<version>-amd64.deb`), or replace the old
+  AppImage with the new one. Your saved websites are kept.
 
 ---
 

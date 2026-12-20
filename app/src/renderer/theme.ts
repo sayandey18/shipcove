@@ -1,17 +1,49 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { ThemePreference } from '../shared/preferences';
 
 export type Theme = 'light' | 'dark';
 
+/**
+ * The theme choice is saved in settings.json by the main process (Settings ›
+ * General). A copy is kept in localStorage so the first paint already has the
+ * right colours, before the settings arrive over IPC.
+ */
 const KEY = 'shipcove.theme';
 
-export function storedTheme(): Theme {
+export function cachedThemePreference(): ThemePreference {
   try {
     const v = localStorage.getItem(KEY);
-    if (v === 'light' || v === 'dark') return v;
+    if (v === 'system' || v === 'light' || v === 'dark') return v;
   } catch {
-    // Storage can be unavailable; fall through to the system setting.
+    // Storage can be unavailable; fall back to the system setting.
   }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'system';
+}
+
+export function cacheThemePreference(pref: ThemePreference): void {
+  try {
+    localStorage.setItem(KEY, pref);
+  } catch {
+    // Not cached; the saved setting still applies on the next start.
+  }
+}
+
+/** The light/dark choice from before the Settings screen existed, if any. */
+export function legacyThemeChoice(): Theme | null {
+  const v = cachedThemePreference();
+  return v === 'system' ? null : v;
+}
+
+function systemQuery(): MediaQueryList | undefined {
+  return window.matchMedia?.('(prefers-color-scheme: dark)');
+}
+
+export function systemTheme(): Theme {
+  return systemQuery()?.matches ? 'dark' : 'light';
+}
+
+export function resolveTheme(pref: ThemePreference, system: Theme = systemTheme()): Theme {
+  return pref === 'system' ? system : pref;
 }
 
 export function applyTheme(theme: Theme): void {
@@ -20,17 +52,17 @@ export function applyTheme(theme: Theme): void {
   void window.shipcove?.setTheme?.(theme).catch?.(() => undefined);
 }
 
-/** The light/dark choice, remembered on this computer. */
-export function useTheme(): [Theme, (t: Theme) => void] {
-  const [theme, setThemeState] = useState<Theme>(storedTheme);
-  useEffect(() => applyTheme(theme), [theme]);
-  const setTheme = useCallback((t: Theme) => {
-    try {
-      localStorage.setItem(KEY, t);
-    } catch {
-      // Not remembered, but still applied for this session.
-    }
-    setThemeState(t);
+/** Applies a theme preference and follows the system setting while it is "system". */
+export function useAppliedTheme(pref: ThemePreference): Theme {
+  const [system, setSystem] = useState<Theme>(systemTheme);
+  useEffect(() => {
+    const q = systemQuery();
+    if (!q) return undefined;
+    const onChange = () => setSystem(q.matches ? 'dark' : 'light');
+    q.addEventListener('change', onChange);
+    return () => q.removeEventListener('change', onChange);
   }, []);
-  return [theme, setTheme];
+  const theme = resolveTheme(pref, system);
+  useEffect(() => applyTheme(theme), [theme]);
+  return theme;
 }

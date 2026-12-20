@@ -54,8 +54,21 @@ An error **without** that prefix came from something in front of the plugin
 | The AppImage says it needs FUSE | FUSE 2 is not installed | Install it (`sudo apt install libfuse2t64` on Ubuntu 24.04, `libfuse2` on older releases), or run it with `--appimage-extract-and-run` |
 | No Studio sites are listed | Studio has not created `~/.studio/config.json` yet, or the sites live elsewhere | Open WordPress Studio once so it writes its site list, or use **Studio sites → Add a site folder** |
 
+## Updates (Settings → Updates)
+
+| What you see | Code | Cause | Fix |
+|---|---|---|---|
+| "Couldn't check for updates", Shipcove couldn't reach GitHub | `UPDATE_NETWORK` | No internet, or a firewall or proxy blocks `github.com` | Check the connection and try again. Updates need `github.com` and `objects.githubusercontent.com` over HTTPS |
+| "GitHub is limiting requests" | `UPDATE_RATE_LIMITED` | Too many requests to GitHub from this network | Try again in an hour |
+| "No updates found" | | The newest release on GitHub has no update files for this computer (releases before automatic updates had none), or **Include test releases** is off and there is no full release yet | Download the newest version from the Releases page by hand once, or turn **Include test releases** on |
+| "The download didn't match its checksum" | `UPDATE_CHECKSUM` | The file changed on the way or on GitHub | Try again. If it keeps happening, download the new version from the Releases page and report it |
+| "Couldn't download the update" | `UPDATE_DOWNLOAD_FAILED` | The download stopped | Try again; nothing was installed |
+| "Couldn't install the update" | `UPDATE_INSTALL_FAILED` | On Linux the password prompt was closed, or the AppImage's folder can't be written | Try again and enter your password, move the AppImage to a folder you own, or install the new version by hand |
+| "Restart waits for the publish to finish" | `RUN_IN_PROGRESS` | A publish or rollback is running | Wait for it to finish; the button turns back on by itself |
+| "Updates can't be installed from here" | | A development build, an unpacked AppImage, or a Linux package other than the `.deb` | Download new versions from the Releases page |
+
 ## Where the logs are
 
-- **App**: each deployment's log is in the history view; files under `%APPDATA%\Shipcove\logs` (on Linux `~/.config/Shipcove/logs`).
+- **App**: each deployment's log is in the history view; files under `%APPDATA%\Shipcove\logs` (on Linux `~/.config/Shipcove/logs`). Update checks and downloads are logged by the main process with the prefix `[updater]`; start Shipcove from a terminal to see them.
 - **Server**: `GET /wp-json/shipcove/v1/deployments/{id}` returns the log lines;
   PHP errors go to the domain's error log (Plesk: *Logs*; cPanel: *Errors* or *Metrics → Errors*).

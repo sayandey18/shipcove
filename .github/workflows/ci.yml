@@ -336,6 +336,8 @@ jobs:
         run: node installer/build-win.mjs
       - name: Install silently, launch, uninstall
         shell: pwsh
+        env:
+          SHIPCOVE_SMOKE_INSTALL_KIND: nsis
         run: |
           $setup = Get-ChildItem dist-installer -Filter 'Shipcove-Setup-*.exe' | Select-Object -First 1
           if (-not $setup) { throw 'installer not built' }
@@ -391,6 +393,7 @@ jobs:
           # A GNOME session picks the GNOME keyring, as on a real desktop.
           XDG_CURRENT_DESKTOP: GNOME
           SHIPCOVE_SMOKE_REQUIRE_STORAGE: "1"
+          SHIPCOVE_SMOKE_INSTALL_KIND: deb
         run: |
           set -euo pipefail
           sysctl kernel.apparmor_restrict_unprivileged_userns || true
@@ -410,6 +413,7 @@ jobs:
         env:
           XDG_CURRENT_DESKTOP: GNOME
           SHIPCOVE_SMOKE_REQUIRE_STORAGE: "1"
+          SHIPCOVE_SMOKE_INSTALL_KIND: appimage
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           set -euo pipefail
@@ -430,6 +434,7 @@ jobs:
           path: |
             dist-installer/Shipcove-*-amd64.deb
             dist-installer/Shipcove-*-x86_64.AppImage
+            dist-installer/latest-linux.yml
           if-no-files-found: error
 
   # One check that sums up every job above. The "Protect main" ruleset on

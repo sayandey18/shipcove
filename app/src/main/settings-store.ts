@@ -1,12 +1,26 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { isValidId } from '../shared/validation';
+import { DEFAULT_PREFERENCES, sanitizePreferences, type LastSelection, type Preferences } from '../shared/preferences';
 
 export interface Settings {
   /** Site folders the user added by hand. */
   manualSitePaths: string[];
+  /** The choices on the Settings screen. */
+  preferences: Preferences;
+  /**
+   * False until a preference has been saved once. Until then preferences are
+   * the defaults and are not written to disk, so the renderer can carry over
+   * the light/dark choice it kept before the Settings screen existed.
+   */
+  preferencesSaved: boolean;
+  /** The Studio site and target host chosen last. */
+  lastSelection: LastSelection;
 }
 
-const DEFAULTS: Settings = { manualSitePaths: [] };
+function defaults(): Settings {
+  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {} };
+}
 
 /** Small JSON settings file in the app's user data folder. Holds no secrets. */
 export class SettingsStore {
@@ -17,14 +31,18 @@ export class SettingsStore {
   async get(): Promise<Settings> {
     if (this.cache) return this.cache;
     try {
-      const parsed = JSON.parse(await fs.readFile(this.file, 'utf8')) as Partial<Settings>;
+      const parsed = JSON.parse(await fs.readFile(this.file, 'utf8')) as Record<string, unknown>;
+      const saved = !!parsed.preferences && typeof parsed.preferences === 'object' && !Array.isArray(parsed.preferences);
       this.cache = {
         manualSitePaths: Array.isArray(parsed.manualSitePaths)
           ? parsed.manualSitePaths.filter((p): p is string => typeof p === 'string')
           : [],
+        preferences: sanitizePreferences(parsed.preferences),
+        preferencesSaved: saved,
+        lastSelection: sanitizeSelection(parsed.lastSelection),
       };
     } catch {
-      this.cache = { ...DEFAULTS };
+      this.cache = defaults();
     }
     return this.cache;
   }
@@ -33,9 +51,21 @@ export class SettingsStore {
     const next = change(await this.get());
     await fs.mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(next, null, 2), 'utf8');
+    const { preferencesSaved, preferences, ...rest } = next;
+    const body = preferencesSaved ? { ...rest, preferences } : rest;
+    await fs.writeFile(tmp, JSON.stringify(body, null, 2), 'utf8');
     await fs.rename(tmp, this.file);
     this.cache = next;
     return next;
   }
+}
+
+/** Keeps only well-formed ids; anything else is dropped. */
+export function sanitizeSelection(raw: unknown): LastSelection {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const v = raw as Record<string, unknown>;
+  return {
+    ...(isValidId(v.siteId) ? { siteId: v.siteId } : {}),
+    ...(isValidId(v.targetId) ? { targetId: v.targetId } : {}),
+  };
 }

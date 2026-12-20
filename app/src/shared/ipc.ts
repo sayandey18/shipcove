@@ -11,6 +11,8 @@ import type {
   TargetInput,
   TargetPublic,
 } from './types';
+import type { LastSelection, Preferences } from './preferences';
+import type { UpdateState } from './updates';
 
 /** Every channel the renderer may invoke. Main registers exactly these. */
 export const IPC = {
@@ -31,14 +33,27 @@ export const IPC = {
   pluginSaveZip: 'shipcove:plugin:save-zip',
   windowSetTheme: 'shipcove:window:set-theme',
   clipboardReadConnection: 'shipcove:clipboard:read-connection',
+  settingsGet: 'shipcove:settings:get',
+  settingsSet: 'shipcove:settings:set',
+  settingsRememberSelection: 'shipcove:settings:remember-selection',
+  updatesState: 'shipcove:updates:state',
+  updatesCheck: 'shipcove:updates:check',
+  updatesDownload: 'shipcove:updates:download',
+  updatesCancel: 'shipcove:updates:cancel',
+  updatesInstall: 'shipcove:updates:install',
 } as const;
 
-/** The one channel main pushes on. */
+/** The channels main pushes on. */
 export const RUN_CHANNEL = 'shipcove:run:message';
+export const UPDATE_CHANNEL = 'shipcove:updates:changed';
 
 export interface AppInfo {
   version: string;
   platform: string;
+  /** For the About tab: Electron's version, the processor type and the operating system. */
+  electronVersion?: string;
+  arch?: string;
+  osVersion?: string;
   engine: EngineStatus;
   storage: StorageStatus;
 }
@@ -62,6 +77,15 @@ export type WindowTheme = 'light' | 'dark';
  */
 export type ClipboardConnection = { status: 'found'; text: string } | { status: 'empty' } | { status: 'other' };
 
+/** What the Settings screen shows and what this computer supports. */
+export interface SettingsView {
+  preferences: Preferences;
+  /** False until a preference was saved once; the page then carries over its old light/dark choice. */
+  preferencesSaved: boolean;
+  lastSelection: LastSelection;
+  supports: { launchAtLogin: boolean; tray: boolean };
+}
+
 /** The API the preload script exposes as window.shipcove. */
 export interface ShipcoveApi {
   appInfo(): Promise<IpcResult<AppInfo>>;
@@ -84,6 +108,20 @@ export interface ShipcoveApi {
   setTheme(theme: WindowTheme): Promise<IpcResult<true>>;
   /** Reads a Shipcove connection string from the clipboard, for the Paste button. */
   readConnectionString(): Promise<IpcResult<ClipboardConnection>>;
+  getSettings(): Promise<IpcResult<SettingsView>>;
+  /** Saves some preferences and applies them (start at sign-in, tray, updates). */
+  setPreferences(change: Partial<Preferences>): Promise<IpcResult<SettingsView>>;
+  /** Remembers the chosen site and target host, when the user has that preference on. */
+  rememberSelection(selection: LastSelection): Promise<IpcResult<true>>;
+  updateState(): Promise<IpcResult<UpdateState>>;
+  checkForUpdates(): Promise<IpcResult<UpdateState>>;
+  /** Downloads the update found by the last check. Only after the user asks. */
+  downloadUpdate(): Promise<IpcResult<UpdateState>>;
+  cancelUpdateDownload(): Promise<IpcResult<UpdateState>>;
+  /** Quits and installs the downloaded update. Refused while a publish or rollback runs. */
+  installUpdate(): Promise<IpcResult<true>>;
+  /** Subscribe to update state changes. Returns an unsubscribe function. */
+  onUpdateState(listener: (state: UpdateState) => void): () => void;
   /** The folder path of a file or folder dropped on the page. */
   pathForFile(file: File): string;
   /** Subscribe to run events. Returns an unsubscribe function. */

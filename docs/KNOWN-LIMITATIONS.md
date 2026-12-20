@@ -80,7 +80,20 @@ should work in theory. It is updated with each release.
   Signing needs a code-signing certificate, which is a purchase and was not
   made. The options and costs, and how to switch signing on in the build, are
   in [CODE-SIGNING.md](CODE-SIGNING.md).
-- No automatic updates; install new versions over the old one.
+- **Automatic updates** (Settings → Updates) work for copies installed from
+  the Windows installer, the `.deb` or the AppImage, starting with the first
+  release that has them; older versions must be updated by hand once. A `.deb`
+  update asks for your password. Other Linux package formats, a development
+  build and an unpacked AppImage can't update themselves. The update files
+  (`latest.yml`, `latest-linux.yml`) are not signed: their integrity rests on
+  HTTPS to GitHub and their SHA-512 checksums. A full update (download,
+  restart, install) can only be tested between two published releases, so it
+  has not been run on Windows yet; on Linux the AppImage path was tried
+  against a local test feed.
+- **Tray icons on Linux** need a desktop that shows them (most GNOME setups
+  need the AppIndicator extension). Without one, **Minimize to the system
+  tray** keeps Shipcove running with no icon to bring it back: start Shipcove
+  again from your applications to show its window.
 - **Moving from WPShip (0.5.0 and older) is not an in-place update.** The new
   names make Shipcove a new program to Windows, Linux and WordPress: uninstall
   WPShip on Windows first, and install Shipcove Receiver next to WPShip

@@ -2,12 +2,15 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { AppError, registerSecret, toErrorPayload } from './errors';
 import { isValidId, LIMITS } from '../shared/validation';
-import type { AppInfo, ClipboardConnection, DetectResult } from '../shared/ipc';
+import type { AppInfo, ClipboardConnection, DetectResult, SettingsView } from '../shared/ipc';
+import { parsePreferenceChange, type Preferences } from '../shared/preferences';
+import type { UpdateState } from '../shared/updates';
 import { IPC } from '../shared/ipc';
 import type { ConnectionResult, DeployOptions, StudioSite, TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
-import type { SettingsStore } from './settings-store';
+import { sanitizeSelection, type SettingsStore } from './settings-store';
+import type { LoginItem } from './login-item';
 import type { TargetsStore } from './targets-store';
 
 export interface HandlerDeps {
@@ -28,6 +31,26 @@ export interface HandlerDeps {
   setWindowTheme: (theme: 'light' | 'dark') => void;
   /** The clipboard's plain text. */
   readClipboardText: () => string | Promise<string>;
+  /** App updates (main/updater.ts). */
+  updates: UpdatesControl;
+  /** Start at sign-in (main/login-item.ts). */
+  loginItem: LoginItem;
+  /** Whether this system can show a tray icon, and turning the tray on or off. */
+  tray: { supported: boolean; apply: (enabled: boolean) => void };
+  /** Shown on the About tab. */
+  electronVersion?: string;
+  arch?: string;
+  osVersion?: string;
+}
+
+/** What the handlers need from UpdateService. */
+export interface UpdatesControl {
+  state(): UpdateState;
+  check(): Promise<UpdateState>;
+  download(): Promise<UpdateState>;
+  cancelDownload(): UpdateState;
+  install(): void;
+  configure(prefs: Pick<Preferences, 'autoCheckUpdates' | 'includePrereleases'>): void;
 }
 
 type Handler = (...args: unknown[]) => Promise<unknown>;
@@ -65,10 +88,23 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
     }
   };
 
+  const settingsView = async (): Promise<SettingsView> => {
+    const s = await deps.settings.get();
+    return {
+      preferences: s.preferences,
+      preferencesSaved: s.preferencesSaved,
+      lastSelection: s.lastSelection,
+      supports: { launchAtLogin: deps.loginItem.supported, tray: deps.tray.supported },
+    };
+  };
+
   return {
     [IPC.appInfo]: async (): Promise<AppInfo> => ({
       version: deps.appVersion,
       platform: deps.platform,
+      ...(deps.electronVersion ? { electronVersion: deps.electronVersion } : {}),
+      ...(deps.arch ? { arch: deps.arch } : {}),
+      ...(deps.osVersion ? { osVersion: deps.osVersion } : {}),
       engine: deps.engine.status(),
       storage: await deps.targets.storageStatus(),
     }),
@@ -176,6 +212,62 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       // Only a connection string crosses to the page; anything else on the clipboard stays here.
       if (!text.startsWith('shipcove1.') || text.length > 4096) return { status: 'other' };
       return { status: 'found', text };
+    },
+
+    [IPC.settingsGet]: async () => settingsView(),
+
+    [IPC.settingsSet]: async (raw) => {
+      const change = parsePreferenceChange(raw);
+      if (!change) throw new AppError('INVALID_INPUT', 'Invalid settings.');
+      if (change.launchAtLogin && !deps.loginItem.supported)
+        throw new AppError('NOT_SUPPORTED', 'Starting Shipcove at sign-in isn’t available in this copy of Shipcove.');
+      if (change.minimizeToTray && !deps.tray.supported)
+        throw new AppError('NOT_SUPPORTED', 'This system can’t show Shipcove in the tray.');
+      const before = (await deps.settings.get()).preferences;
+      if (change.launchAtLogin !== undefined && change.launchAtLogin !== before.launchAtLogin) {
+        try {
+          await deps.loginItem.set(change.launchAtLogin);
+        } catch (error) {
+          throw new AppError(
+            'LOGIN_ITEM_FAILED',
+            change.launchAtLogin ? 'Couldn’t set Shipcove to start when you sign in.' : 'Couldn’t stop Shipcove from starting when you sign in.',
+            error instanceof Error ? error.message : undefined,
+          );
+        }
+      }
+      const saved = await deps.settings.update((s) => ({
+        ...s,
+        preferences: { ...s.preferences, ...change },
+        preferencesSaved: true,
+        // Turning "remember" off forgets the last choice too.
+        lastSelection: change.rememberLastSelection === false ? {} : s.lastSelection,
+      }));
+      if (change.minimizeToTray !== undefined) deps.tray.apply(saved.preferences.minimizeToTray);
+      if (change.autoCheckUpdates !== undefined || change.includePrereleases !== undefined) deps.updates.configure(saved.preferences);
+      return settingsView();
+    },
+
+    [IPC.settingsRememberSelection]: async (raw) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AppError('INVALID_INPUT', 'Invalid selection.');
+      const v = raw as Record<string, unknown>;
+      for (const key of Object.keys(v))
+        if ((key !== 'siteId' && key !== 'targetId') || (v[key] !== undefined && !isValidId(v[key])))
+          throw new AppError('INVALID_INPUT', 'Invalid selection.');
+      const selection = sanitizeSelection(v);
+      const current = await deps.settings.get();
+      if (!current.preferences.rememberLastSelection) return true;
+      if (current.lastSelection.siteId === selection.siteId && current.lastSelection.targetId === selection.targetId) return true;
+      await deps.settings.update((s) => ({ ...s, lastSelection: selection }));
+      return true;
+    },
+
+    [IPC.updatesState]: async () => deps.updates.state(),
+    [IPC.updatesCheck]: async () => deps.updates.check(),
+    [IPC.updatesDownload]: async () => deps.updates.download(),
+    [IPC.updatesCancel]: async () => deps.updates.cancelDownload(),
+    [IPC.updatesInstall]: async () => {
+      deps.updates.install();
+      return true;
     },
 
     [IPC.rollbackStart]: async (targetId, deploymentId) => {

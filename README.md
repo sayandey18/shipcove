@@ -45,6 +45,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 - [Overview](#overview)
 - [Supported hosts and requirements](#supported-hosts-and-requirements)
 - [Install and use Shipcove](#install-and-use-shipcove)
+- [Settings and automatic updates](#settings-and-automatic-updates)
 - [Development setup](#development-setup)
 - [Building for production](#building-for-production)
 - [Testing](#testing)
@@ -136,6 +137,9 @@ The full, step-by-step guide (with host settings for Plesk and cPanel) is in
      distributions, no install needed.
    - `shipcove-receiver-<plugin version>.zip`: the WordPress plugin.
    - `SHA256SUMS`: checksums that confirm the files arrived intact.
+   - `latest.yml`, `Shipcove-Setup-<version>.exe.blockmap` and
+     `latest-linux.yml`: update files that installed copies of Shipcove read
+     to update themselves. You don't need to download them.
 2. **Install the plugin** on your live site: in wp-admin, **Plugins → Add New
    Plugin → Upload Plugin**, choose the ZIP, then **Activate**.
 3. **Create an access key** under **Settings → Shipcove** and copy the
@@ -155,10 +159,105 @@ The full, step-by-step guide (with host settings for Plesk and cPanel) is in
    **Publish to live site**. To undo a publish, use **Roll back** on
    **History**.
 
-To update, install the new `.exe` or `.deb` over the old one (or replace the
-AppImage), and upload the new plugin
-ZIP with **Replace current with uploaded**. Your target hosts, keys and backups
-are kept. Each release's notes say exactly what changed.
+To update the app, open **Settings → Updates** and click **Check for updates**
+(Shipcove also checks by itself when it starts). Versions older than the first
+release with automatic updates must be updated by hand once: install the new
+`.exe` or `.deb` over the old one, or replace the AppImage. Update the plugin by
+uploading the new ZIP with **Replace current with uploaded**. Your target
+hosts, keys and backups are kept. Each release's notes say exactly what changed.
+
+## Settings and automatic updates
+
+**Settings** (at the bottom of the sidebar) has three tabs:
+
+- **General**: the theme (System, Light or Dark), launch Shipcove when you
+  sign in, minimize to the system tray (closing the window keeps Shipcove and
+  any publish running), remember the last Studio site and target host, and ask
+  before removing a target host or a site folder. Publishing and rolling back
+  always ask first, whatever this setting says.
+- **Updates**: the installed version, **Check for updates**, automatic checks
+  on or off, test releases on or off, and the update itself: release notes,
+  **Download update** or **Later**, download progress, then **Restart to
+  install**.
+- **About**: the version, the engine and Electron versions, links to this
+  repository, the documentation and the issue tracker, and the license.
+
+Settings are saved in `settings.json` in Shipcove's data folder (Windows
+`%APPDATA%\Shipcove`, Linux `~/.config/Shipcove`), next to the saved target
+hosts. They hold no secrets.
+
+### How updates work
+
+Shipcove uses [electron-updater](https://www.electron.build/auto-update) with
+[GitHub Releases](https://github.com/sayandey18/shipcove/releases) as the source.
+
+- Installed copies look for a newer release when Shipcove starts and every 6
+  hours (if **Check for updates automatically** is on), or when you click
+  **Check for updates**. A check downloads only the small `latest.yml` or
+  `latest-linux.yml` file.
+- Nothing is downloaded until you click **Download update**. The download is
+  checked against the SHA-512 checksum in that file before anything installs.
+- **Restart to install** is held back while a publish or rollback runs, so an
+  update never interrupts one. On Windows and the AppImage, an update you put
+  off with **Later** installs when you next quit Shipcove.
+- While **Include test releases** is on (the default), GitHub pre-releases
+  count. Every Shipcove release so far is a pre-release, so turning it off
+  means no updates until the first full release.
+- The repository is public, so the app uses no GitHub token. Nothing about
+  GitHub credentials is built into the app or reaches its window.
+
+### Supported platforms
+
+| How Shipcove was installed | Updates | How the update installs |
+|---|---|---|
+| Windows installer (`Shipcove-Setup-<version>.exe`) | Yes | The new installer runs quietly when Shipcove restarts, then Shipcove opens again |
+| Debian or Ubuntu package (`.deb`) | Yes | Your system asks for your password (through `pkexec`), installs the new `.deb` with `dpkg`, then Shipcove opens again. A `.deb` update never installs by itself on quit |
+| AppImage | Yes | The AppImage file is replaced with the new one when Shipcove restarts. The folder it is in must be writable |
+| Any other copy (a development build, an AppImage that was unpacked, a package type other than `.deb`) | No | **Settings → Updates** says so and links to the download page |
+
+macOS is not a Shipcove platform. The `.deb` is not in an apt repository, so
+`apt upgrade` does not update it: the in-app update does.
+
+### Update configuration
+
+- The update source is the `publish` block in
+  [`installer/electron-builder.yml`](installer/electron-builder.yml) (GitHub,
+  `sayandey18/shipcove`). electron-builder writes it into each package as
+  `resources/app-update.yml`. To publish from a fork, change `owner` and `repo`
+  there.
+- The build writes the update files next to the packages:
+  `dist-installer/latest.yml` and `Shipcove-Setup-<version>.exe.blockmap` on
+  Windows, `dist-installer/latest-linux.yml` (listing the `.deb` and the
+  AppImage) on Linux. CI keeps them with the packages, and the Release
+  workflow uploads them and checks that they name the release's version and
+  match the packages (`installer/scripts/check-update-files.mjs`).
+- The app code is in `app/src/main/updater.ts` (checking, downloading,
+  installing), `app/src/main/updater-backend.ts` (electron-updater itself) and
+  `app/src/main/update-support.ts` (how this copy was installed). The page
+  only sees the state; it never gets a download address or any credential.
+- The update files are not signed in this version of electron-builder (26).
+  Their integrity rests on HTTPS to GitHub and on who can publish releases in
+  this repository, so keep release permissions tight.
+
+### Testing updates
+
+- `cd app && npm test` covers settings storage, the update states (found, up
+  to date, no release, network errors, download progress, cancel, checksum
+  failure, install blocked during a publish, failed install), how each kind of
+  install is detected, and the sign-in start entry on Windows and Linux.
+- `npm run smoke` opens **Settings** in the development build, turns a setting
+  off and on, switches the theme, and checks that the development build says it
+  can't install updates.
+- In CI, the Windows installer, the `.deb` and the AppImage are each launched
+  by `installer/scripts/smoke-packaged.mjs`, which checks that the packaged app
+  knows how it was installed and runs a real check against GitHub Releases.
+- An end-to-end update can only be tried once two releases with update files
+  exist. To try it: install the older release, publish the newer one, then in
+  the older copy open **Settings → Updates**, click **Check for updates**,
+  **Download update** and **Restart to install**, and check that **About**
+  shows the new version. Do this on Windows, with the `.deb` on Ubuntu, and
+  with the AppImage. Starting a publish first and checking that **Restart to
+  install** waits for it covers the "never interrupt a publish" rule.
 
 ### Moving from WPShip (0.5.0 and older)
 
@@ -512,17 +611,22 @@ protects a publish is described in [docs/SECURITY.md](docs/SECURITY.md).
 Releases are published by the
 [Release workflow](.github/workflows/release.yml), started by hand on `main`
 by the maintainer. It does not build anything itself: it takes the Windows
-installer, the Linux `.deb` and AppImage, and the plugin ZIP from the green CI
-run on the same commit, checks the
-plugin ZIP against its committed checksum, writes `SHA256SUMS`, creates the tag
-and publishes the release (a pre-release by default), then downloads every file
-again to verify it.
+installer, the Linux `.deb` and AppImage, their update files (`latest.yml`,
+the installer's `.blockmap`, `latest-linux.yml`) and the plugin ZIP from the
+green CI run on the same commit, checks the plugin ZIP against its committed
+checksum and the update files against the packages, writes `SHA256SUMS`,
+creates the tag and publishes the release (a pre-release by default), then
+downloads every file again to verify it.
 
 - The tag is `v` + the app version in `app/package.json` (for example `v0.3.0`).
 - The plugin has its own version (currently 1.1.1), set in the plugin header,
   `SHIPCOVE_RECEIVER_VERSION` and `readme.txt`.
 - The release text comes from `docs/release-notes/<tag>.md`, which must exist.
 - Every release so far is a pre-release while Shipcove is being tested.
+- **Publishing a release is what makes installed copies offer the update**
+  (pre-releases included, while **Include test releases** is on). Don't rename
+  or delete the update files on a published release: installed copies would
+  stop finding the update.
 
 The full checklist is in
 [`.claude/skills/cut-release/SKILL.md`](.claude/skills/cut-release/SKILL.md).
@@ -564,7 +668,7 @@ The main ones today (full list in [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITAT
 - Only `wp-content/{themes,plugins,mu-plugins,uploads,languages,fonts}` are published.
 - Backups live on the same server as the site; keep your host's own backups too.
 - The app must stay open during a publish.
-- No automatic updates; install new versions over the old one.
+- Automatic updates need a copy installed from a release that has them; older versions are updated by hand once. A `.deb` update asks for your password.
 
 ## License
 

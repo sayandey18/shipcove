@@ -102,9 +102,14 @@ Uppercase is used only for small `text-caption` section labels ("CURRENT STEP",
 
 ### Theme
 
-Light and dark are both first-class. `theme.ts` stores the choice in
-`localStorage` (`shipcove.theme`), puts `.dark` on `<html>`, falls back to the
-system setting, and tells the main process so the title bar matches. Dark
+Light and dark are both first-class. The choice is System, Light or Dark
+(Settings › General, or the three-way switch in the sidebar). The main process
+saves it in `settings.json`; `theme.ts` keeps a copy in `localStorage`
+(`shipcove.theme`) so the first paint is already right, puts `.dark` on
+`<html>`, follows the operating system while the choice is System, and tells
+the main process so the title bar matches. Inside a dark page, `.theme-light`
+on an element brings back the light tokens for its children (the theme
+previews on Settings use it). Dark
 styles use the `dark:` variant (`@custom-variant dark`). Check every change in
 both themes.
 
@@ -154,15 +159,21 @@ of the December 2026 redesign).
   finishes"), that line also shows under the list, and the Studio sites screen
   disables the other rows' "Publish…" buttons and every "Remove". The store
   refuses the change too (`canChooseSite`), so no other path can switch it. Bottom: **Target hosts** (Server
-  icon, count on the right; its accessible name is exactly "Target hosts"),
-  then the engine status, "Version x.y.z" and the Sun/Moon theme switch.
+  icon, count on the right; its accessible name is exactly "Target hosts")
+  and **Settings** (gear icon), then the engine status, "Version x.y.z" and
+  the System/Light/Dark theme switch (Monitor, Sun and Moon icons). While an
+  update is available, downloading or ready, a small button under them says
+  so ("Update available: 0.7.0") and opens Settings › Updates.
 - **Content frame**: `bg-surface`, `rounded-lg`, inset 8 px from the right and
   bottom edges of the window. Its header shows the chosen site (44 px avatar,
   name, path in mono, WordPress and PHP versions), or "Choose a Studio site"
   / "Get started" when none is chosen, and the tabs **Publish**, **History**
   and **Studio sites** (buttons with `aria-current="page"`, a 2 px indigo bar
   under the active one, a pulsing dot on History after a run). Target hosts is
-  opened from the sidebar; no tab is active there.
+  opened from the sidebar; no tab is active there. On **Settings** the header
+  shows a gear tile, "Settings" and its own tabs **General**, **Updates** and
+  **About** instead (a dot on Updates when an update is waiting); choosing a
+  site in the sidebar goes back to Publish.
 - Below the header the screen scrolls: content column `max-w-[1080px]`,
   `px-7 pt-6 pb-10`. Each screen still starts with its `PageHeader`, whose
   title is `text-h2` now that the frame header carries the site. An engine
@@ -273,6 +284,36 @@ and "Roll back" on completed jobs whose backup still exists. Rolling back uses
 the same confirm dialog and run view as publishing, with "Roll back production?"
 and "Roll back now".
 
+### Settings
+
+Opened from the sidebar. Three tabs, each starting with its `PageHeader`:
+
+- **General**: cards of setting rows (32 px neutral `IconTile`, label, one
+  line of help, `Switch` on the right; the switch's accessible name is the
+  row's label). Appearance has the theme picker: a `radiogroup` of three
+  cards (System, Light, Dark) with a small picture of the app in that theme;
+  arrow keys move the choice. A setting this copy can't offer (start at
+  sign-in in a development build) is shown disabled with the reason in its
+  help line. Changes save at once; a failed save puts the switch back and
+  shows a toast.
+- **Updates**: a status card, then an "Update settings" card (automatic
+  checks, test releases, how this copy installs updates). The status card has
+  one state at a time: idle, checking (spinner), up to date (success), no
+  release found (neutral), available (primary, release notes as plain text in
+  a `surface-2` well, **Later** and **Download update**), downloading (big
+  percentage, 6 px progress bar, size, speed, time left, **Cancel download**),
+  ready (success, **Restart to install**, or **Restart and install** with a
+  confirm dialog for the `.deb`, which asks for a password), restart waiting
+  for a publish (warning, button disabled, **View progress**), error (danger,
+  hint, `CodeChip`, **Try again**), and "can't be installed from here"
+  (warning, **Open download page**). A found update also shows a toast with
+  **View** when the user is elsewhere.
+- **About**: the logo at 64 px, version and status badge, a one-paragraph
+  description, a `surface-2` list of version details with **Copy version
+  details**, a card of links (repository, documentation, report a problem,
+  release notes; each opens in the browser) and the license card with the
+  copyright line.
+
 ### Dark mode
 
 Same layouts with the dark tokens. The log panel looks the same in both themes.
@@ -340,6 +381,9 @@ accessible name. If you change any of these, update both files in the same PR:
   `/^(Target host: |Select a target host$)/`, picker
   options named `<name> (<production URL>)`.
 - The secure-storage warning text "operating system's secure storage isn't available".
+- Sidebar "Settings" and "System theme", "Light theme", "Dark theme"; Settings
+  tabs "General", "Updates", "About"; switch "Ask before removing things";
+  theme radio "System"; "GNU General Public License v2.0 or later" on About.
 
 Anchor regexes with `^…$`: an earlier driver matched "Plesk targets" (now
 "Target hosts") when it looked for "Plesk target".

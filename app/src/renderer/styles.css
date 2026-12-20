@@ -9,7 +9,8 @@
  * Design tokens from the Shipcove Figma file (Foundations frame).
  * Every colour the app uses is one of these, so light and dark stay in step.
  */
-:root {
+:root,
+.theme-light {
   color-scheme: light;
   --c-canvas: #f7f8fa;
   --c-surface: #ffffff;
