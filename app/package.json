@@ -1,7 +1,7 @@
 {
   "name": "@shipcove/app",
   "productName": "Shipcove",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Shipcove desktop app: publish WordPress Studio sites to live WordPress sites on any host over HTTPS.",
   "homepage": "https://github.com/sayandey18/shipcove",
