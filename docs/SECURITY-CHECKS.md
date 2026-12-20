@@ -50,3 +50,25 @@ passed** are green.
 
 Actions → **Security** → "…" → **Disable workflow** stops all of them. To stop
 only the Claude review, delete the `ANTHROPIC_API_KEY` secret.
+
+## Dependabot
+
+[`.github/dependabot.yml`](../.github/dependabot.yml) covers the website,
+the app, the engine and the GitHub Actions. For now it opens **security
+updates only**: a pull request when a package has a known vulnerability and a
+fixed version exists. Routine version updates are off. A Dependabot pull
+request gets every check above plus **Dependency policy**, which also fails if
+Dependabot changed `overrides`, `allowScripts` or `engines`. Nothing is merged
+automatically; review it like any other pull request, and when it touches the
+app's packages the update tests ("Update from the last release") run too.
+
+It works once these are on, under Settings → Advanced Security (Code
+security on some accounts): **Dependabot alerts** and **Dependabot security
+updates**. Leave every rule that dismisses alerts off: the app lists Electron,
+React and electron-updater as devDependencies even though they ship inside the
+app, so GitHub labels their alerts as development-only.
+
+Never ignore a package by name in `dependabot.yml`, and never comment
+`@dependabot ignore this dependency`: both stop security updates for it. To
+skip one version, comment `@dependabot ignore this minor version` (or patch or
+major version) on that pull request instead.

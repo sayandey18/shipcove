@@ -1,0 +1,73 @@
+# Dependabot for Shipcove: security updates only, for now.
+#
+# Dependabot opens a pull request when a package in one of these folders has a
+# known vulnerability and a fixed version exists. Every such pull request goes
+# through the same checks as any other (CI passed, Security passed) and is
+# merged by hand; nothing merges on its own.
+#
+# Routine version updates are off: open-pull-requests-limit 0 stops them, and
+# it does not limit security updates. Turning them on is a separate pull
+# request, one folder at a time, that also adds the grouping and the rules that
+# keep major versions (and minor TypeScript, electron-updater and
+# electron-builder versions) for upgrades done by hand.
+#
+# There are no ignore rules on purpose: with version updates off they could
+# only hold back a security fix. Never add a rule that ignores a package by
+# name alone, and never comment "@dependabot ignore this dependency": both stop
+# security updates for that package.
+#
+# The PHP plugin has no packages and the Docker images are only used by tests,
+# so neither has an entry. See docs/SECURITY-CHECKS.md.
+version: 2
+
+updates:
+  # Website (web/).
+  - package-ecosystem: 'npm'
+    directory: '/web'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:00'
+      timezone: 'Asia/Kolkata'
+    open-pull-requests-limit: 0
+    versioning-strategy: 'increase'
+    commit-message:
+      prefix: 'deps(web)'
+
+  # Desktop app (app/). Everything here is bundled into the shipped app or
+  # builds it, even though package.json lists it under devDependencies.
+  - package-ecosystem: 'npm'
+    directory: '/app'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:30'
+      timezone: 'Asia/Kolkata'
+    open-pull-requests-limit: 0
+    versioning-strategy: 'increase'
+    commit-message:
+      prefix: 'deps(app)'
+
+  # Deployment engine (engine/).
+  - package-ecosystem: 'npm'
+    directory: '/engine'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '07:00'
+      timezone: 'Asia/Kolkata'
+    open-pull-requests-limit: 0
+    versioning-strategy: 'increase'
+    commit-message:
+      prefix: 'deps(engine)'
+
+  # GitHub Actions used by the workflows.
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'monthly'
+      time: '07:30'
+      timezone: 'Asia/Kolkata'
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: 'deps(ci)'
