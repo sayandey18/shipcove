@@ -1,7 +1,9 @@
 import type {
   AppErrorPayload,
+  DeployStepId,
   EngineEvent,
   LogLevel,
+  RollbackStepId,
   RunKind,
   RunMessage,
   RunOutcome,
@@ -61,7 +63,7 @@ export const STEP_LABELS: Record<string, string> = {
   cleanup: 'Clean up',
 };
 
-export const PLANNED_STEPS: Record<RunKind, string[]> = {
+export const PLANNED_STEPS: { deploy: DeployStepId[]; rollback: RollbackStepId[] } = {
   deploy: ['export', 'package', 'upload', 'preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup'],
   rollback: ['preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup'],
 };
@@ -219,6 +221,6 @@ export function canChooseSite(run: RunView | null, current: string | null, next:
 
 /** The line shown beside a site the user cannot switch to while a run is going. */
 export function siteLockReason(run: RunView | null): string | null {
-  if (!isRunActive(run)) return null;
-  return run!.info.kind === 'rollback' ? 'You can switch sites when the rollback finishes' : 'You can switch sites when the publish finishes';
+  if (!run || !isRunActive(run)) return null;
+  return run.info.kind === 'rollback' ? 'You can switch sites when the rollback finishes' : 'You can switch sites when the publish finishes';
 }

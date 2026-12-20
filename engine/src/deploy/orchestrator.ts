@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { stat } from 'node:fs/promises';
 import { ShipcoveError, isShipcoveError, throwIfAborted, toShipcoveError } from '../errors';
-import { EventBus, type EngineEvent, type LogLevel, type Phase } from '../events';
+import { EventBus, withEvents, type EngineEvent, type LogLevel, type Phase } from '../events';
 import { ShipcoveClient, type ClientOptions } from '../http/client';
 import type { SiteConnection } from '../http/connection';
 import { PROTOCOL_VERSION, type ApplyResponse, type Job, type ServerStatus } from '../http/types';
@@ -32,17 +32,6 @@ export interface ConnectOptions {
   /** Shortcut for bus.on(): receives every progress, log, step and error event. */
   onEvent?: (event: EngineEvent) => void;
   signal?: AbortSignal;
-}
-
-/** Runs `task` with `onEvent` subscribed to the bus for its duration. */
-async function withEvents<T>(options: ConnectOptions, task: (bus: EventBus) => Promise<T>): Promise<T> {
-  const bus = options.bus ?? new EventBus();
-  const unsubscribe = options.onEvent ? bus.on(options.onEvent) : undefined;
-  try {
-    return await task(bus);
-  } finally {
-    unsubscribe?.();
-  }
 }
 
 export interface DeployOptions extends ConnectOptions {
@@ -325,9 +314,7 @@ export async function runJob(args: {
 
   while (!final) {
     const pastNoReturn = lastStep !== null && POINT_OF_NO_RETURN.has(lastStep);
-    if (signal?.aborted && !pastNoReturn) {
-      throw new ShipcoveError('CANCELLED', 'The operation was cancelled.', { cause: signal.reason });
-    }
+    if (!pastNoReturn) throwIfAborted(signal);
     let answer: ApplyResponse;
     try {
       // Past the point of no return a cancel must not abort the request in flight.
@@ -557,12 +544,17 @@ async function resumeWith(
 
 /** The server's deployment history, newest first. */
 export async function history(options: ConnectOptions & { page?: number; perPage?: number }) {
-  const client = new ShipcoveClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
+  const client = plainClient(options);
   return client.listDeployments(options.page ?? 1, options.perPage ?? 20, options.signal);
 }
 
 /** Cancels a job that has not started applying. */
 export async function cancelDeployment(options: ConnectOptions & { deploymentId: string }): Promise<Job> {
-  const client = new ShipcoveClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
+  const client = plainClient(options);
   return client.cancel(options.deploymentId, options.signal);
+}
+
+/** A client for one-off requests that need no job state. */
+function plainClient(options: ConnectOptions): ShipcoveClient {
+  return new ShipcoveClient(options.connection, { ...options.client, ...(options.bus ? { redactor: options.bus.redactor } : {}) });
 }

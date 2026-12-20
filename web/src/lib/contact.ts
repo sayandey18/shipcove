@@ -89,6 +89,7 @@ export async function submitToCf7(values: ContactValues, opts: SubmitOptions): P
 
   const doFetch = opts.fetchImpl ?? fetch;
   let raw: unknown;
+  let httpStatus: number | undefined;
   try {
     const res = await doFetch(`${opts.wordpressUrl}/wp-json/contact-form-7/v1/contact-forms/${opts.formId}/feedback`, {
       method: "POST",
@@ -97,9 +98,15 @@ export async function submitToCf7(values: ContactValues, opts: SubmitOptions): P
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
+    httpStatus = res.status;
     raw = await res.json();
   } catch (err) {
-    console.error(`[contact] Contact Form 7 could not be reached: ${err instanceof Error ? err.message : String(err)}`);
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(
+      httpStatus === undefined
+        ? `[contact] Contact Form 7 could not be reached: ${reason}`
+        : `[contact] Contact Form 7 answered ${httpStatus} with something that isn't JSON: ${reason}`,
+    );
     return { status: "error", errors: {}, values };
   }
   const parsed = feedbackSchema.safeParse(raw);

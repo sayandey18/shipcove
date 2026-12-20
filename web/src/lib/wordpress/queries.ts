@@ -54,21 +54,22 @@ async function getPage(slug: string, draft: boolean): Promise<PageResponse | nul
   return Array.isArray(list) ? (list[0] ?? null) : null;
 }
 
-/** Cards in one placement (home-features, contact-ways, …), in their WordPress order. Null if WordPress didn't answer. */
-async function getCards(placement: string, draft: boolean): Promise<unknown[] | null> {
-  const raw = await wpFetchGraceful<unknown>("shipcove-site/v1/cards", { placement }, { tags: [tags.cards(placement)], draft });
+/** A list from one of the site plugin's routes. Null if WordPress didn't answer or the list is empty. */
+async function getList(
+  path: string,
+  query: Record<string, string>,
+  tag: string,
+  draft: boolean,
+): Promise<unknown[] | null> {
+  const raw = await wpFetchGraceful<unknown>(path, query, { tags: [tag], draft });
   return Array.isArray(raw) && raw.length ? raw : null;
 }
 
-async function getFaqs(draft: boolean): Promise<unknown[] | null> {
-  const raw = await wpFetchGraceful<unknown>("shipcove-site/v1/faqs", {}, { tags: [tags.faqs], draft });
-  return Array.isArray(raw) && raw.length ? raw : null;
-}
-
-async function getPeople(draft: boolean): Promise<unknown[] | null> {
-  const raw = await wpFetchGraceful<unknown>("shipcove-site/v1/people", {}, { tags: [tags.people], draft });
-  return Array.isArray(raw) && raw.length ? raw : null;
-}
+/** Cards in one placement (home-features, contact-ways, …), in their WordPress order. */
+const getCards = (placement: string, draft: boolean) =>
+  getList("shipcove-site/v1/cards", { placement }, tags.cards(placement), draft);
+const getFaqs = (draft: boolean) => getList("shipcove-site/v1/faqs", {}, tags.faqs, draft);
+const getPeople = (draft: boolean) => getList("shipcove-site/v1/people", {}, tags.people, draft);
 
 const acfOf = (page: PageResponse | null): Record<string, unknown> =>
   page?.acf && typeof page.acf === "object" && !Array.isArray(page.acf) ? (page.acf as Record<string, unknown>) : {};

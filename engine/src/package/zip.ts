@@ -144,10 +144,13 @@ export interface ZipEntryInfo {
   unixMode: number | undefined;
 }
 
+/** How every package is opened for reading: one entry at a time, with sizes and names checked. */
+const YAUZL_OPTIONS: yauzl.Options = { lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true };
+
 /** Lists a zip's entries without extracting. */
 export function listZip(file: string): Promise<ZipEntryInfo[]> {
   return new Promise((resolve, reject) => {
-    yauzl.open(file, { lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true }, (err, zipfile) => {
+    yauzl.open(file, YAUZL_OPTIONS, (err, zipfile) => {
       if (err || !zipfile) return reject(new ShipcoveError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`, { cause: err }));
       const entries: ZipEntryInfo[] = [];
       zipfile.on('entry', (entry: yauzl.Entry) => {
@@ -176,14 +179,14 @@ export function readZipEntries(
   onEntry: (name: string, stream: NodeJS.ReadableStream) => Promise<void>,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    yauzl.open(file, { lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true }, (err, zipfile) => {
-      if (err || !zipfile) return reject(new ShipcoveError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`));
+    yauzl.open(file, YAUZL_OPTIONS, (err, zipfile) => {
+      if (err || !zipfile) return reject(new ShipcoveError('PACKAGE_INVALID', `Not a readable zip: ${err?.message ?? 'unknown error'}`, { cause: err }));
       zipfile.on('entry', (entry: yauzl.Entry) => {
         if (entry.fileName.endsWith('/')) return zipfile.readEntry();
         zipfile.openReadStream(entry, (openErr, stream) => {
           if (openErr || !stream) {
             zipfile.close();
-            return reject(new ShipcoveError('PACKAGE_INVALID', `Cannot read ${entry.fileName}: ${openErr?.message}`));
+            return reject(new ShipcoveError('PACKAGE_INVALID', `Cannot read ${entry.fileName}: ${openErr?.message}`, { cause: openErr }));
           }
           onEntry(entry.fileName, stream).then(
             () => zipfile.readEntry(),
@@ -195,7 +198,7 @@ export function readZipEntries(
         });
       });
       zipfile.on('end', () => resolve());
-      zipfile.on('error', (e: Error) => reject(new ShipcoveError('PACKAGE_INVALID', `Corrupt zip: ${e.message}`)));
+      zipfile.on('error', (e: Error) => reject(new ShipcoveError('PACKAGE_INVALID', `Corrupt zip: ${e.message}`, { cause: e })));
       zipfile.readEntry();
     });
   });

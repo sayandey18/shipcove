@@ -19,10 +19,25 @@ export interface PackageLimits {
   maxRatio: number;
 }
 
-/** The receiver's defaults (PROTOCOL.md §4.4). The server's GET /status values win when known. */
 /** Entries at or below this size are not held to the compression-ratio limit (same as the plugin). */
 export const RATIO_CHECK_MIN_BYTES = 1024 * 1024;
 
+/**
+ * True when a ZIP entry compresses more than `maxRatio`:1 and is big enough
+ * for the receiver's zip-bomb guard to refuse it.
+ */
+export function exceedsRatio(
+  entry: { uncompressedSize: number; compressedSize: number },
+  maxRatio: number,
+): boolean {
+  return (
+    entry.uncompressedSize > RATIO_CHECK_MIN_BYTES &&
+    entry.compressedSize > 0 &&
+    entry.uncompressedSize / entry.compressedSize > maxRatio
+  );
+}
+
+/** The receiver's defaults (PROTOCOL.md §4.4). The server's GET /status values win when known. */
 export const DEFAULT_LIMITS: PackageLimits = {
   maxPackageBytes: 2 * 1024 ** 3,
   maxUncompressedBytes: 8 * 1024 ** 3,
@@ -65,11 +80,7 @@ export async function verifyPackage(
     if (entry.isDirectory) continue;
     fileEntries++;
     uncompressed += entry.uncompressedSize;
-    if (
-      entry.uncompressedSize > RATIO_CHECK_MIN_BYTES &&
-      entry.compressedSize > 0 &&
-      entry.uncompressedSize / entry.compressedSize > limits.maxRatio
-    ) {
+    if (exceedsRatio(entry, limits.maxRatio)) {
       problems.push(`${entry.name} compresses more than ${limits.maxRatio}:1`);
     }
     const root = entry.name === MANIFEST_FILE || entry.name === CHECKSUMS_FILE || entry.name === DATABASE_FILE;

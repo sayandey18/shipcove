@@ -79,6 +79,13 @@ export interface SkippedEntry {
 export const OUTSIDE_LINK_REASON =
   'it is a link to a folder or file outside the site folder, so it was left out; copy it into the site if it should be published';
 
+/** Reasons the builder leaves out of its summary of skipped files (they are expected and numerous). */
+export const DEVELOPMENT_FOLDER_REASON = 'development folder';
+export const LOG_FILE_REASON = 'log or system file';
+const RECEIVER_KEPT_REASON = 'the production copy of Shipcove is always kept';
+const STUDIO_HELPER_REASON = 'WordPress Studio helper, not part of the site';
+const IGNORED_REASON = 'excluded by .deployignore or Shipcove settings';
+
 export interface CollectOptions {
   sitePath: string;
   /** Which of the deployable wp-content folders to include. Default: all that exist. */
@@ -197,7 +204,7 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
       }
       if (info.isDirectory()) {
         if (ALWAYS_SKIP_DIRS.has(name)) {
-          skipped.push({ archivePath: `${archivePath}/`, reason: 'development folder' });
+          skipped.push({ archivePath: `${archivePath}/`, reason: DEVELOPMENT_FOLDER_REASON });
           continue;
         }
         if (isRuleSkippedDir(top, archiveDir, name)) {
@@ -205,7 +212,7 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
           continue;
         }
         if (filter.ignores(`${archivePath}/`)) {
-          skipped.push({ archivePath: `${archivePath}/`, reason: 'excluded by .deployignore or Shipcove settings' });
+          skipped.push({ archivePath: `${archivePath}/`, reason: IGNORED_REASON });
           continue;
         }
         const real = await realpath(full);
@@ -221,17 +228,17 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
         continue;
       }
       if (ALWAYS_SKIP_FILES.has(name)) {
-        skipped.push({ archivePath, reason: 'log or system file' });
+        skipped.push({ archivePath, reason: LOG_FILE_REASON });
         continue;
       }
       if (top === 'mu-plugins' && archiveDir === 'wp-content/mu-plugins') {
         if (STUDIO_MU_PLUGINS.has(name)) {
-          skipped.push({ archivePath, reason: 'WordPress Studio helper, not part of the site' });
+          skipped.push({ archivePath, reason: STUDIO_HELPER_REASON });
           continue;
         }
         // wpship-*.php: the guard of WPShip Receiver, the receiver's old name.
         if (/^(shipcove|wpship)-.*\.php$/i.test(name)) {
-          skipped.push({ archivePath, reason: 'the production copy of Shipcove is always kept' });
+          skipped.push({ archivePath, reason: RECEIVER_KEPT_REASON });
           continue;
         }
       }
@@ -240,7 +247,7 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
         continue;
       }
       if (filter.ignores(archivePath)) {
-        skipped.push({ archivePath, reason: 'excluded by .deployignore or Shipcove settings' });
+        skipped.push({ archivePath, reason: IGNORED_REASON });
         continue;
       }
       await addFile(resolved, archivePath);
@@ -267,9 +274,9 @@ function isRuleSkippedDir(top: string, archiveDir: string, name: string): boolea
 }
 
 function ruleSkipReason(top: string, name: string): string {
-  if (name === 'shipcove-receiver') return 'the production copy of Shipcove is always kept';
+  if (name === 'shipcove-receiver') return RECEIVER_KEPT_REASON;
   if (name === 'wpship-receiver') return 'WPShip Receiver, the old name of the Shipcove receiver, is not deployed';
-  if (top === 'mu-plugins') return 'WordPress Studio helper, not part of the site';
+  if (top === 'mu-plugins') return STUDIO_HELPER_REASON;
   return 'excluded';
 }
 

@@ -14,7 +14,11 @@ and on pull requests:
 | Windows installer | Windows | Builds the NSIS installer with the engine bundled and its update files `latest.yml` and `.blockmap` (artifact `shipcove-windows-installer`), installs it silently, launches it and checks the engine is wired, Windows secret storage works, the app knows it was installed by the installer and a real update check against GitHub Releases ends in a known state, then uninstalls it |
 | Linux packages | Ubuntu 24.04 | Builds the `.deb` and AppImage with the engine bundled (artifact `shipcove-linux-packages`). Installs the `.deb` with Ubuntu's AppArmor restriction on user namespaces left on, so the profile the `.deb` installs is what lets the sandbox start. Launches it from `/usr/bin/shipcove` in a session with an unlocked GNOME keyring and a stand-in home folder holding Studio's `~/.studio/config.json` and a site in `~/Studio`, and checks the engine is wired, the keyring is used (not `basic_text`), the plugin ZIP is bundled and the site is listed. Removes the `.deb`. Then the same launch check for the AppImage, with the restriction off as on Fedora or Debian. Each launch also checks that the app knows how it was installed (`.deb` or AppImage) and runs a real update check against GitHub Releases. `latest-linux.yml` is kept with the packages. Screenshots in `shipcove-linux-smoke-screenshots` |
 
-Jobs for a component are skipped while that component's folder doesn't exist; the end-to-end run driven through the desktop app is its own job and is skipped until `app/` exists.
+| Website | Ubuntu | In `web/`: lint, type-check, unit tests, the Shipcove Site plugin's syntax check and tests, a build without WordPress, then Playwright and accessibility checks in Chromium, Firefox and WebKit |
+| Website with WordPress | Ubuntu | Starts the Docker WordPress with the approved content, builds against it, sends a contact message and checks that an edit in WordPress reaches the page |
+| CI passed | Ubuntu | One check that sums up every job above |
+
+A job is skipped if its component's folder is missing. The end-to-end run driven through the desktop app is its own job, `e2e-app`.
 
 ## End-to-end suite
 

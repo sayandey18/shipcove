@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { isValidId } from '../shared/validation';
+import { isPlainObject, isValidId } from '../shared/validation';
 import { DEFAULT_PREFERENCES, sanitizePreferences, type LastSelection, type Preferences } from '../shared/preferences';
 
 export interface Settings {
@@ -62,10 +62,9 @@ export class SettingsStore {
 
 /** Keeps only well-formed ids; anything else is dropped. */
 export function sanitizeSelection(raw: unknown): LastSelection {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const v = raw as Record<string, unknown>;
+  if (!isPlainObject(raw)) return {};
   return {
-    ...(isValidId(v.siteId) ? { siteId: v.siteId } : {}),
-    ...(isValidId(v.targetId) ? { targetId: v.targetId } : {}),
+    ...(isValidId(raw.siteId) ? { siteId: raw.siteId } : {}),
+    ...(isValidId(raw.targetId) ? { targetId: raw.targetId } : {}),
   };
 }

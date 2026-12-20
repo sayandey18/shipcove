@@ -7,7 +7,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
-import { Check, CircleAlert, Copy, Eye, EyeOff, Info, LoaderCircle, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, Copy, Eye, EyeOff, Info, LoaderCircle, RefreshCw, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { copyText } from '../clipboard';
 import type { AppErrorPayload } from '../../shared/types';
 import { BUTTON_SIZES, type Size } from './button-sizes';
@@ -269,6 +269,15 @@ export function Skeleton({ className = '', style }: { className?: string; style?
 
 const INPUT_BASE =
   'block h-10 w-full rounded-lg border bg-surface px-3 text-body text-ink placeholder:text-ink-4 focus:outline-2 focus:-outline-offset-1 disabled:bg-surface-2 disabled:text-ink-4';
+
+/** The spinning "still loading" line under a list of skeleton rows. */
+export function LoadingStatus({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="flex items-center justify-center gap-2 border-t border-line py-3.5 text-body text-ink-2">
+      <RefreshCw size={16} className="animate-spin text-ink-3 motion-reduce:animate-none" aria-hidden="true" /> {children}
+    </p>
+  );
+}
 
 export function Field({
   label,

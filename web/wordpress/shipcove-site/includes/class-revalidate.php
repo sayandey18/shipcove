@@ -36,28 +36,19 @@ final class Shipcove_Site_Revalidate {
 		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || 'auto-draft' === $post->post_status ) {
 			return;
 		}
-		$event = self::event_for( $post );
-		if ( $event ) {
-			self::queue( $event );
-		}
+		self::queue_post( $post );
 	}
 
 	public static function on_status( string $new_status, string $old_status, WP_Post $post ): void {
 		if ( $new_status !== $old_status && ( 'publish' === $new_status || 'publish' === $old_status ) ) {
-			$event = self::event_for( $post );
-			if ( $event ) {
-				self::queue( $event );
-			}
+			self::queue_post( $post );
 		}
 	}
 
 	public static function on_delete( int $post_id, $post = null ): void {
 		$post = $post instanceof WP_Post ? $post : get_post( $post_id );
 		if ( $post ) {
-			$event = self::event_for( $post );
-			if ( $event ) {
-				self::queue( $event );
-			}
+			self::queue_post( $post );
 		}
 	}
 
@@ -65,11 +56,16 @@ final class Shipcove_Site_Revalidate {
 		if ( 'sc_placement' === $taxonomy ) {
 			$post = get_post( $object_id );
 			if ( $post ) {
-				$event = self::event_for( $post );
-				if ( $event ) {
-					self::queue( $event );
-				}
+				self::queue_post( $post );
 			}
+		}
+	}
+
+	/** Queues the change notification for a post, if its type is one the site shows. */
+	private static function queue_post( WP_Post $post ): void {
+		$event = self::event_for( $post );
+		if ( $event ) {
+			self::queue( $event );
 		}
 	}
 

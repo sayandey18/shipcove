@@ -3,7 +3,7 @@
 export const FIELDS = ["name", "email", "topic", "message"] as const;
 export type Field = (typeof FIELDS)[number];
 
-/** Field names in the CF7 form (web/wordpress/shipcove-site/includes/class-contact-form.php). */
+/** Field names in the CF7 form (web/wordpress/shipcove-site/includes/class-contact.php). */
 export const CF7_FIELD: Record<Field, string> = {
   name: "your-name",
   email: "your-email",

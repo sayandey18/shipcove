@@ -627,7 +627,7 @@ async function writeRows(
   // first NUL byte, and WordPress content can legitimately contain one.
   const select = insertable
     .map((c) => {
-      const ident = `"${c.name.replace(/"/g, '""')}"`;
+      const ident = quoteSqliteIdentifier(c.name);
       return `CASE WHEN typeof(${ident}) = 'text' THEN CAST(${ident} AS BLOB) ELSE ${ident} END AS ${ident}`;
     })
     .join(', ');
@@ -653,13 +653,13 @@ async function writeRows(
     let page: Row[];
     try {
       page = db.all(
-        `SELECT rowid AS __shipcove_rowid, ${select} FROM "${table.name.replace(/"/g, '""')}" WHERE rowid > ? ORDER BY rowid LIMIT ${pageSize}`,
+        `SELECT rowid AS __shipcove_rowid, ${select} FROM ${quoteSqliteIdentifier(table.name)} WHERE rowid > ? ORDER BY rowid LIMIT ${pageSize}`,
         [lastRowid],
       );
     } catch (error) {
       if (first) {
         // WITHOUT ROWID table: read it in one go.
-        page = db.all(`SELECT ${select} FROM "${table.name.replace(/"/g, '""')}"`);
+        page = db.all(`SELECT ${select} FROM ${quoteSqliteIdentifier(table.name)}`);
         await emitPage(page);
         await flush();
         return total;

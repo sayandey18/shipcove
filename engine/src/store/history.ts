@@ -56,7 +56,7 @@ export class HistoryStore {
   }
 
   /**
-   * Marks entries still "running" from an earlier session (the app was closed
+   * Lists entries still "running" from an earlier session (the app was closed
    * or crashed) so the UI can offer to resume them.
    */
   async running(): Promise<HistoryEntry[]> {

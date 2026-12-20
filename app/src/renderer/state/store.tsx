@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { call, errorPayload, getApi } from '../api';
+import { hostOf } from '../format';
 import type { AppInfo, DetectResult, SettingsView } from '../../shared/ipc';
 import { DEFAULT_PREFERENCES, type Preferences } from '../../shared/preferences';
 import type { AppErrorPayload, TargetPublic } from '../../shared/types';
@@ -233,7 +234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!outcome || outcome.status !== 'succeeded' || !finishedRun) return;
     if (finishedRun.info.kind === 'deploy') showToast('good', `${finishedRun.sourceLabel ?? 'Your site'} is live`);
-    else showToast('good', `${hostLabel(finishedRun.targetLabel)} was rolled back`);
+    else showToast('good', `${hostOf(finishedRun.targetLabel)} was rolled back`);
     // Only when the outcome first arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outcome]);
@@ -342,14 +343,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
-}
-
-function hostLabel(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 }
 
 export function useStore(): Store {

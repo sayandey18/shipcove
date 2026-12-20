@@ -144,7 +144,8 @@ plugin/
   scripts/build-zip.sh   deterministic ZIP build
   tests/unit/run.php     plain-PHP unit tests (no WordPress)
   tests/wp/*.php         tests that run inside a real WordPress (via e2e)
-  tests/e2e/             older shell-driven e2e against a local WordPress
+  tests/e2e/             manual plugin-only e2e against a local WordPress (not in CI;
+                         covers rate limiting, crash and resume, preserved users)
   tools/           make-package.php, shipcove-client.php (test helpers)
 installer/         build-win.mjs, build-linux.mjs, lib/stage.mjs (shared steps),
                    electron-builder.yml, scripts/ (plugin ZIP, packaged smoke test)
@@ -184,7 +185,7 @@ repository and pass.
 cd engine
 npm ci
 npm run typecheck
-npm test            # vitest, about 86 tests
+npm test            # vitest, about 100 tests
 npm run build       # tsc → dist/ (needed by the app and e2e)
 ```
 
@@ -197,7 +198,7 @@ cd app
 npm ci
 npm run typecheck   # renderer + main/preload tsconfigs
 npm run lint        # eslint
-npm test            # vitest, about 75 tests
+npm test            # vitest, about 120 tests
 npm run build       # vite (renderer) + esbuild (main, preload)
 npm run dev         # live development
 # Launch the built app, visit every screen, save screenshots to app/screenshots/
@@ -210,7 +211,7 @@ If `npm run smoke` says Electron failed to install, run
 **Plugin**
 
 ```bash
-php plugin/tests/unit/run.php        # 229 plain-PHP unit tests
+php plugin/tests/unit/run.php        # about 250 plain-PHP unit tests
 cd plugin && composer test           # same tests; composer lint = php -l on every file
 bash plugin/scripts/build-zip.sh     # rebuild plugin/dist/shipcove-receiver-<version>.zip
 git diff --exit-code plugin/dist     # must be empty unless you changed the plugin

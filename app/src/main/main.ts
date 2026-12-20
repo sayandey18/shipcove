@@ -14,7 +14,7 @@ import { createLoginItem, LOGIN_ARG } from './login-item';
 import { detectUpdateSupport } from './update-support';
 import { UpdateService } from './updater';
 import { createUpdaterBackend } from './updater-backend';
-import { IPC, RUN_CHANNEL, UPDATE_CHANNEL } from '../shared/ipc';
+import { IPC, RUN_CHANNEL, UPDATE_CHANNEL, type WindowTheme } from '../shared/ipc';
 import type { IpcResult, RunMessage } from '../shared/types';
 
 const RENDERER_INDEX = path.join(__dirname, '..', 'renderer', 'index.html');
@@ -49,7 +49,7 @@ const TITLE_BAR = {
 const TITLE_BAR_HEIGHT = 40;
 const isMac = process.platform === 'darwin';
 
-function setWindowTheme(theme: 'light' | 'dark'): void {
+function setWindowTheme(theme: WindowTheme): void {
   nativeTheme.themeSource = theme;
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
@@ -142,7 +142,7 @@ function createWindow({ background }: { background: boolean }): BrowserWindow {
       win.hide();
     }
   });
-  void win.loadFile(RENDERER_INDEX);
+  win.loadFile(RENDERER_INDEX).catch((e: unknown) => console.error(`Could not load the app page: ${String(e)}`));
   return win;
 }
 
@@ -252,7 +252,11 @@ void app.whenReady().then(async () => {
       try {
         return { ok: true, value: await handler(...args) };
       } catch (error) {
-        return { ok: false, error: toErrorPayload(error) };
+        const payload = toErrorPayload(error);
+        // Expected failures carry a code and are shown to the user; log only the
+        // unexpected ones. The message is already scrubbed of secrets.
+        if (payload.code === 'UNEXPECTED') console.error(`[ipc] ${channel} failed: ${payload.message}`);
+        return { ok: false, error: payload };
       }
     });
   }

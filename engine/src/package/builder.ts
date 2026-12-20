@@ -3,14 +3,14 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ShipcoveError, throwIfAborted } from '../errors';
-import { EventBus, type EngineEvent } from '../events';
+import { EventBus, withEvents, type EngineEvent } from '../events';
 import { checkAndCleanDump } from '../db/dump';
 import { inspectSite, studioPhpVersionFor, type DetectOptions, type StudioSite } from '../studio/detect';
 import { exportDatabase, type DbExportStrategy } from '../studio/export-db';
 import { readSiteUrls } from '../studio/site-url';
 import type { LocateCliOptions } from '../studio/cli';
 import { GENERATOR } from '../version';
-import { collectWpContent, DEPLOYED_DIRS, type SkippedEntry } from './files';
+import { collectWpContent, DEPLOYED_DIRS, DEVELOPMENT_FOLDER_REASON, LOG_FILE_REASON, type SkippedEntry } from './files';
 import {
   CHECKSUMS_FILE,
   DATABASE_FILE,
@@ -21,7 +21,7 @@ import {
   versionOrUndefined,
   type PackageManifest,
 } from './manifest';
-import { DEFAULT_LIMITS, RATIO_CHECK_MIN_BYTES, verifyPackage, type PackageLimits } from './verify';
+import { DEFAULT_LIMITS, exceedsRatio, verifyPackage, type PackageLimits } from './verify';
 import { listZip, writeZip, type ZipFileInput } from './zip';
 
 export interface BuildPackageOptions {
@@ -62,13 +62,7 @@ export interface BuiltPackage {
 }
 
 export async function buildPackage(options: BuildPackageOptions): Promise<BuiltPackage> {
-  const bus = options.bus ?? new EventBus();
-  const unsubscribe = options.onEvent ? bus.on(options.onEvent) : undefined;
-  try {
-    return await build(options, bus);
-  } finally {
-    unsubscribe?.();
-  }
+  return withEvents(options, (bus) => build(options, bus));
 }
 
 async function build(options: BuildPackageOptions, bus: EventBus): Promise<BuiltPackage> {
@@ -161,7 +155,7 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       const message = `Skipped ${s.archivePath}: ${s.reason}.`;
       warnings.push(message);
     }
-    for (const s of collected.skipped.filter((x) => !x.warn && !/development folder|log or system file/.test(x.reason)).slice(0, 50)) {
+    for (const s of collected.skipped.filter((x) => !x.warn && x.reason !== DEVELOPMENT_FOLDER_REASON && x.reason !== LOG_FILE_REASON).slice(0, 50)) {
       bus.log('debug', `Skipped ${s.archivePath}: ${s.reason}`, 'collect-files');
     }
     const entryCount = collected.files.length + 3;
@@ -238,8 +232,7 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     // compression instead, which the guard accepts; the package just gets bigger.
     const tooCompressible = new Set(
       (await listZip(outFile))
-        .filter((e) => e.uncompressedSize > RATIO_CHECK_MIN_BYTES && e.compressedSize > 0
-          && e.uncompressedSize / e.compressedSize > limits.maxRatio)
+        .filter((e) => exceedsRatio(e, limits.maxRatio))
         .map((e) => e.name),
     );
     if (tooCompressible.size > 0) {
