@@ -15,8 +15,10 @@ and merges every pull request by hand.
 | **Claude security review** | The change itself, read against the project's own security rules in [`.github/security-review/instructions.txt`](../.github/security-review/instructions.txt) | It reports any possible security problem (listed in a comment on the pull request), or it could not finish |
 | **Security passed** | Sums up the four jobs above | Any of them fails |
 
-CI also gets one summary check, **CI passed**, which is green only when all
-14 CI jobs passed.
+CI also gets one summary check, **CI passed**, which is green only when every
+CI job passed, including **Dependency policy** (packages only from the npm
+registry, no unapproved install scripts, complete dependency trees, and no
+change to `overrides` from Dependabot).
 
 The scanners only fail on what a pull request **adds**, so problems that were
 already in `main` don't block new work. CodeQL and OSV-Scanner list what they

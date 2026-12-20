@@ -272,6 +272,11 @@ and `shipcove/**` branches:
 - **Website with WordPress**: starts the Docker WordPress with the approved
   content, builds against it, sends a contact message and checks that an edit
   in WordPress reaches the page.
+- **Dependency policy**: in `web/`, `app/` and `engine/`, every package comes
+  from the npm registry, no package runs an install script without an
+  `allowScripts` decision, and `npm ls --all` finds a complete tree. On
+  Dependabot pull requests it also fails if `overrides`, `allowScripts` or
+  `engines` changed (`.github/scripts/check-dependency-policy.mjs`).
 - **CI passed**: one check that sums up every job above. If you add a CI job,
   add it to that job's `needs`.
 

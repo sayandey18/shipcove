@@ -526,12 +526,45 @@ jobs:
           path: web/playwright-report/
           if-no-files-found: ignore
 
+  # Dependency rules every pull request must keep (scripts/check-dependency-policy.mjs):
+  # lockfiles only from the npm registry, no install script without an
+  # allowScripts decision, complete dependency trees, and on Dependabot pull
+  # requests no change to overrides, allowScripts or engines.
+  dependency-policy:
+    name: Dependency policy
+    needs: detect
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Base branch package.json files (Dependabot pull requests only)
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          for f in web/package.json app/package.json engine/package.json; do
+            mkdir -p "../base/$(dirname "$f")"
+            git show "origin/$BASE_REF:$f" > "../base/$f"
+          done
+      - name: Registry-only lockfiles, approved install scripts, overrides kept
+        run: |
+          if [ -d ../base ]; then BASE=(--base ../base); else BASE=(); fi
+          node .github/scripts/check-dependency-policy.mjs "${BASE[@]}" web app engine
+      - name: Every dependency tree is complete (npm ls --all)
+        run: |
+          for d in engine web app; do
+            (cd "$d" && npm ci --ignore-scripts --no-audit --no-fund && npm ls --all > /dev/null) || exit 1
+          done
+
   # One check that sums up every job above. The "Protect main" ruleset on
   # GitHub requires this name, so keep it when jobs are added: list every new
   # job under "needs".
   ci-passed:
     name: CI passed
-    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages, web, web-wordpress]
+    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages, web, web-wordpress, dependency-policy]
     if: always()
     runs-on: ubuntu-latest
     steps:
