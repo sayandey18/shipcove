@@ -8,6 +8,10 @@
 #   fails on any new finding.
 # - Dependency review (OSV-Scanner) fails when a pull request adds a package
 #   version with a known vulnerability.
+# - Known vulnerabilities on main (OSV-Scanner) scans every lockfile on main on
+#   each push, every Monday and when run by hand, and fails when any package
+#   there has a known vulnerability, so a newly published advisory shows up
+#   even when no pull request touches that package.
 # - Claude security review reads the change the way a security reviewer would.
 #   It runs only once the ANTHROPIC_API_KEY repository secret exists, and only
 #   for pull requests from branches of this repository.
@@ -83,8 +87,8 @@ jobs:
             semgrep scan "${args[@]}"
           fi
 
-  # OSV-Scanner scans the lockfiles (app/ and engine/package-lock.json) on main
-  # and on the pull request and fails if the pull request adds a package
+  # OSV-Scanner scans the lockfiles (web/, app/ and engine/package-lock.json) on
+  # main and on the pull request and fails if the pull request adds a package
   # version with a known vulnerability. It needs no repository setting
   # (GitHub's own dependency review needs the Dependency graph switched on).
   dependency-review:
@@ -95,6 +99,21 @@ jobs:
       contents: read
       security-events: write
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+
+  # The same scanner on main itself: on pushes to main, on the Monday schedule
+  # and by hand. It fails the run when any package in any lockfile has a known
+  # vulnerability (fail-on-vuln is on by default at this version) and lists the
+  # findings on the Security tab. A failed scheduled run is emailed by GitHub.
+  # It never runs on pull requests, so it can't block one; "Dependency review"
+  # does that job there.
+  osv-main:
+    name: Known vulnerabilities on main (OSV)
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
 
   claude-review:
     name: Claude security review
