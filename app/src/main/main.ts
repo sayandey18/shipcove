@@ -9,6 +9,7 @@ import { RunManager } from './run-manager';
 import { migrateLegacyUserData } from './legacy-migration';
 import { hardenApp, isTrustedSender } from './security';
 import { SettingsStore } from './settings-store';
+import { runStartup } from './startup';
 import { TargetsStore } from './targets-store';
 import { createLoginItem, LOGIN_ARG } from './login-item';
 import { detectUpdateSupport } from './update-support';
@@ -151,7 +152,15 @@ app.on('before-quit', () => {
   quitting = true;
 });
 
-void app.whenReady().then(async () => {
+void app.whenReady().then(() =>
+  runStartup(start, {
+    showErrorBox: (title, content) => dialog.showErrorBox(title, content),
+    log: (line) => console.error(line),
+    exit: (code) => app.exit(code),
+  }),
+);
+
+async function start(): Promise<void> {
   const userData = app.getPath('userData');
   const toPage = (channel: string, payload: unknown) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
@@ -266,7 +275,7 @@ void app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow({ background: false });
   });
-});
+}
 
 app.on('window-all-closed', () => {
   // With the tray on, Shipcove keeps running until it's quit from the tray menu.
