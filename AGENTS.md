@@ -371,7 +371,7 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 ## Testing expectations
 
 - Unit-test pure logic where it lives. Handlers in `app/src/main/handlers.ts`
-  are plain functions so they can be tested without Electron (`app/test/fakes.ts`).
+  are plain functions so they can be tested without Electron (`app/test/helpers.ts`).
 - A bug fix comes with a test that failed before the fix.
 - Anything that touches deploy, rollback, maintenance, storage, URL
   replacement or permalinks needs an e2e check (`e2e/run.mjs` or a

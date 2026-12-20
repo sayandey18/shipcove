@@ -1,12 +1,11 @@
-// electron-updater still requires the deprecated lodash.isequal; package.json
-// "overrides" swaps in shims/lodash.isequal. These tests check that the swap is
-// what electron-updater actually loads, that it compares the way lodash did for
-// update details, and that a downloaded update is still recognised.
+// electron-updater 6 still requires the deprecated lodash.isequal. package.json
+// "overrides" installs fast-deep-equal under that name instead. These tests
+// check that electron-updater loads it, that it compares update details the
+// way lodash did, and that a downloaded update is still recognised.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const req = createRequire(import.meta.url);
@@ -21,9 +20,10 @@ const updateInfo = () => ({
   releaseDate: '2026-12-01T10:00:00.000Z',
 });
 
-describe('lodash.isequal stand-in', () => {
-  it('is the copy electron-updater loads', () => {
-    expect(fromUpdater.resolve('lodash.isequal')).toBe(fileURLToPath(new URL('../shims/lodash.isequal/index.js', import.meta.url)));
+describe('lodash.isequal replacement', () => {
+  it('is fast-deep-equal, as electron-updater loads it', () => {
+    const entry = fromUpdater.resolve('lodash.isequal');
+    expect((fromUpdater(path.join(path.dirname(entry), 'package.json')) as { name: string }).name).toBe('fast-deep-equal');
   });
 
   it('compares update details by value, like lodash', () => {
@@ -40,7 +40,7 @@ describe('lodash.isequal stand-in', () => {
   });
 });
 
-describe('electron-updater with the stand-in', () => {
+describe('electron-updater with the replacement', () => {
   let dir: string;
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'shipcove-isequal-'));

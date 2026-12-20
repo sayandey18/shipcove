@@ -22,12 +22,6 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    // CommonJS stand-ins for deprecated packages (see package.json "overrides").
-    files: ['shims/**/*.js'],
-    languageOptions: { sourceType: 'commonjs', globals: globals.node },
-    rules: { '@typescript-eslint/no-require-imports': 'off' },
-  },
-  {
     files: ['scripts/smoke.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

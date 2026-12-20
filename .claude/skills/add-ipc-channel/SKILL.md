@@ -40,7 +40,7 @@ shape: one channel, one function, one handler.
 4. **Use it** in the renderer through `call(getApi().myThing(arg))` from
    `app/src/renderer/api.ts`, and show failures with `ErrorBox`.
 5. **Test it** in `app/test/handlers.test.ts` with the fakes in
-   `app/test/fakes.ts`: the happy path, each invalid argument, and that no
+   `app/test/helpers.ts`: the happy path, each invalid argument, and that no
    secret appears in the result or error.
 6. **Check**:
    ```bash

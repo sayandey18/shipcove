@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasErrors, isValidId, liveTargetErrors, normaliseProductionUrl, parseConnectionString, validateTargetInput } from '../src/shared/validation';
-import { SECRET } from './fakes';
+import { SECRET } from './helpers';
 
 describe('normaliseProductionUrl', () => {
   it('accepts https and strips trailing slashes', () => {
