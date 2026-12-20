@@ -13,7 +13,6 @@ export const APP = path.join(ROOT, 'app');
 export const STAGING = path.join(ROOT, 'installer', '.staging');
 export const OUT = path.join(ROOT, 'dist-installer');
 export const BUILDER_CONFIG = path.join(ROOT, 'installer', 'electron-builder.yml');
-const ELECTRON_BUILDER_VERSION = '26.18.0';
 const isWin = process.platform === 'win32';
 
 export function sh(cmd, argv, cwd) {
@@ -91,7 +90,10 @@ export function stageApp({ skipInstall = false } = {}) {
 
 /** Step 4: electron-builder with the given config and platform arguments. */
 export function runElectronBuilder(config, platformArgs) {
+  // electron-builder is an exact devDependency of the app, so its version and
+  // everything it pulls in come from app/package-lock.json. Never fall back to
+  // npx: that would build the installers with packages no lockfile pins.
   const localBuilder = path.join(APP, 'node_modules', '.bin', isWin ? 'electron-builder.cmd' : 'electron-builder');
-  const builder = fs.existsSync(localBuilder) ? [localBuilder] : ['npx', '--yes', `electron-builder@${ELECTRON_BUILDER_VERSION}`];
-  sh(builder[0], [...builder.slice(1), '--projectDir', APP, '--config', config, ...platformArgs, '--publish', 'never'], ROOT);
+  if (!fs.existsSync(localBuilder)) fail(`electron-builder not found at ${localBuilder}; run npm ci in app/ (or build without --skip-install).`);
+  sh(localBuilder, ['--projectDir', APP, '--config', config, ...platformArgs, '--publish', 'never'], ROOT);
 }

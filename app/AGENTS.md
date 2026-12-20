@@ -61,6 +61,16 @@ other than the app's own page.
 - `allowScripts` in `package.json` lists the dependencies whose install
   scripts npm 11 and later may run (only `esbuild`). If a new dependency needs
   one, review it and add it with `npm install-scripts approve <name>`.
+  `electron-winstaller` is denied (`false`): it comes with electron-builder for
+  Squirrel installers, which Shipcove does not build (Windows uses NSIS).
+- electron-builder is an exact devDependency (`26.18.0`), so the tool that
+  builds the installers and the update files, and everything it pulls in, is
+  pinned by `package-lock.json` and seen by the security checks.
+  `installer/lib/stage.mjs` uses this copy and stops if it is missing; it never
+  downloads one with npx. Change its version only on purpose, together with
+  electron-updater, and check the installer, Linux package and update tests.
+  It is a build tool: electron-builder leaves devDependencies out of the
+  packaged app.
 
 ## Checks
 
