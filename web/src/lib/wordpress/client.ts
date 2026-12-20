@@ -10,7 +10,7 @@ import { rerenderingLivePage } from "../live-page";
  * cache tags that the revalidation webhook clears.
  */
 
-export class WordPressAPIError extends Error {
+class WordPressAPIError extends Error {
   constructor(
     message: string,
     readonly status: number,
@@ -21,7 +21,7 @@ export class WordPressAPIError extends Error {
   }
 }
 
-export class WordPressNotConfiguredError extends Error {
+class WordPressNotConfiguredError extends Error {
   constructor() {
     super("WORDPRESS_URL is not set");
     this.name = "WordPressNotConfiguredError";
@@ -37,10 +37,10 @@ export type FetchOptions = {
   timeoutMs?: number;
 };
 
-export const DEFAULT_REVALIDATE = 3600;
+const DEFAULT_REVALIDATE = 3600;
 const USER_AGENT = "Shipcove-Website/1.0 (+https://github.com/sayandey18/shipcove)";
 
-export function wpUrl(path: string, query: Record<string, string | number | undefined> = {}): string {
+function wpUrl(path: string, query: Record<string, string | number | undefined> = {}): string {
   const base = env().wordpressUrl;
   if (!base) throw new WordPressNotConfiguredError();
   const url = new URL(`${base}/wp-json/${path.replace(/^\/+/, "")}`);
@@ -48,7 +48,7 @@ export function wpUrl(path: string, query: Record<string, string | number | unde
   return url.toString();
 }
 
-export async function wpFetch<T = unknown>(
+async function wpFetch<T = unknown>(
   path: string,
   query: Record<string, string | number | undefined>,
   opts: FetchOptions,

@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { env } from "@/lib/env";
 import { looksAutomated, readValues, submitToCf7, validate } from "@/lib/contact";
-import type { ContactState } from "@/lib/contact-shared";
+import { emptyValues, type ContactState } from "@/lib/contact-shared";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { getContactContent, getSettings } from "@/lib/wordpress/queries";
 
@@ -22,7 +22,7 @@ export async function sendContact(_prev: ContactState, form: FormData): Promise<
   if (!checked.ok) return { status: "invalid", errors: checked.errors, values };
 
   // Bots get a normal-looking answer and their message is dropped.
-  if (looksAutomated(form)) return { status: "sent", errors: {}, values: { name: "", email: "", topic: "", message: "" } };
+  if (looksAutomated(form)) return { status: "sent", errors: {}, values: emptyValues };
 
   const h = await headers();
   const ip = visitorIp(h);

@@ -27,7 +27,8 @@ export async function GET(request: Request) {
   const slug = url.searchParams.get("slug") ?? "";
   const check = verify(secret, url.searchParams.get("ts"), url.searchParams.get("sig"), slug, undefined, 3600);
   if (!check.ok) return new Response("This preview link is not valid or has expired. Open the preview again from WordPress.", { status: 401 });
-  const path = PATHS[slug as keyof typeof PATHS] ?? "/";
+  // Own keys only, so a slug such as "toString" can't pick up an inherited value.
+  const path = Object.hasOwn(PATHS, slug) ? PATHS[slug as keyof typeof PATHS] : "/";
   (await draftMode()).enable();
   redirect(path);
 }

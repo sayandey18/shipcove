@@ -103,8 +103,10 @@ export async function getLatestRelease(): Promise<Release> {
       try {
         const sumsRes = await fetch(release.assets.sums.url, { ...opts, headers: { "User-Agent": "Shipcove-Website" } });
         if (sumsRes.ok) release = toRelease(raw, parseSha256Sums(await sumsRes.text())) ?? release;
-      } catch {
+        else console.warn(`[github] checksums not shown: GitHub answered ${sumsRes.status}`);
+      } catch (err) {
         // Checksums are a nice extra; the links work without them.
+        console.warn(`[github] checksums not shown: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     return release;

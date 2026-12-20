@@ -61,7 +61,7 @@ final class Shipcove_Site_Admin {
 			foreach ( (array) ( $row['events'] ?? array() ) as $event ) {
 				$what[] = trim( ( $event['type'] ?? '' ) . ' ' . ( $event['slug'] ?? '' ) . ' ' . implode( ', ', (array) ( $event['placements'] ?? array() ) ) );
 			}
-			$result = ! empty( $row['ok'] ) ? 'Delivered (' . (int) $row['status'] . ')' : 'Failed, try ' . (int) ( $row['attempt'] ?? 1 ) . ': ' . ( $row['status'] ? (int) $row['status'] . ' ' : '' ) . ( $row['message'] ?? '' );
+			$result = ! empty( $row['ok'] ) ? 'Delivered (' . (int) $row['status'] . ')' : 'Failed, try ' . (int) ( $row['attempt'] ?? 1 ) . ': ' . ( ! empty( $row['status'] ) ? (int) $row['status'] . ' ' : '' ) . ( $row['message'] ?? '' );
 			echo '<tr><td>' . esc_html( wp_date( 'Y-m-d H:i:s', (int) ( $row['time'] ?? 0 ) ) ) . '</td><td>' . esc_html( implode( '; ', $what ) ) . '</td><td>' . esc_html( $result ) . '</td></tr>';
 		}
 		echo '</tbody></table></div>';

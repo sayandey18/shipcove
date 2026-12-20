@@ -5,7 +5,6 @@
  * file is out of date. Not part of the website bundle.
  */
 import { defaultAbout, defaultContact, defaultDownload, defaultHome, defaultMenus, defaultPrivacy, defaultSettings } from "./defaults";
-import type { Card } from "./types";
 
 /** Plain text lists become SCF repeater rows: [{ text }]. */
 const rows = (list: string[]) => list.map((text) => ({ text }));
@@ -26,8 +25,6 @@ function toBlocks(html: string): string {
   }
   return out.join("\n\n");
 }
-
-const card = (c: Card) => ({ ...c });
 
 export function buildSeed() {
   const { features, steps, security_items, faqs, ...home } = defaultHome;
@@ -54,13 +51,13 @@ export function buildSeed() {
       privacy: { title: "Privacy", content: toBlocks(body_html), fields: { ...privacy, in_short: rows(privacy.in_short) } },
     },
     cards: {
-      "home-features": features.map(card),
-      "home-steps": steps.map(card),
-      "home-security": security_items.map(card),
-      "download-builds": builds.map(card),
-      "about-promises": promises.map(card),
-      "contact-ways": ways.map(card),
-      "privacy-storage": storage.map(card),
+      "home-features": features,
+      "home-steps": steps,
+      "home-security": security_items,
+      "download-builds": builds,
+      "about-promises": promises,
+      "contact-ways": ways,
+      "privacy-storage": storage,
     },
     faqs,
     people,
