@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronDown, CircleAlert, Download, ExternalLink, Folder, FolderMinus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
-import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton } from '../components/ui';
+import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, LoadingStatus, Modal, PageHeader, Skeleton } from '../components/ui';
 import { useStore } from '../state/store';
 import { siteLockReason } from '../state/run';
 import { SiteAvatar } from '../components/SiteAvatar';
@@ -230,9 +230,7 @@ function LoadingList() {
           </li>
         ))}
       </ul>
-      <p role="status" className="flex items-center justify-center gap-2 border-t border-line py-3.5 text-body text-ink-2">
-        <RefreshCw size={16} className="animate-spin text-ink-3 motion-reduce:animate-none" aria-hidden="true" /> Looking for Studio sites…
-      </p>
+      <LoadingStatus>Looking for Studio sites…</LoadingStatus>
     </Card>
   );
 }

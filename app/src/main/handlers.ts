@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { AppError, registerSecret, toErrorPayload } from './errors';
-import { isValidId, LIMITS } from '../shared/validation';
-import type { AppInfo, ClipboardConnection, DetectResult, SettingsView } from '../shared/ipc';
+import { isPlainObject, isValidId, LIMITS } from '../shared/validation';
+import type { AppInfo, ClipboardConnection, DetectResult, SettingsView, WindowTheme } from '../shared/ipc';
 import { parsePreferenceChange, type Preferences } from '../shared/preferences';
 import type { UpdateState } from '../shared/updates';
 import { IPC } from '../shared/ipc';
@@ -28,7 +28,7 @@ export interface HandlerDeps {
   /** Opens a native save dialog; null when cancelled. */
   pickSaveFile: (defaultName: string) => Promise<string | null>;
   /** Colours the window's title bar for the app's light or dark theme. */
-  setWindowTheme: (theme: 'light' | 'dark') => void;
+  setWindowTheme: (theme: WindowTheme) => void;
   /** The clipboard's plain text. */
   readClipboardText: () => string | Promise<string>;
   /** App updates (main/updater.ts). */
@@ -248,12 +248,11 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
     },
 
     [IPC.settingsRememberSelection]: async (raw) => {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AppError('INVALID_INPUT', 'Invalid selection.');
-      const v = raw as Record<string, unknown>;
-      for (const key of Object.keys(v))
-        if ((key !== 'siteId' && key !== 'targetId') || (v[key] !== undefined && !isValidId(v[key])))
+      if (!isPlainObject(raw)) throw new AppError('INVALID_INPUT', 'Invalid selection.');
+      for (const key of Object.keys(raw))
+        if ((key !== 'siteId' && key !== 'targetId') || (raw[key] !== undefined && !isValidId(raw[key])))
           throw new AppError('INVALID_INPUT', 'Invalid selection.');
-      const selection = sanitizeSelection(v);
+      const selection = sanitizeSelection(raw);
       const current = await deps.settings.get();
       if (!current.preferences.rememberLastSelection) return true;
       if (current.lastSelection.siteId === selection.siteId && current.lastSelection.targetId === selection.targetId) return true;

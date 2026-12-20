@@ -3,6 +3,8 @@
  * main/settings-store.ts); the renderer reads and changes them over IPC.
  */
 
+import { isPlainObject } from './validation';
+
 export type ThemePreference = 'system' | 'light' | 'dark';
 
 export interface Preferences {
@@ -54,10 +56,9 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 /** Preferences read from disk: every missing or wrong value falls back to its default. */
 export function sanitizePreferences(raw: unknown): Preferences {
   const out: Preferences = { ...DEFAULT_PREFERENCES };
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  const v = raw as Record<string, unknown>;
-  if (isThemePreference(v.theme)) out.theme = v.theme;
-  for (const key of BOOLEAN_KEYS) if (typeof v[key] === 'boolean') out[key] = v[key];
+  if (!isPlainObject(raw)) return out;
+  if (isThemePreference(raw.theme)) out.theme = raw.theme;
+  for (const key of BOOLEAN_KEYS) if (typeof raw[key] === 'boolean') out[key] = raw[key];
   return out;
 }
 
@@ -66,8 +67,8 @@ export function sanitizePreferences(raw: unknown): Preferences {
  * change invalid (null), so nothing half-applies.
  */
 export function parsePreferenceChange(raw: unknown): Partial<Preferences> | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const entries = Object.entries(raw as Record<string, unknown>);
+  if (!isPlainObject(raw)) return null;
+  const entries = Object.entries(raw);
   if (entries.length === 0 || entries.length > 10) return null;
   const change: Partial<Preferences> = {};
   for (const [key, value] of entries) {

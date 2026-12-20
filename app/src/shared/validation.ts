@@ -72,6 +72,11 @@ export function hasErrors(errors: FieldErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
+/** A JSON object (not null, not an array) whose keys can be read safely. */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
 /** Ids we hand out are UUIDs; anything else coming over IPC is rejected. */
 export function isValidId(id: unknown): id is string {
   return typeof id === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(id);

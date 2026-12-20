@@ -44,7 +44,7 @@ export class RunManager {
     this.active = { info, controller, targetId };
 
     const onEvent: EventSink = (event) => {
-      this.send({ runId: info.runId, kind: 'event', event: sanitiseEvent(event) });
+      this.send({ runId: info.runId, kind: 'event', event: sanitizeEvent(event) });
     };
 
     // Defer so the caller gets RunStarted back before the first event arrives.
@@ -91,7 +91,7 @@ function clip(text: string): string {
 }
 
 /** Engine events go to the renderer; scrub secrets and cap sizes on the way. */
-export function sanitiseEvent(event: EngineEvent): EngineEvent {
+export function sanitizeEvent(event: EngineEvent): EngineEvent {
   switch (event.type) {
     case 'log':
       return { ...event, message: clip(event.message) };

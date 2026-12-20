@@ -3,7 +3,7 @@ import { ArrowRight, ChevronDown, Clock, Copy, RefreshCw, Server, Undo2, Upload 
 import { call, errorPayload, getApi } from '../api';
 import { copyText } from '../clipboard';
 import { RunPanel } from '../components/RunPanel';
-import { Badge, Button, Callout, Card, EmptyState, ErrorBox, IconButton, KeyValue, Modal, PageHeader, PickMenu, Skeleton, Tooltip, type PickItem, type Tone } from '../components/ui';
+import { Badge, Button, Callout, Card, EmptyState, ErrorBox, IconButton, KeyValue, LoadingStatus, Modal, PageHeader, PickMenu, Skeleton, Tooltip, type PickItem, type Tone } from '../components/ui';
 import { formatLongDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
@@ -368,9 +368,7 @@ function LoadingHistory() {
           </li>
         ))}
       </ul>
-      <p role="status" className="flex items-center justify-center gap-2 border-t border-line py-3.5 text-body text-ink-2">
-        <RefreshCw size={16} className="animate-spin text-ink-3 motion-reduce:animate-none" aria-hidden="true" /> Loading history from the server…
-      </p>
+      <LoadingStatus>Loading history from the server…</LoadingStatus>
     </Card>
   );
 }

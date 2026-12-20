@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import type { WindowTheme } from '../shared/ipc';
 import type { ThemePreference } from '../shared/preferences';
 
-export type Theme = 'light' | 'dark';
+export type Theme = WindowTheme;
 
 /**
  * The theme choice is saved in settings.json by the main process (Settings ›
