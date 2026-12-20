@@ -30,20 +30,34 @@ export class SettingsStore {
 
   async get(): Promise<Settings> {
     if (this.cache) return this.cache;
+    let raw: string;
     try {
-      const parsed = JSON.parse(await fs.readFile(this.file, 'utf8')) as Record<string, unknown>;
-      const saved = !!parsed.preferences && typeof parsed.preferences === 'object' && !Array.isArray(parsed.preferences);
-      this.cache = {
-        manualSitePaths: Array.isArray(parsed.manualSitePaths)
-          ? parsed.manualSitePaths.filter((p): p is string => typeof p === 'string')
-          : [],
-        preferences: sanitizePreferences(parsed.preferences),
-        preferencesSaved: saved,
-        lastSelection: sanitizeSelection(parsed.lastSelection),
-      };
+      raw = await fs.readFile(this.file, 'utf8');
     } catch {
       this.cache = defaults();
+      return this.cache;
     }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = undefined;
+    }
+    if (!isPlainObject(parsed)) {
+      // Keep the unreadable file for inspection rather than overwriting it silently, as TargetsStore does.
+      await fs.rename(this.file, `${this.file}.corrupt-${Date.now()}`).catch(() => undefined);
+      this.cache = defaults();
+      return this.cache;
+    }
+    const saved = isPlainObject(parsed.preferences);
+    this.cache = {
+      manualSitePaths: Array.isArray(parsed.manualSitePaths)
+        ? parsed.manualSitePaths.filter((p): p is string => typeof p === 'string')
+        : [],
+      preferences: sanitizePreferences(parsed.preferences),
+      preferencesSaved: saved,
+      lastSelection: sanitizeSelection(parsed.lastSelection),
+    };
     return this.cache;
   }
 

@@ -1,4 +1,4 @@
-import { createWriteStream, existsSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, statSync, type WriteStream } from 'node:fs';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -102,15 +102,17 @@ export async function convertSqliteToMysql(options: ConvertOptions): Promise<Con
   }
 
   let db: SqliteDb | undefined;
+  let out: WriteStream | undefined;
   try {
     db = await openSqlite(copy);
     const driverVersion = readDriverVersion(db);
     const tables = loadSchema(db, options.tablePrefix, options.onWarning);
-    const out = createWriteStream(options.outFile, { encoding: 'utf8' });
+    const stream = createWriteStream(options.outFile, { encoding: 'utf8' });
+    out = stream;
     let bytes = 0;
     const write = async (text: string) => {
       bytes += Buffer.byteLength(text, 'utf8');
-      if (!out.write(text)) await once(out, 'drain');
+      if (!stream.write(text)) await once(stream, 'drain');
     };
 
     await write(
@@ -140,8 +142,8 @@ export async function convertSqliteToMysql(options: ConvertOptions): Promise<Con
     }
 
     await write(`\n-- Dump completed on ${new Date().toISOString()}\n`);
-    out.end();
-    await once(out, 'finish');
+    stream.end();
+    await once(stream, 'finish');
     return { tables: summary, bytes, driverVersion, reader: db.driver };
   } catch (error) {
     if (error instanceof ShipcoveError) throw error;
@@ -149,6 +151,11 @@ export async function convertSqliteToMysql(options: ConvertOptions): Promise<Con
       cause: error,
     });
   } finally {
+    // A conversion that stopped part way must not leave the output file open.
+    if (out && !out.closed) {
+      const closing = out;
+      await new Promise<void>((resolve) => closing.once('close', () => resolve()).destroy());
+    }
     db?.close();
     await rm(tmp, { recursive: true, force: true });
   }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import yazl from 'yazl';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildPackage, type BuiltPackage } from '../src/package/builder';
-import { collectWpContent } from '../src/package/files';
+import { collectWpContent, isInside } from '../src/package/files';
 import { validateManifest } from '../src/package/manifest';
 import { verifyPackage } from '../src/package/verify';
 import { listZip } from '../src/package/zip';
@@ -233,6 +233,32 @@ describe('building a package from a Studio site', () => {
     } finally {
       await rm(copy, { recursive: true, force: true });
       await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('counts a name that only starts with two dots, like ..notes, as inside the site', () => {
+    const root = path.join(os.tmpdir(), 'site');
+    expect(isInside(root, path.join(root, '..notes'))).toBe(true);
+    expect(isInside(root, path.join(root, '...', 'file.txt'))).toBe(true);
+    expect(isInside(root, root)).toBe(true);
+    expect(isInside(root, path.dirname(root))).toBe(false);
+    expect(isInside(root, path.join(path.dirname(root), 'other', 'file.txt'))).toBe(false);
+    expect(isInside(root, path.join(path.dirname(root), 'site-copy'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('follows a link to a site folder whose name starts with two dots', async () => {
+    const copy = await makeStudioSite();
+    try {
+      await mkdir(path.join(copy, '..shared'));
+      await writeFile(path.join(copy, '..shared', 'notes.txt'), 'part of the site');
+      const uploads = path.join(copy, 'wp-content/uploads');
+      await mkdir(uploads, { recursive: true });
+      await symlink(path.join(copy, '..shared'), path.join(uploads, 'shared'));
+      const result = await collectWpContent({ sitePath: copy });
+      expect(result.files.map((f) => f.archivePath)).toContain('wp-content/uploads/shared/notes.txt');
+      expect(result.skipped.filter((x) => x.warn).map((x) => x.archivePath)).not.toContain('wp-content/uploads/shared/');
+    } finally {
+      await rm(copy, { recursive: true, force: true });
     }
   });
 

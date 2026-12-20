@@ -135,7 +135,8 @@ async function main(argv: string[]): Promise<number> {
       if (values.json) {
         console.log(JSON.stringify(detected, null, 2));
       } else if (detected.sites.length === 0) {
-        console.log(`No Studio sites found. Looked in:\n  ${detected.searched.join('\n  ')}`);
+        const looked = detected.searched.map((s) => `${s.file}${s.found ? '' : ' (not found)'}${s.note ? ` (${s.note})` : ''}`);
+        console.log(`No Studio sites found. Looked in:\n  ${looked.join('\n  ')}`);
       } else {
         for (const site of detected.sites) console.log(`${site.name}\t${site.localUrl ?? ''}\t${site.path}`);
       }
