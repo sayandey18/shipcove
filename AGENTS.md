@@ -302,6 +302,10 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
   commit, checks the plugin ZIP checksum against the committed `.sha256`,
   writes `SHA256SUMS`, creates the release (a pre-release by default), then
   downloads every asset again and verifies the checksums.
+- **Dry run** (`dry_run` input): every check on the CI files, no tag, nothing
+  published. Run it after updating electron-builder, electron-updater or the
+  actions the Release workflow uses, and before a release with dependency
+  updates.
 - Never release without the owner asking for it.
 
 ## Rules that must not be broken

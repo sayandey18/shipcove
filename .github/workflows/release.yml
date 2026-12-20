@@ -7,6 +7,12 @@
 # receiver plugin ZIP from the successful CI run on the same commit, checks
 # them, writes SHA256SUMS, creates the tag on that commit and publishes the
 # release with the notes in docs/release-notes/<tag>.md.
+#
+# "Dry run" does every check above and stops before the tag: nothing is
+# created or published. Use it after updating the actions this workflow uses,
+# electron-builder or electron-updater, and before a release that includes
+# dependency updates. In a dry run the tag may be one that already exists
+# (the current version), so the tag and release existence checks are skipped.
 name: Release
 
 on:
@@ -19,6 +25,10 @@ on:
         description: "Mark the release as a pre-release"
         type: boolean
         default: true
+      dry_run:
+        description: "Dry run: run every check, create no tag and publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,6 +46,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,11 +65,15 @@ jobs:
           [ -n "$PLUGIN_VERSION" ] || { echo "::error::Plugin version not found"; exit 1; }
           [ -f "plugin/dist/shipcove-receiver-$PLUGIN_VERSION.zip.sha256" ] || { echo "::error::Missing plugin/dist/shipcove-receiver-$PLUGIN_VERSION.zip.sha256"; exit 1; }
           [ -f "docs/release-notes/$TAG.md" ] || { echo "::error::Missing docs/release-notes/$TAG.md"; exit 1; }
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            echo "::error::Tag $TAG already exists"; exit 1
-          fi
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /dev/null 2>&1; then
-            echo "::error::A release for $TAG already exists"; exit 1
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::Dry run: the tag and release existence checks are skipped, and nothing will be published."
+          else
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+              echo "::error::Tag $TAG already exists"; exit 1
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /dev/null 2>&1; then
+              echo "::error::A release for $TAG already exists"; exit 1
+            fi
           fi
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "plugin_version=$PLUGIN_VERSION" >> "$GITHUB_OUTPUT"
@@ -128,7 +143,14 @@ jobs:
           fi
           (cd out && sha256sum "$EXE" "$EXE.blockmap" latest.yml "$DEB" "$APPIMAGE" latest-linux.yml "$PLUGIN" > SHA256SUMS && cat SHA256SUMS)
 
+      - name: Dry run finished
+        if: inputs.dry_run
+        run: |
+          echo "::notice::Dry run passed for $TAG on $GITHUB_SHA. No tag was created and nothing was published."
+          echo "Dry run passed for \`$TAG\` on \`$GITHUB_SHA\`: the CI files were found and checked, and SHA256SUMS was written. No tag was created and nothing was published." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create the tag and publish the release
+        if: ${{ !inputs.dry_run }}
         env:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
@@ -143,6 +165,7 @@ jobs:
             "${FLAGS[@]}"
 
       - name: Download the published files and check them
+        if: ${{ !inputs.dry_run }}
         run: |
           set -euo pipefail
           mkdir -p check

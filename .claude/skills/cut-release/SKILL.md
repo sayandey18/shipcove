@@ -47,7 +47,18 @@ On a branch `shipcove/release-v<version>`:
 
 ## 2. Run the Release workflow
 
-After the merge commit's CI run on `main` is green:
+After the merge commit's CI run on `main` is green, and if anything in
+`app/package-lock.json`, `engine/package-lock.json`, `installer/` or the
+workflows changed since the last release, start with a dry run. It runs every
+check below on that CI run's files and stops before the tag, so nothing is
+published:
+
+```bash
+gh api -X POST repos/sayandey18/shipcove/actions/workflows/release.yml/dispatches \
+  -f ref=main -f 'inputs[tag]=v<version>' -f 'inputs[dry_run]=true'
+```
+
+When the dry run is green, publish:
 
 ```bash
 gh api -X POST repos/sayandey18/shipcove/actions/workflows/release.yml/dispatches \
