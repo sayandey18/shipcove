@@ -1,0 +1,8 @@
+{
+  "name": "lodash.isequal",
+  "version": "4.5.1-shipcove.0",
+  "private": true,
+  "description": "Stand-in for the deprecated lodash.isequal, which electron-updater still requires. Uses Node's util.isDeepStrictEqual, as npm's deprecation notice advises.",
+  "license": "GPL-2.0-or-later",
+  "main": "index.js"
+}
