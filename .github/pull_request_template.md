@@ -18,6 +18,7 @@ One or two sentences on how it works now.
 - [ ] App: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, smoke test
 - [ ] Plugin: `php plugin/tests/unit/run.php`, ZIP rebuilt and matches `plugin/dist`
 - [ ] End-to-end: `node e2e/run.mjs` (or the CI End-to-end jobs)
+- [ ] Website: `cd web && npm run lint && npm run typecheck && npm test && npm run build && npm run e2e`
 - [ ] Not needed (docs only)
 
 Results and anything that was not tested:

@@ -27,6 +27,7 @@ jobs:
       engine: ${{ steps.d.outputs.engine }}
       app: ${{ steps.d.outputs.app }}
       plugin: ${{ steps.d.outputs.plugin }}
+      web: ${{ steps.d.outputs.web }}
     steps:
       - uses: actions/checkout@v4
       - id: d
@@ -34,6 +35,7 @@ jobs:
           echo "engine=$([ -f engine/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "app=$([ -f app/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "plugin=$([ -d plugin ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "web=$([ -f web/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   engine:
@@ -437,12 +439,99 @@ jobs:
             dist-installer/latest-linux.yml
           if-no-files-found: error
 
+  # The website (web/): Next.js front end and the Shipcove Site WordPress plugin.
+  # Built without WordPress here, so the approved copy is what the checks see.
+  web:
+    name: Website
+    needs: detect
+    if: needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: WordPress plugin syntax check and tests
+        # PHP 8.3 comes with the Ubuntu runner.
+        run: |
+          php --version | head -1
+          find wordpress tests/plugin -name '*.php' -print0 | xargs -0 -n1 php -l > /tmp/lint.txt || { cat /tmp/lint.txt; exit 1; }
+          php tests/plugin/run.php
+      - name: Build (no WordPress)
+        run: npm run build
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: End-to-end and accessibility checks
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: website-e2e-report
+          path: web/playwright-report/
+          if-no-files-found: ignore
+
+  # The website against a real WordPress (Docker: WordPress 7.2, PHP 8.3,
+  # MariaDB, Secure Custom Fields, Contact Form 7 and the site plugin with the
+  # approved content): a contact message reaches the inbox, and an edit in
+  # WordPress reaches the page through the signed change notification.
+  web-wordpress:
+    name: Website with WordPress
+    needs: detect
+    if: needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Start WordPress and load the approved content
+        run: bash docker/start.sh
+      - name: Build against WordPress
+        run: npm run build
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end checks with WordPress
+        env:
+          E2E_WORDPRESS: "1"
+        run: |
+          set -a; . ./.env.local; set +a
+          npx playwright test --project=chromium
+      - name: WordPress logs
+        if: failure()
+        run: docker compose -f docker/compose.yaml logs --tail 200 wordpress
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: website-wordpress-e2e-report
+          path: web/playwright-report/
+          if-no-files-found: ignore
+
   # One check that sums up every job above. The "Protect main" ruleset on
   # GitHub requires this name, so keep it when jobs are added: list every new
   # job under "needs".
   ci-passed:
     name: CI passed
-    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages]
+    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages, web, web-wordpress]
     if: always()
     runs-on: ubuntu-latest
     steps:

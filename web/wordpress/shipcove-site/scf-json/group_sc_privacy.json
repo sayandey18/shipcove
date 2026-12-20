@@ -1,0 +1,125 @@
+{
+    "key": "group_sc_privacy",
+    "title": "Privacy page",
+    "fields": [
+        {
+            "name": "seo",
+            "label": "Search and sharing",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Page title",
+                    "type": "text",
+                    "instructions": "Shown in search results and browser tabs. About 60 characters.",
+                    "key": "field_sc_privacy_seo_title"
+                },
+                {
+                    "name": "description",
+                    "label": "Description",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "instructions": "About 155 characters.",
+                    "key": "field_sc_privacy_seo_description"
+                },
+                {
+                    "name": "image",
+                    "label": "Share image",
+                    "type": "image",
+                    "return_format": "array",
+                    "preview_size": "medium",
+                    "library": "all",
+                    "instructions": "1200 × 630. Leave empty to use the generated image.",
+                    "key": "field_sc_privacy_seo_image"
+                },
+                {
+                    "name": "noindex",
+                    "label": "Hide this page from search engines",
+                    "type": "true_false",
+                    "ui": 1,
+                    "key": "field_sc_privacy_seo_noindex"
+                }
+            ],
+            "key": "field_sc_privacy_seo"
+        },
+        {
+            "name": "hero",
+            "label": "Hero",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_privacy_hero_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_privacy_hero_title"
+                },
+                {
+                    "name": "title_accent",
+                    "label": "Heading, highlighted part",
+                    "type": "text",
+                    "instructions": "Shown in the gradient colour after the heading.",
+                    "key": "field_sc_privacy_hero_title_accent"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_privacy_hero_lead"
+                }
+            ],
+            "key": "field_sc_privacy_hero"
+        },
+        {
+            "name": "in_short_title",
+            "label": "“In short” title",
+            "type": "text",
+            "key": "field_sc_privacy_in_short_title"
+        },
+        {
+            "name": "in_short",
+            "label": "“In short” points",
+            "type": "repeater",
+            "layout": "table",
+            "button_label": "Add line",
+            "sub_fields": [
+                {
+                    "name": "text",
+                    "label": "Text",
+                    "type": "text",
+                    "key": "field_sc_privacy_in_short_text"
+                }
+            ],
+            "key": "field_sc_privacy_in_short"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "shipcove_page_slug",
+                "operator": "==",
+                "value": "privacy"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [],
+    "active": true,
+    "description": "The policy itself is the page content: each Heading 2 starts a numbered section. A paragraph with only [shipcove_storage_cards] shows the three storage cards.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}

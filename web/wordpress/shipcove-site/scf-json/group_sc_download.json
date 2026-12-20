@@ -1,0 +1,295 @@
+{
+    "key": "group_sc_download",
+    "title": "Download page",
+    "fields": [
+        {
+            "name": "seo",
+            "label": "Search and sharing",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Page title",
+                    "type": "text",
+                    "instructions": "Shown in search results and browser tabs. About 60 characters.",
+                    "key": "field_sc_download_seo_title"
+                },
+                {
+                    "name": "description",
+                    "label": "Description",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "instructions": "About 155 characters.",
+                    "key": "field_sc_download_seo_description"
+                },
+                {
+                    "name": "image",
+                    "label": "Share image",
+                    "type": "image",
+                    "return_format": "array",
+                    "preview_size": "medium",
+                    "library": "all",
+                    "instructions": "1200 × 630. Leave empty to use the generated image.",
+                    "key": "field_sc_download_seo_image"
+                },
+                {
+                    "name": "noindex",
+                    "label": "Hide this page from search engines",
+                    "type": "true_false",
+                    "ui": 1,
+                    "key": "field_sc_download_seo_noindex"
+                }
+            ],
+            "key": "field_sc_download_seo"
+        },
+        {
+            "name": "hero",
+            "label": "Hero",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_download_hero_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_download_hero_title"
+                },
+                {
+                    "name": "title_accent",
+                    "label": "Heading, highlighted part",
+                    "type": "text",
+                    "instructions": "Shown in the gradient colour after the heading.",
+                    "key": "field_sc_download_hero_title_accent"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_download_hero_lead"
+                }
+            ],
+            "key": "field_sc_download_hero"
+        },
+        {
+            "name": "release_notes_label",
+            "label": "Release notes link text",
+            "type": "text",
+            "key": "field_sc_download_release_notes_label"
+        },
+        {
+            "name": "app",
+            "label": "Desktop app heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_download_app_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_download_app_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_download_app_lead"
+                }
+            ],
+            "key": "field_sc_download_app"
+        },
+        {
+            "name": "plugin",
+            "label": "Receiver plugin section",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_download_plugin_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_download_plugin_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_download_plugin_lead"
+                },
+                {
+                    "name": "tags",
+                    "label": "Requirement tags",
+                    "type": "repeater",
+                    "layout": "table",
+                    "button_label": "Add line",
+                    "sub_fields": [
+                        {
+                            "name": "text",
+                            "label": "Text",
+                            "type": "text",
+                            "key": "field_sc_download_plugin_tags_text"
+                        }
+                    ],
+                    "key": "field_sc_download_plugin_tags"
+                },
+                {
+                    "name": "button_label",
+                    "label": "Button",
+                    "type": "text",
+                    "key": "field_sc_download_plugin_button_label"
+                }
+            ],
+            "key": "field_sc_download_plugin"
+        },
+        {
+            "name": "after",
+            "label": "Before and after heading",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "kicker",
+                    "label": "Kicker",
+                    "type": "text",
+                    "key": "field_sc_download_after_kicker"
+                },
+                {
+                    "name": "title",
+                    "label": "Heading",
+                    "type": "text",
+                    "key": "field_sc_download_after_title"
+                },
+                {
+                    "name": "lead",
+                    "label": "Lead",
+                    "type": "textarea",
+                    "rows": 2,
+                    "new_lines": "",
+                    "key": "field_sc_download_after_lead"
+                }
+            ],
+            "key": "field_sc_download_after"
+        },
+        {
+            "name": "checksum",
+            "label": "Checksum card",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Title",
+                    "type": "text",
+                    "key": "field_sc_download_checksum_title"
+                },
+                {
+                    "name": "intro",
+                    "label": "Intro",
+                    "type": "text",
+                    "key": "field_sc_download_checksum_intro"
+                },
+                {
+                    "name": "command",
+                    "label": "Command",
+                    "type": "text",
+                    "key": "field_sc_download_checksum_command"
+                },
+                {
+                    "name": "windows_note",
+                    "label": "Windows note",
+                    "type": "text",
+                    "key": "field_sc_download_checksum_windows_note"
+                }
+            ],
+            "key": "field_sc_download_checksum"
+        },
+        {
+            "name": "move",
+            "label": "Coming from WPShip card",
+            "type": "group",
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "name": "badge",
+                    "label": "Badge",
+                    "type": "text",
+                    "key": "field_sc_download_move_badge"
+                },
+                {
+                    "name": "title",
+                    "label": "Title",
+                    "type": "text",
+                    "key": "field_sc_download_move_title"
+                },
+                {
+                    "name": "body",
+                    "label": "Text",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_download_move_body"
+                },
+                {
+                    "name": "link_label",
+                    "label": "Link text",
+                    "type": "text",
+                    "key": "field_sc_download_move_link_label"
+                },
+                {
+                    "name": "link_url",
+                    "label": "Link",
+                    "type": "text",
+                    "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+                    "key": "field_sc_download_move_link_url"
+                }
+            ],
+            "key": "field_sc_download_move"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "shipcove_page_slug",
+                "operator": "==",
+                "value": "download"
+            }
+        ]
+    ],
+    "menu_order": 0,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [
+        "the_content"
+    ],
+    "active": true,
+    "description": "Versions, file names, sizes and links come from the newest GitHub release. The three builds are Cards.",
+    "show_in_rest": 1,
+    "modified": 1766102400
+}
