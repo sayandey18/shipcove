@@ -261,7 +261,8 @@ export function isInside(root: string, real: string): boolean {
   const a = fold ? root.toLowerCase() : root;
   const b = fold ? real.toLowerCase() : real;
   const rel = path.relative(a, b);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  // Outside means the first segment is exactly "..". A name like "..notes" is inside.
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
 /** The receiver plugin's folder, and its folder under the old name (WPShip Receiver). Never packaged. */
