@@ -54,6 +54,13 @@ other than the app's own page.
 - TypeScript is strict with `noUncheckedIndexedAccess`. No `any`.
 - The app depends on `@shipcove/engine` through `file:../engine`: build the
   engine before installing or building the app.
+- `shims/lodash.isequal` stands in for the deprecated `lodash.isequal` that
+  electron-updater 6 still requires (`overrides` in `package.json`, checked
+  by `test/lodash-isequal-shim.test.ts`). Remove both once electron-updater
+  drops the package.
+- `allowScripts` in `package.json` lists the dependencies whose install
+  scripts npm 11 and later may run (only `esbuild`). If a new dependency needs
+  one, review it and add it with `npm install-scripts approve <name>`.
 
 ## Checks
 

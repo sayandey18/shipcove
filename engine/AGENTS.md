@@ -44,6 +44,8 @@ Rules for `@shipcove/engine`. Read the root `AGENTS.md` and `docs/PROTOCOL.md` f
   (`module: Node16`). Node 22.5+ (`node:sqlite`).
 - The engine version (`src/version.ts`, `package.json`) stays `0.1.0`; the
   product version lives in `app/package.json`.
+- `allowScripts` in `package.json` lists the dependencies whose install
+  scripts npm 11 and later may run (only `esbuild`, used by tsx and vitest).
 
 ## Checks
 

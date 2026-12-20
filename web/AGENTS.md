@@ -51,6 +51,7 @@ the rules for `web/`.
 - **When WordPress is down,** the build, `next dev` and draft preview use the approved
   copy; a live site re-rendering a page keeps its last good version instead
   (`src/lib/live-page.ts`). GitHub falls back to the saved release in `release.ts`.
+- **Lint is ESLint 10 with `eslint-config-next`.** Next supports ESLint 10, but three plugins it bundles (`eslint-plugin-import`, `-jsx-a11y`, `-react`) do not list it in their peer ranges yet; `overrides` in `package.json` points them at the project's ESLint so installs stay quiet. Remove each entry once that plugin lists ESLint 10. ESLint 10 needs Node 22.13 or later.
 - **No dependency upgrades of the desktop app.** `web/` has its own `package.json` and lockfile.
 
 ## Commands
