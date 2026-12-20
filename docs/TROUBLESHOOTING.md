@@ -44,6 +44,13 @@ An error **without** that prefix came from something in front of the plugin
 | Logged out after publishing | Users came from Studio | Log in with the Studio admin account, or publish with *keep production users* |
 | Images or links still point to `localhost` | Data in a format the rewriter does not change (base64, or serialized data that could not be parsed) | The log has a warning with a count; fix those values in wp-admin |
 
+## Starting the desktop app
+
+| What you see | Cause | Fix |
+|---|---|---|
+| A box titled "Shipcove could not start", then Shipcove closes | Something failed while the app was starting; the box shows the error | Open Shipcove again. If it keeps happening, report the message in the box on the issue tracker |
+| Your Settings choices are back to their defaults, and the data folder has a `settings.json.corrupt-<number>` file | The settings file (`%APPDATA%\Shipcove\settings.json`, on Linux `~/.config/Shipcove/settings.json`) could not be read, so Shipcove kept it under that name and started from the defaults | Set your choices again in **Settings**. The kept file is only for inspection; you can delete it. Saved target hosts are in a separate file and are not affected |
+
 ## The desktop app on Linux
 
 | What you see | Cause | Fix |
