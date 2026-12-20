@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,33 @@ describe('settings file', () => {
     expect((await new SettingsStore(file).get()).lastSelection).toEqual({});
     await writeFile(file, '{ not json');
     expect((await new SettingsStore(file).get()).preferences).toEqual(DEFAULT_PREFERENCES);
+  });
+
+  it('moves a corrupt settings file aside instead of overwriting it silently', async () => {
+    const file = path.join(dir, 'settings.json');
+    await writeFile(file, '{ not json');
+    const store = new SettingsStore(file);
+    expect((await store.get()).preferences).toEqual(DEFAULT_PREFERENCES);
+    const kept = (await readdir(dir)).filter((n) => n.startsWith('settings.json.corrupt-'));
+    expect(kept).toHaveLength(1);
+    expect(await readFile(path.join(dir, kept[0]!), 'utf8')).toBe('{ not json');
+    // Saving afterwards writes a fresh file and leaves the kept copy alone.
+    await store.update((s) => ({ ...s, manualSitePaths: ['/sites/a'] }));
+    expect(JSON.parse(await readFile(file, 'utf8')).manualSitePaths).toEqual(['/sites/a']);
+    expect(await readFile(path.join(dir, kept[0]!), 'utf8')).toBe('{ not json');
+  });
+
+  it('treats JSON that is not an object as corrupt too', async () => {
+    const file = path.join(dir, 'settings.json');
+    await writeFile(file, 'null');
+    expect((await new SettingsStore(file).get()).preferences).toEqual(DEFAULT_PREFERENCES);
+    expect((await readdir(dir)).some((n) => n.startsWith('settings.json.corrupt-'))).toBe(true);
+  });
+
+  it('starts from the defaults without moving anything when there is no settings file yet', async () => {
+    const file = path.join(dir, 'settings.json');
+    expect((await new SettingsStore(file).get()).preferences).toEqual(DEFAULT_PREFERENCES);
+    expect(await readdir(dir)).toEqual([]);
   });
 });
 
