@@ -266,6 +266,14 @@ and `shipcove/**` branches:
   Ubuntu's AppArmor restriction on (so its profile is tested), launches both
   (engine wired, GNOME keyring working, a Studio site in `~/Studio` listed),
   removes the `.deb`, uploads `shipcove-linux-packages`.
+- **Update from the last release** (Linux AppImage and Windows installer):
+  installs the last published release, points it at a local update feed
+  (`installer/scripts/use-local-update-feed.mjs`) and updates it to this
+  commit's build through the app's own Check, Download and Restart
+  (`installer/scripts/update-roundtrip.mjs`), then updates that copy once more
+  to a build one patch higher; each updated copy must pass the packaged smoke
+  test at the new version. Runs on `main`, by hand, and on pull requests that
+  touch the app's packages, its update code, `installer/` or `ci.yml`.
 - **Website**: lint, type-check, unit tests, plugin syntax and tests, build
   without WordPress, Playwright and accessibility checks in Chromium, Firefox
   and WebKit.

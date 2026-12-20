@@ -14,6 +14,9 @@
 //
 //   node installer/scripts/smoke-packaged.mjs <path-to-Shipcove.exe or shipcove>
 //
+// SHIPCOVE_SMOKE_EXPECT_VERSION, when set, is the version the app must report
+// (the update tests use it to check the copy that an update installed).
+//
 // Uses playwright-core from app/node_modules (a dev dependency of the app).
 
 import { spawnSync } from 'node:child_process';
@@ -81,6 +84,9 @@ try {
   console.log('appInfo:', JSON.stringify(info));
   if (!info.ok) problems.push(`appInfo failed: ${JSON.stringify(info)}`);
   else {
+    // The update tests say which version the updated copy must be.
+    const wantVersion = process.env.SHIPCOVE_SMOKE_EXPECT_VERSION;
+    if (wantVersion && info.value.version !== wantVersion) problems.push(`expected version ${wantVersion}, got ${info.value.version}`);
     if (!info.value.engine?.wired) problems.push(`engine not wired in this build: ${info.value.engine?.reason || ''}`);
     if (process.platform === 'win32' && !info.value.storage?.available) problems.push('secure storage (DPAPI) not available');
     if (isLinux && process.env.SHIPCOVE_SMOKE_REQUIRE_STORAGE === '1' && !info.value.storage?.available) {

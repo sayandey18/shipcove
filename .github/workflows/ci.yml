@@ -28,14 +28,33 @@ jobs:
       app: ${{ steps.d.outputs.app }}
       plugin: ${{ steps.d.outputs.plugin }}
       web: ${{ steps.d.outputs.web }}
+      update_test: ${{ steps.d.outputs.update_test }}
     steps:
       - uses: actions/checkout@v4
       - id: d
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           echo "engine=$([ -f engine/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "app=$([ -f app/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "plugin=$([ -d plugin ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "web=$([ -f web/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # The update tests (update-test-*) build the app twice and take a while, so
+          # they run on main, by hand, and on pull requests that touch what an update
+          # depends on: the app's packages (electron, electron-updater, electron-builder),
+          # its update code, the installer scripts or this workflow.
+          update_test=false
+          if [ "$EVENT" = workflow_dispatch ] || [ "$REF" = refs/heads/main ]; then
+            update_test=true
+          elif [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            if git diff --name-only FETCH_HEAD HEAD | grep -qE '^(app/package(-lock)?\.json|app/src/main/(main|update)[^/]*\.ts|app/src/preload/|app/src/shared/updates[^/]*\.ts|installer/|\.github/workflows/ci\.yml)'; then
+              update_test=true
+            fi
+          fi
+          echo "update_test=$update_test" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   engine:
@@ -439,6 +458,167 @@ jobs:
             dist-installer/latest-linux.yml
           if-no-files-found: error
 
+  # Updates an installed copy of the last published release to this commit's
+  # build through the app's own Check, Download and Restart (electron-updater),
+  # then updates that copy once more to a build one patch higher, which proves
+  # the new updater code can still update next time. The installed copies read
+  # a local feed instead of GitHub Releases (use-local-update-feed.mjs); the
+  # test versions are the release's version plus one and plus two and are never
+  # published. See update_test in Detect components for when it runs.
+  update-test-linux:
+    name: Update from the last release (Linux AppImage)
+    needs: [detect, plugin]
+    if: needs.detect.outputs.app == 'true' && needs.detect.outputs.engine == 'true' && needs.detect.outputs.update_test == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHIPCOVE_PLUGIN_ZIP: ${{ github.workspace }}/dist/shipcove-receiver.zip
+      FEED_URL: http://127.0.0.1:47621/
+      # The runner has no FUSE, so an AppImage unpacks itself to run.
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+      XDG_CURRENT_DESKTOP: GNOME
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: shipcove-receiver-plugin
+          path: dist
+      - name: Desktop session tools (display, keyring)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb gnome-keyring libsecret-1-0 dbus-x11
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The last published release and the two test versions
+        run: |
+          set -euo pipefail
+          TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '[.[] | select(.draft | not)][0].tag_name')
+          [ -n "$TAG" ] || { echo "::error::No published release to update from"; exit 1; }
+          IFS=. read -r MAJOR MINOR PATCH <<< "${TAG#v}"
+          PATCH=${PATCH%%-*}
+          { echo "OLD_TAG=$TAG"; echo "OLD_VERSION=${TAG#v}"
+            echo "V1=$MAJOR.$MINOR.$((PATCH + 1))"; echo "V2=$MAJOR.$MINOR.$((PATCH + 2))"; } >> "$GITHUB_ENV"
+          echo "Updating from $TAG to $MAJOR.$MINOR.$((PATCH + 1)), then $MAJOR.$MINOR.$((PATCH + 2))"
+      - name: Download the last release's AppImage
+        run: gh release download "$OLD_TAG" --repo "$GITHUB_REPOSITORY" --pattern "Shipcove-$OLD_VERSION-x86_64.AppImage" --dir "$RUNNER_TEMP/apps"
+      - name: Build this commit's AppImage twice (V1, then V2)
+        run: |
+          set -euo pipefail
+          for v in "$V1" "$V2"; do
+            (cd app && npm version "$v" --no-git-tag-version --allow-same-version)
+            rm -rf dist-installer
+            if [ "$v" = "$V1" ]; then node installer/build-linux.mjs; else node installer/build-linux.mjs --skip-install; fi
+            mkdir -p "feed-$v"
+            mv "dist-installer/Shipcove-$v-x86_64.AppImage" dist-installer/latest-linux.yml "feed-$v/"
+          done
+          git checkout -- app/package.json app/package-lock.json
+      - name: Update the release to V1, then V1 to V2
+        run: |
+          set -euo pipefail
+          hop() { # <AppImage to update> <version it should become>
+            local img=$1 want=$2 work
+            work=$(mktemp -d)
+            (cd "$work" && env -u APPIMAGE_EXTRACT_AND_RUN "$img" --appimage-extract > /dev/null)
+            node installer/scripts/use-local-update-feed.mjs "$work/squashfs-root/resources" "$FEED_URL"
+            rm -rf "$HOME/.cache/@shipcoveapp-updater"
+            APPIMAGE="$img" e2e/scripts/with-desktop.sh node installer/scripts/update-roundtrip.mjs \
+              --app "$work/squashfs-root/shipcove" --feed "feed-$want" --expect "$want" --kind appimage
+            local new="$RUNNER_TEMP/apps/Shipcove-$want-x86_64.AppImage"
+            for _ in $(seq 1 30); do [ -f "$new" ] && break; sleep 2; done
+            [ -f "$new" ] || { echo "::error::The update did not install $new"; ls -la "$RUNNER_TEMP/apps"; exit 1; }
+            [ ! -e "$img" ] || { echo "::error::The old AppImage $img is still there"; exit 1; }
+            [ "$(sha512sum < "$new")" = "$(sha512sum < "feed-$want/Shipcove-$want-x86_64.AppImage")" ] || { echo "::error::$new is not the AppImage the feed offered"; exit 1; }
+            # The update starts the new copy; close it before checking that copy.
+            sleep 5; pkill -f appimage_extracted || true; sleep 2
+            SHIPCOVE_SMOKE_INSTALL_KIND=appimage SHIPCOVE_SMOKE_REQUIRE_STORAGE=1 SHIPCOVE_SMOKE_EXPECT_VERSION="$want" \
+              e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs "$new"
+            rm -rf "$work"
+          }
+          hop "$RUNNER_TEMP/apps/Shipcove-$OLD_VERSION-x86_64.AppImage" "$V1"
+          hop "$RUNNER_TEMP/apps/Shipcove-$V1-x86_64.AppImage" "$V2"
+
+  update-test-windows:
+    name: Update from the last release (Windows installer)
+    needs: [detect, plugin]
+    if: needs.detect.outputs.app == 'true' && needs.detect.outputs.engine == 'true' && needs.detect.outputs.update_test == 'true'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHIPCOVE_PLUGIN_ZIP: ${{ github.workspace }}/dist/shipcove-receiver.zip
+      FEED_URL: http://127.0.0.1:47621/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: shipcove-receiver-plugin
+          path: dist
+      - name: The last published release and the two test versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '[.[] | select(.draft | not)][0].tag_name')
+          [ -n "$TAG" ] || { echo "::error::No published release to update from"; exit 1; }
+          IFS=. read -r MAJOR MINOR PATCH <<< "${TAG#v}"
+          PATCH=${PATCH%%-*}
+          { echo "OLD_TAG=$TAG"; echo "OLD_VERSION=${TAG#v}"
+            echo "V1=$MAJOR.$MINOR.$((PATCH + 1))"; echo "V2=$MAJOR.$MINOR.$((PATCH + 2))"; } >> "$GITHUB_ENV"
+          echo "Updating from $TAG to $MAJOR.$MINOR.$((PATCH + 1)), then $MAJOR.$MINOR.$((PATCH + 2))"
+      - name: Build this commit's installer twice (V1, then V2)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for v in "$V1" "$V2"; do
+            (cd app && npm version "$v" --no-git-tag-version --allow-same-version)
+            rm -rf dist-installer
+            if [ "$v" = "$V1" ]; then node installer/build-win.mjs; else node installer/build-win.mjs --skip-install; fi
+            mkdir -p "feed-$v"
+            mv "dist-installer/Shipcove-Setup-$v.exe" "dist-installer/Shipcove-Setup-$v.exe.blockmap" dist-installer/latest.yml "feed-$v/"
+          done
+          git checkout -- app/package.json app/package-lock.json
+      - name: Install the last release
+        shell: pwsh
+        run: |
+          gh release download $env:OLD_TAG --repo $env:GITHUB_REPOSITORY --pattern "Shipcove-Setup-$env:OLD_VERSION.exe" --dir "$env:RUNNER_TEMP\old"
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\old\Shipcove-Setup-$env:OLD_VERSION.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+      - name: Update the release to V1, then V1 to V2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Shipcove'
+          $exe = Join-Path $dir 'Shipcove.exe'
+          foreach ($want in @($env:V1, $env:V2)) {
+            # Each install puts back the app-update.yml that reads GitHub; point it at the local feed again.
+            node installer/scripts/use-local-update-feed.mjs (Join-Path $dir 'resources') $env:FEED_URL
+            if ($LASTEXITCODE -ne 0) { throw 'could not point the installed copy at the local feed' }
+            node installer/scripts/update-roundtrip.mjs --app $exe --feed "feed-$want" --expect $want --kind nsis
+            if ($LASTEXITCODE -ne 0) { throw "update to $want failed" }
+            # The installer runs silently after the app quits, then starts the new copy.
+            $deadline = (Get-Date).AddMinutes(4)
+            while ((Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion -notmatch "^$([regex]::Escape($want))(\.0)?$") {
+              if ((Get-Date) -gt $deadline) { throw "Shipcove.exe is still $((Get-Item $exe).VersionInfo.ProductVersion), expected $want" }
+              Start-Sleep -Seconds 3
+            }
+            Start-Sleep -Seconds 10
+            Get-Process -Name Shipcove -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+            $env:SHIPCOVE_SMOKE_INSTALL_KIND = 'nsis'
+            $env:SHIPCOVE_SMOKE_EXPECT_VERSION = $want
+            node installer/scripts/smoke-packaged.mjs $exe
+            if ($LASTEXITCODE -ne 0) { throw "the updated copy ($want) failed the packaged smoke test" }
+          }
+      - name: Uninstall
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process -Name Shipcove -ErrorAction SilentlyContinue | Stop-Process -Force
+          $un = Join-Path $env:LOCALAPPDATA 'Programs\Shipcove\Uninstall Shipcove.exe'
+          if (Test-Path $un) { Start-Process -FilePath $un -ArgumentList '/S' -Wait | Out-Null }
+
   # The website (web/): Next.js front end and the Shipcove Site WordPress plugin.
   # Built without WordPress here, so the approved copy is what the checks see.
   web:
@@ -531,7 +711,7 @@ jobs:
   # job under "needs".
   ci-passed:
     name: CI passed
-    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages, web, web-wordpress]
+    needs: [detect, engine, app, plugin, e2e, e2e-app, windows-installer, linux-packages, update-test-linux, update-test-windows, web, web-wordpress]
     if: always()
     runs-on: ubuntu-latest
     steps:
