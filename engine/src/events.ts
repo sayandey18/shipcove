@@ -163,6 +163,23 @@ export class EventBus {
   }
 }
 
+/**
+ * Runs `task` on `options.bus` (or a new bus) with `options.onEvent`
+ * subscribed for the task's duration.
+ */
+export async function withEvents<T>(
+  options: { bus?: EventBus; onEvent?: EventListener },
+  task: (bus: EventBus) => Promise<T>,
+): Promise<T> {
+  const bus = options.bus ?? new EventBus();
+  const unsubscribe = options.onEvent ? bus.on(options.onEvent) : undefined;
+  try {
+    return await task(bus);
+  } finally {
+    unsubscribe?.();
+  }
+}
+
 function now(): string {
   return new Date().toISOString();
 }

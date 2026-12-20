@@ -94,11 +94,12 @@ async function main(argv: string[]): Promise<number> {
   const allowInsecure = values['allow-insecure'] ?? false;
   const dbStrategy = parseStrategy(values.db);
   const cli = values['studio-cli'] ? { override: values['studio-cli'] } : undefined;
+  const studioOptions = values['studio-config'] ? { configFile: values['studio-config'] } : {};
 
   const resolveSite = async (ref: string | undefined): Promise<StudioSite> => {
     if (!ref) throw new ShipcoveError('CONFIG_INVALID', 'Name a Studio site (its name, id or folder).');
     try {
-      return await findSite(ref, values['studio-config'] ? { configFile: values['studio-config'] } : {});
+      return await findSite(ref, studioOptions);
     } catch (error) {
       if (!isShipcoveError(error) || error.code !== 'SITE_NOT_FOUND') throw error;
     }
@@ -120,6 +121,8 @@ async function main(argv: string[]): Promise<number> {
     throw new ShipcoveError('SITE_NOT_FOUND', `No Studio site called "${ref}". Run "shipcove-engine sites" to list them.`);
   };
   const connection = (): SiteConnection => readConnection(values['connection-stdin'] ?? false, allowInsecure);
+  /** What every command that talks to the live site needs. Reads the connection string when called. */
+  const live = () => ({ connection: connection(), client: { allowInsecure }, bus, signal });
   const buildOptions = {
     ...(dbStrategy ? { dbStrategy } : {}),
     ...(cli ? { cli } : {}),
@@ -128,7 +131,7 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case 'sites': {
-      const detected = await detectStudioSites(values['studio-config'] ? { configFile: values['studio-config'] } : {});
+      const detected = await detectStudioSites(studioOptions);
       if (values.json) {
         console.log(JSON.stringify(detected, null, 2));
       } else if (detected.sites.length === 0) {
@@ -158,19 +161,18 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'status': {
-      const { status } = await connect({ connection: connection(), client: { allowInsecure }, bus, signal });
+      const { status } = await connect(live());
       console.log(JSON.stringify(status, null, 2));
       return 0;
     }
     case 'deploy': {
-      const conn = connection();
-      const site = values.package ? undefined : await resolveSite(arg);
+      const target = live();
+      const source = values.package
+        ? { packageFile: path.resolve(values.package) }
+        : { site: await resolveSite(arg), build: buildOptions };
       const result = await deploy({
-        connection: conn,
-        client: { allowInsecure },
-        bus,
-        signal,
-        ...(site ? { site, build: buildOptions } : { packageFile: path.resolve(values.package as string) }),
+        ...target,
+        ...source,
         preserveUsers: values['preserve-users'] ?? false,
         keepPackage: values['keep-package'] ?? false,
         onDeploymentCreated: (id) => bus.log('info', `Deployment id: ${id}`),
@@ -180,24 +182,21 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'history': {
-      const list = await history({ connection: connection(), client: { allowInsecure }, bus, signal });
+      const list = await history(live());
       if (values.json) console.log(JSON.stringify(list, null, 2));
       else for (const job of list.items) console.log(`${job.id}\t${job.kind}\t${job.status}\t${job.createdAt ?? ''}\t${job.error ?? ''}`);
       return 0;
     }
     case 'rollback': {
       if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the id of the deployment to roll back.');
-      const result = await rollback({ connection: connection(), client: { allowInsecure }, bus, signal, deploymentId: arg });
+      const result = await rollback({ ...live(), deploymentId: arg });
       console.log(`Rolled back (rollback job ${result.rollbackId}).`);
       return 0;
     }
     case 'resume': {
       if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the id of the deployment to resume.');
       const result = await resume({
-        connection: connection(),
-        client: { allowInsecure },
-        bus,
-        signal,
+        ...live(),
         deploymentId: arg,
         ...(values.package ? { packageFile: path.resolve(values.package) } : {}),
       });
@@ -206,7 +205,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case 'cancel': {
       if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the id of the deployment to cancel.');
-      const job = await cancelDeployment({ connection: connection(), client: { allowInsecure }, bus, signal, deploymentId: arg });
+      const job = await cancelDeployment({ ...live(), deploymentId: arg });
       console.log(`Deployment ${job.id} is now ${job.status}.`);
       return 0;
     }

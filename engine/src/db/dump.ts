@@ -276,6 +276,16 @@ export async function checkAndCleanDump(options: DumpCheckOptions): Promise<Dump
     }
   });
 
+  /** Writes every statement the splitter has queued, in order, honouring backpressure. */
+  const writeQueued = async () => {
+    for (const text of queue.splice(0)) {
+      const buf = Buffer.from(text, 'latin1');
+      hash.update(buf);
+      bytes += buf.length;
+      if (!out.write(buf)) await once(out, 'drain');
+    }
+  };
+
   let read = 0;
   const input = createReadStream(options.input, { encoding: 'latin1', highWaterMark: 1024 * 1024 });
   try {
@@ -284,23 +294,12 @@ export async function checkAndCleanDump(options: DumpCheckOptions): Promise<Dump
       read += chunk.length;
       splitter.push(chunk);
       if (failure) throw failure;
-      while (queue.length > 0) {
-        const text = queue.shift()!;
-        const buf = Buffer.from(text, 'latin1');
-        hash.update(buf);
-        bytes += buf.length;
-        if (!out.write(buf)) await once(out, 'drain');
-      }
+      await writeQueued();
       options.onProgress?.(read);
     }
     splitter.end();
     if (failure) throw failure;
-    for (const text of queue.splice(0)) {
-      const buf = Buffer.from(text, 'latin1');
-      hash.update(buf);
-      bytes += buf.length;
-      if (!out.write(buf)) await once(out, 'drain');
-    }
+    await writeQueued();
   } catch (error) {
     input.destroy();
     out.destroy();

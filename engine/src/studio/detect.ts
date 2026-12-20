@@ -255,13 +255,15 @@ export async function resolveSqlitePath(sitePath: string, wpConfigSource: string
     contentDir = evaluatePathExpression(fromConfig.WP_CONTENT_DIR, { dir: sitePath, ABSPATH: absPath }) ?? contentDir;
   }
   const value = (name: PathConstant): string | undefined => {
-    if (fromConfig[name] !== undefined) {
-      return evaluatePathExpression(fromConfig[name] as string, { dir: sitePath, ABSPATH: absPath, WP_CONTENT_DIR: contentDir });
+    const configExpr = fromConfig[name];
+    if (configExpr !== undefined) {
+      return evaluatePathExpression(configExpr, { dir: sitePath, ABSPATH: absPath, WP_CONTENT_DIR: contentDir });
     }
     // The drop-in only defines DB_PATH when none of the path constants is set already.
     const configHasAny = (['DB_PATH', 'FQDB', 'FQDBDIR', 'DB_DIR', 'DB_FILE'] as const).some((n) => fromConfig[n] !== undefined);
-    if (fromDropIn[name] !== undefined && !configHasAny) {
-      return evaluatePathExpression(fromDropIn[name] as string, { dir: contentDir, ABSPATH: absPath, WP_CONTENT_DIR: contentDir });
+    const dropInExpr = fromDropIn[name];
+    if (dropInExpr !== undefined && !configHasAny) {
+      return evaluatePathExpression(dropInExpr, { dir: contentDir, ABSPATH: absPath, WP_CONTENT_DIR: contentDir });
     }
     return undefined;
   };
@@ -288,7 +290,8 @@ export async function resolveSqlitePath(sitePath: string, wpConfigSource: string
   // A randomized folder without its db-path.php: accept it only if there is exactly one.
   try {
     const candidates = (await readdir(root)).filter((n) => n.startsWith('.ht.') && existsSync(path.join(root, n, '.ht.sqlite')));
-    if (candidates.length === 1) return path.join(root, candidates[0] as string, '.ht.sqlite');
+    const [only] = candidates;
+    if (candidates.length === 1 && only !== undefined) return path.join(root, only, '.ht.sqlite');
   } catch {
     // no database folder
   }
@@ -348,10 +351,6 @@ function samePath(a: string, b: string): boolean {
   const na = path.resolve(a);
   const nb = path.resolve(b);
   return process.platform === 'win32' ? na.toLowerCase() === nb.toLowerCase() : na === nb;
-}
-
-function resolveFrom(base: string, p: string): string {
-  return path.isAbsolute(p) ? p : path.join(base, p);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
