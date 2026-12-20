@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { faded, settle } from "./helpers";
+import { faded, settle } from "./helpers/settle";
 
 const PAGES = ["/", "/download", "/about", "/contact", "/privacy"];
 

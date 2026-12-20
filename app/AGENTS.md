@@ -27,7 +27,7 @@ Follow `.claude/skills/add-ipc-channel/SKILL.md`. In short: add the channel to
 `IPC` and the method to `ShipcoveApi` in `shared/ipc.ts`, map it in
 `preload.ts`, implement it in `handlers.ts` (validate every argument with
 `shared/validation.ts`; never trust a path or id from the renderer), and test
-it in `test/handlers.test.ts` with the fakes in `test/fakes.ts`. `main.ts`
+it in `test/handlers.test.ts` with the fakes in `test/helpers/fakes.ts`. `main.ts`
 registers every channel in `IPC` automatically and refuses calls from any frame
 other than the app's own page.
 
@@ -54,10 +54,10 @@ other than the app's own page.
 - TypeScript is strict with `noUncheckedIndexedAccess`. No `any`.
 - The app depends on `@shipcove/engine` through `file:../engine`: build the
   engine before installing or building the app.
-- `shims/lodash.isequal` stands in for the deprecated `lodash.isequal` that
-  electron-updater 6 still requires (`overrides` in `package.json`, checked
-  by `test/lodash-isequal-shim.test.ts`). Remove both once electron-updater
-  drops the package.
+- electron-updater 6 still requires the deprecated `lodash.isequal`.
+  `overrides` in `package.json` installs `fast-deep-equal` under that name
+  instead (checked by `test/updater-isequal.test.ts`). Remove the override and
+  the test once electron-updater drops the package (its 7.0 pre-releases have).
 - `allowScripts` in `package.json` lists the dependencies whose install
   scripts npm 11 and later may run (only `esbuild`). If a new dependency needs
   one, review it and add it with `npm install-scripts approve <name>`.

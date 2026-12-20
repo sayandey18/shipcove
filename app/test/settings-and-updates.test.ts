@@ -12,7 +12,7 @@ import { classifyUpdateError, UpdateService, type UpdaterBackend } from '../src/
 import { IPC } from '../src/shared/ipc';
 import { DEFAULT_PREFERENCES, parsePreferenceChange, sanitizePreferences } from '../src/shared/preferences';
 import { releaseNotesToText, type UpdateState } from '../src/shared/updates';
-import { fakeCipher, quietExtras } from './fakes';
+import { fakeCipher, quietExtras } from './helpers/fakes';
 
 let dir: string;
 beforeEach(async () => {

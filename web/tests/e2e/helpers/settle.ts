@@ -1,6 +1,7 @@
 /**
- * Shared helpers for the end-to-end tests. (Not named *.spec.ts: Playwright
- * runs every *.spec.ts file as a test file.)
+ * Shared helpers for the end-to-end tests: wait for the page to settle and
+ * check that nothing is left faded. Kept in helpers/ and not named *.spec.ts,
+ * so Playwright never runs it as a test file.
  */
 import type { Page } from "@playwright/test";
 

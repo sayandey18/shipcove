@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { settle } from "./helpers";
+import { settle } from "./helpers/settle";
 
 async function seriousProblems(page: Page) {
   const { violations } = await new AxeBuilder({ page })

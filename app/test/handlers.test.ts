@@ -10,7 +10,7 @@ import { SettingsStore } from '../src/main/settings-store';
 import { TargetsStore } from '../src/main/targets-store';
 import { IPC } from '../src/shared/ipc';
 import type { RunMessage, StudioSite } from '../src/shared/types';
-import { fakeCipher, SECRET, quietExtras } from './fakes';
+import { fakeCipher, SECRET, quietExtras } from './helpers/fakes';
 
 const site: StudioSite = { id: 'site-1', name: 'My Site', path: '/sites/my-site', database: 'sqlite', source: 'studio' };
 const targetInput = { name: 'Prod', productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: SECRET };

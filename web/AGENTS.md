@@ -19,7 +19,7 @@ the rules for `web/`.
 | `docker/` | Local WordPress (Docker) and its setup script |
 | `tests/unit/` | Vitest, including contract tests between the site and WordPress |
 | `tests/plugin/` | Plain-PHP tests of the plugin |
-| `tests/e2e/` | Playwright: pages, menu, form, accessibility, motion, and live refresh with WordPress. `helpers.ts` holds shared helpers (not `*.spec.ts`, which Playwright runs as tests) |
+| `tests/e2e/` | Playwright: pages, menu, form, accessibility, motion, and live refresh with WordPress. shared code lives in `helpers/` (`helpers/settle.ts`), never named `*.spec.ts` |
 
 ## Rules
 
