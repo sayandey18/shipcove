@@ -27,7 +27,7 @@ Follow `.claude/skills/add-ipc-channel/SKILL.md`. In short: add the channel to
 `IPC` and the method to `ShipcoveApi` in `shared/ipc.ts`, map it in
 `preload.ts`, implement it in `handlers.ts` (validate every argument with
 `shared/validation.ts`; never trust a path or id from the renderer), and test
-it in `test/handlers.test.ts` with the fakes in `test/helpers.ts`. `main.ts`
+it in `test/handlers.test.ts` with the fakes in `test/helpers/fakes.ts`. `main.ts`
 registers every channel in `IPC` automatically and refuses calls from any frame
 other than the app's own page.
 

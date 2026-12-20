@@ -1,6 +1,6 @@
-import type { HandlerDeps } from '../src/main/handlers';
-import type { UpdateState } from '../src/shared/updates';
-import type { SecretCipher } from '../src/main/targets-store';
+import type { HandlerDeps } from '../../src/main/handlers';
+import type { UpdateState } from '../../src/shared/updates';
+import type { SecretCipher } from '../../src/main/targets-store';
 
 /** Reversible stand-in for safeStorage. Marks output so tests can tell it isn't plain text. */
 export function fakeCipher(opts: { available?: boolean; backend?: string; rotate?: boolean } = {}): SecretCipher & { calls: string[] } {

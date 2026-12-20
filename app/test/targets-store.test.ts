@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TargetsStore } from '../src/main/targets-store';
-import { fakeCipher, SECRET } from './helpers';
+import { fakeCipher, SECRET } from './helpers/fakes';
 
 let dir: string;
 let file: string;

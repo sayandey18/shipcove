@@ -371,8 +371,12 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 ## Testing expectations
 
 - Unit-test pure logic where it lives. Handlers in `app/src/main/handlers.ts`
-  are plain functions so they can be tested without Electron (`app/test/helpers.ts`).
+  are plain functions so they can be tested without Electron (`app/test/helpers/fakes.ts`).
 - A bug fix comes with a test that failed before the fix.
+- Test files are named `*.test.ts` (Playwright: `*.spec.ts`). Code they share
+  goes in a `helpers/` folder next to them, under a name that says what it holds
+  (`app/test/helpers/fakes.ts`, `engine/test/helpers/site.ts`,
+  `web/tests/e2e/helpers/settle.ts`), so the test runner never picks it up.
 - Anything that touches deploy, rollback, maintenance, storage, URL
   replacement or permalinks needs an e2e check (`e2e/run.mjs` or a
   `plugin/tests/wp/*.php` file, which e2e runs inside the real target).

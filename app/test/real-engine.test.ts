@@ -11,7 +11,7 @@ import { SettingsStore } from '../src/main/settings-store';
 import { TargetsStore } from '../src/main/targets-store';
 import { IPC } from '../src/shared/ipc';
 import type { RunMessage } from '../src/shared/types';
-import { fakeCipher, quietExtras } from './helpers';
+import { fakeCipher, quietExtras } from './helpers/fakes';
 import type { EngineEvent } from '../src/shared/types';
 
 const T = '2026-12-14T10:00:00.000Z';
