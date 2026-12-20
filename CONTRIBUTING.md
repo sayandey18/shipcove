@@ -38,8 +38,8 @@ the end-to-end suite, Docker with Compose v2. The full list is in the
 [README](README.md#development-setup).
 
 ```bash
-git clone https://github.com/<your-username>/Shipcove.git
-cd Shipcove
+git clone https://github.com/<your-username>/shipcove.git
+cd shipcove
 git remote add upstream https://github.com/sayandey18/shipcove.git
 
 (cd engine && npm ci && npm run build)   # build the engine first: the app depends on it

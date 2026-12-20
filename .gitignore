@@ -1,1 +1,3 @@
 dist-installer/
+# Output of installer/scripts/build-plugin-zip.sh when run from the root
+/dist/

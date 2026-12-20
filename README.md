@@ -432,10 +432,10 @@ Run the checks for every package you touch before you open a pull request.
 
 | Package | Command (from the repository root) | What it runs |
 |---|---|---|
-| Engine | `cd engine && npm run typecheck && npm test` | Type-check and vitest unit tests (92) |
-| App | `cd app && npm run typecheck && npm run lint && npm test` | Type-check, ESLint and vitest unit tests (77) |
+| Engine | `cd engine && npm run typecheck && npm test` | Type-check and vitest unit tests (101) |
+| App | `cd app && npm run typecheck && npm run lint && npm test` | Type-check, ESLint and vitest unit tests (120) |
 | App smoke | `cd app && npm run build && npm run smoke` | Launches the built app, visits every screen, saves screenshots to `app/screenshots/` |
-| Plugin | `php plugin/tests/unit/run.php` | Plain-PHP unit tests, no WordPress needed (229) |
+| Plugin | `php plugin/tests/unit/run.php` | Plain-PHP unit tests, no WordPress needed (247) |
 | Plugin (Composer) | `cd plugin && composer test && composer lint` | The same unit tests, and `php -l` on every file |
 | End-to-end | `node e2e/run.mjs` | Full publish, rollback and security checks against real Docker sites |
 
@@ -514,6 +514,7 @@ Shipcove/
 │   └── tools/            Test helpers (package maker, protocol client)
 ├── installer/            Windows installer and Linux packages (electron-builder) and their scripts
 ├── e2e/                  Docker end-to-end suite (Studio-style source, HTTPS target)
+├── web/                  The public website: Next.js front end and its headless WordPress plugin
 ├── brand/                Logo master (SVG) and the script that makes every icon
 ├── docs/                 User guides, protocol, security, release notes, design reference
 ├── .github/              CI and release workflows, pull request and issue templates

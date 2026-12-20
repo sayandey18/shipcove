@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the installable plugin ZIP: plugin/dist/shipcove-receiver-<version>.zip
 # The version comes from the "Version:" header in shipcove-receiver.php.
-# Usage: plugin/scripts/build-zip.sh   (needs php with the zip extension, or zip)
+# Usage: plugin/scripts/build-zip.sh   (needs php with the zip extension)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/shipcove-receiver"

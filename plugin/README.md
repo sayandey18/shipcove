@@ -86,7 +86,7 @@ they continue where they stopped if a request is cut off.
 composer test        # or: php tests/unit/run.php
 ```
 
-Unit tests (229) cover package checks (zip-slip, symlinks, zip bombs, checksum
+Unit tests (247) cover package checks (zip-slip, symlinks, zip bombs, checksum
 mismatches and more), the SQL reader and importer rules, URL replacement in
 serialized and JSON data, and the signing test vector.
 

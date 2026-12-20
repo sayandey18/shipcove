@@ -17,7 +17,10 @@ treat every change as one that can break a live website.
   `class-sql-exception.php`, `class-sql-importer.php`, `class-sql-dumper.php`,
   `class-search-replace.php`, `class-file-ops.php`, `class-db.php`,
   `class-storage.php`, `class-maintenance.php`, `class-permalinks.php`,
-  `class-keys.php`, `class-admin.php` (Settings › Shipcove page), `class-util.php`.
+  `class-keys.php`, `class-admin.php` (Settings › Shipcove page), `class-util.php`,
+  `class-legacy.php` (copies what WPShip Receiver left behind; see PROTOCOL.md §8).
+- `uninstall.php` removes Shipcove's own tables, options, flags and stored
+  packages and backups, never WPShip Receiver's.
 - `mu/shipcove-guard.php`: the maintenance guard source. **No plugin header**
   in this file (see Gotchas in the root AGENTS.md).
 - `dist/`: the committed release ZIP and its `.sha256`.
