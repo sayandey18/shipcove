@@ -276,6 +276,15 @@ list. The list adds to a `.deployignore` file in the site's folder, if the
 site has one (that file uses the same rules, written from the site's folder,
 like `wp-content/uploads/backups/`).
 
+**Publishing again is faster.** After the first publish of a site from
+this computer, Shipcove uploads only the files that changed since then (with
+Shipcove Receiver 1.3.0 or newer). The live site copies the rest from itself
+and checks each one before anything goes live. If someone edited one of those
+files on the live site in the meantime, the first try changes nothing and
+Shipcove sends every file instead; the activity log says so. After a rollback
+the next publish sends everything once. To always send every file, turn off
+**Send only the files that changed** in **Settings**.
+
 **After publishing**, log in to the live site's wp-admin with the **live
 site's** username and password as before. (If you turned *Keep production's
 user accounts* off, use your **Studio** username and password instead.)

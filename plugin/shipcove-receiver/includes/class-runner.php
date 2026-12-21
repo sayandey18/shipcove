@@ -174,6 +174,9 @@ class Shipcove_Runner {
 			$out['error']     = $job['error'];
 			$out['reverted']  = $api['reverted'];
 			$out['untouched'] = $api['untouched'];
+			if ( $api['errorCode'] ) {
+				$out['errorCode'] = $api['errorCode'];
+			}
 		}
 		if ( $api['warnings'] ) {
 			$out['warnings'] = $api['warnings'];
@@ -399,6 +402,9 @@ class Shipcove_Runner {
 			return;
 		}
 		$this->log( 'error', $msg );
+		if ( $e instanceof Shipcove_Delta_Stale ) {
+			$this->st['errorCode'] = Shipcove_Delta_Stale::CODE;
+		}
 		$touched = ! empty( $this->st['swap'] );
 		try {
 			if ( $touched ) {
@@ -650,24 +656,35 @@ class Shipcove_Runner {
 		if ( ! is_dir( $staged ) ) {
 			wp_mkdir_p( $staged );
 		}
-		$checksums       = Shipcove_File_Ops::read_checksums( $pkg );
-		$self            = $this;
-		$done            = Shipcove_File_Ops::extract(
-			$pkg,
-			$staged,
-			$this->job_dir(),
-			$checksums,
-			$sub,
-			function () use ( $self ) {
-				return $self->has_time();
-			},
-			self::receiver_dirname()
-		);
-		$this->st['sub'] = $sub;
-		$total           = max( 1, isset( $this->st['package']['entries'] ) ? $this->st['package']['entries'] : 1 );
-		$this->progress( $sub['ei'] / $total, 'Extracting files (' . ( isset( $sub['files'] ) ? $sub['files'] : 0 ) . ' so far).' );
-		if ( $done ) {
+		$self     = $this;
+		$has_time = function () use ( $self ) {
+			return $self->has_time();
+		};
+		$entries  = max( 1, isset( $this->st['package']['entries'] ) ? $this->st['package']['entries'] : 1 );
+		$reuse_n  = isset( $this->st['package']['reuse'] ) ? (int) $this->st['package']['reuse'] : 0;
+		$total    = $entries + $reuse_n;
+		if ( empty( $sub['extracted'] ) ) {
+			$checksums       = Shipcove_File_Ops::read_checksums( $pkg );
+			$done            = Shipcove_File_Ops::extract( $pkg, $staged, $this->job_dir(), $checksums, $sub, $has_time, self::receiver_dirname() );
+			$this->st['sub'] = $sub;
+			$this->progress( $sub['ei'] / $total, 'Extracting files (' . ( isset( $sub['files'] ) ? $sub['files'] : 0 ) . ' so far).' );
+			if ( ! $done ) {
+				return false;
+			}
 			$this->log( 'info', 'Extracted ' . ( isset( $sub['files'] ) ? $sub['files'] : 0 ) . ' files (' . Shipcove_Util::human_bytes( isset( $sub['bytes'] ) ? $sub['bytes'] : 0 ) . '), all checksums verified.' );
+			$sub['extracted'] = true;
+			$this->st['sub']  = $sub;
+		}
+		if ( 0 === $reuse_n ) {
+			return true;
+		}
+		// Files the package left out because the live site already has them.
+		$reuse           = Shipcove_File_Ops::read_reuse( $pkg );
+		$done            = Shipcove_File_Ops::reuse( untrailingslashit( WP_CONTENT_DIR ), $staged, $reuse, $sub, $has_time );
+		$this->st['sub'] = $sub;
+		$this->progress( ( $entries + ( isset( $sub['ri'] ) ? $sub['ri'] : 0 ) ) / $total, 'Copying unchanged files from the live site (' . ( isset( $sub['reused'] ) ? $sub['reused'] : 0 ) . ' so far).' );
+		if ( $done ) {
+			$this->log( 'info', 'Copied ' . ( isset( $sub['reused'] ) ? $sub['reused'] : 0 ) . ' unchanged files (' . Shipcove_Util::human_bytes( isset( $sub['reusedBytes'] ) ? $sub['reusedBytes'] : 0 ) . ') from the live site, all checksums verified.' );
 		}
 		return $done;
 	}

@@ -101,6 +101,11 @@ over a signed HTTPS API:
 - **Publish only part of the site** when you want: **Files only** (themes,
   plugins, uploads; the live database stays exactly as it is, needs Shipcove
   Receiver 1.3.0) or **Database only** (the live files stay as they are).
+- **Faster repeat publishes.** After the first publish from a computer, only
+  the files that changed are uploaded; the live site copies the rest from
+  itself and checks each one first. If a file was edited on the live site in
+  between, Shipcove sends everything instead (needs Shipcove Receiver 1.3.0;
+  can be turned off in Settings).
 - **Leave files out** with a per-site **Don't publish** list (old backups,
   design files, a whole folder the live site should keep as it is).
 - **Keeps the live site's user accounts** by default, so production passwords

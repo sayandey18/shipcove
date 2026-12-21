@@ -4,7 +4,7 @@ import { ShipcoveError, isShipcoveError, throwIfAborted, toShipcoveError } from 
 import { EventBus, withEvents, type EngineEvent, type LogLevel, type Phase } from '../events';
 import { ShipcoveClient, type ClientOptions } from '../http/client';
 import type { SiteConnection } from '../http/connection';
-import { PROTOCOL_VERSION, type ApplyResponse, type Job, type PublishScope, type ServerStatus } from '../http/types';
+import { DELTA_STALE_ERROR, PROTOCOL_VERSION, type ApplyResponse, type Job, type PublishScope, type ServerStatus } from '../http/types';
 import { buildPackage, formatBytes, type BuildPackageOptions, type BuiltPackage } from '../package/builder';
 import type { PackageManifest } from '../package/manifest';
 import { DEFAULT_LIMITS, verifyPackage, type PackageLimits } from '../package/verify';
@@ -55,6 +55,17 @@ export interface DeployOptions extends ConnectOptions {
    * Shipcove Receiver 1.2.0 or newer.
    */
   keepTables?: string[];
+  /**
+   * What the live site has, path (`wp-content/...`) to SHA-256, from the
+   * result of the last publish from this computer (`DeployResult.liveTree`).
+   * With it, files that have not changed are not uploaded again; the server
+   * copies them from the live site and checks each one. Used only with a
+   * Studio site, a plugin that has the `delta-upload` capability (1.3.0), and
+   * a publish that sends files. If any of those files changed on the live
+   * site, the server stops before changing anything and the engine sends
+   * every file instead, in a second deployment.
+   */
+  liveTree?: ReadonlyMap<string, string>;
   /** Keep the built package on disk after the deployment. Default false. */
   keepPackage?: boolean;
   /** Called with the deployment id as soon as the server has created it. */
@@ -68,6 +79,17 @@ export interface DeployResult {
   sourceUrl: string;
   targetUrl: string | undefined;
   package: { file: string | undefined; sha256: string; bytes: number };
+  /**
+   * What the live site has now in wp-content, as far as this computer knows:
+   * the files this publish put there, plus the earlier `liveTree` entries for
+   * folders it left alone. Pass it as `liveTree` to the next publish. Missing
+   * when a package file was published.
+   */
+  liveTree?: Map<string, string>;
+  /** Files that were not uploaded because the live site already had them. */
+  reused: { files: number; bytes: number };
+  /** True when a publish of changed files only had to be sent again in full. */
+  sentEverythingAgain: boolean;
   warnings: string[];
   durationMs: number;
 }
@@ -164,6 +186,38 @@ export function checkScope(scope: PublishScope, keepTables: readonly string[], s
   }
 }
 
+/** The Receiver plugin version that can take a package of changed files only. */
+export const DELTA_UPLOAD_MIN_RECEIVER = '1.3.0';
+
+/** Whether a publish can send only changed files to this server. */
+export function canSendChangedOnly(status: Pick<ServerStatus, 'capabilities'>, scope: PublishScope, liveTree: ReadonlyMap<string, string> | undefined): boolean {
+  return scope !== 'database' && !!liveTree && liveTree.size > 0 && status.capabilities.includes('delta-upload');
+}
+
+/**
+ * What the live site has after a publish: the published files, plus the
+ * earlier entries for folders the publish did not replace (a publish replaces
+ * each top wp-content folder it has files in, and wp-content/index.php).
+ */
+export function mergeLiveTree(
+  previous: ReadonlyMap<string, string> | undefined,
+  published: ReadonlyMap<string, string>,
+  scope: PublishScope,
+): Map<string, string> {
+  if (scope === 'database') return new Map(previous ?? []);
+  const replaced = new Set([...published.keys()].map(topOf));
+  const out = new Map<string, string>();
+  for (const [p, sha] of previous ?? []) if (!replaced.has(topOf(p))) out.set(p, sha);
+  for (const [p, sha] of published) out.set(p, sha);
+  return out;
+}
+
+/** `themes` for wp-content/themes/..., the file's own path for a file directly in wp-content. */
+function topOf(archivePath: string): string {
+  const parts = archivePath.split('/');
+  return parts.length > 2 ? (parts[1] as string) : archivePath;
+}
+
 export function limitsFromStatus(status: ServerStatus): PackageLimits {
   return {
     maxPackageBytes: status.limits.maxPackageBytes || DEFAULT_LIMITS.maxPackageBytes,
@@ -185,7 +239,6 @@ export async function deploy(options: DeployOptions): Promise<DeployResult> {
 
 async function deployWith(options: DeployOptions, bus: EventBus): Promise<DeployResult> {
   const started = Date.now();
-  const signal = options.signal;
   if (!options.site === !options.packageFile) {
     throw new ShipcoveError('CONFIG_INVALID', 'Give either a Studio site or a package file to deploy, not both.');
   }
@@ -205,18 +258,51 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
   checkKeepTables(keepTables, options.preserveUsers ?? false, status);
   const limits = limitsFromStatus(status);
 
+  const tryChangedOnly = !!options.site && canSendChangedOnly(status, requestedScope, options.liveTree);
+  if (options.site && options.liveTree?.size && requestedScope !== 'database' && !status.capabilities.includes('delta-upload')) {
+    bus.log('info', `Sending every file: sending only changed files needs Shipcove Receiver ${DELTA_UPLOAD_MIN_RECEIVER} or newer; this site has ${status.pluginVersion}.`, 'connect');
+  }
+  const warnings: string[] = [];
+  let sentEverythingAgain = false;
+  for (let attempt = 0; ; attempt += 1) {
+    const changedOnly = tryChangedOnly && attempt === 0;
+    const outcome = await deployOnce({ options, bus, client, status, limits, keepTables, requestedScope, changedOnly, warnings, started });
+    if (outcome.kind === 'done') return { ...outcome.result, sentEverythingAgain };
+    // A file the package reused changed on the live site; nothing was changed there. Send everything.
+    sentEverythingAgain = true;
+    bus.log('warn', 'Some files on the live site changed since the last publish from this computer, so Shipcove is sending every file this time. Nothing on the live site was changed by the first try.', 'apply');
+  }
+}
+
+type AttemptOutcome = { kind: 'done'; result: Omit<DeployResult, 'sentEverythingAgain'> } | { kind: 'stale' };
+
+/** One build, upload and apply. Says `stale` only when a changed-files publish found a live file that differs. */
+async function deployOnce(args: {
+  options: DeployOptions;
+  bus: EventBus;
+  client: ShipcoveClient;
+  status: ServerStatus;
+  limits: PackageLimits;
+  keepTables: string[];
+  requestedScope: PublishScope;
+  changedOnly: boolean;
+  warnings: string[];
+  started: number;
+}): Promise<AttemptOutcome> {
+  const { options, bus, client, status, limits, keepTables, requestedScope, changedOnly, warnings, started } = args;
+  const signal = options.signal;
   // 1. The package.
   let built: BuiltPackage | undefined;
   let file: string;
   let sha256: string;
   let bytes: number;
   let manifest: PackageManifest;
-  const warnings: string[] = [];
   if (options.site) {
     built = await buildPackage({
       ...options.build,
       site: options.site,
       scope: requestedScope,
+      ...(changedOnly && options.liveTree ? { reuseFrom: options.liveTree } : {}),
       bus,
       limits,
       maxSqlStatementBytes: status.limits.maxSqlStatementBytes,
@@ -275,19 +361,29 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
     // 4. Apply.
     const { job, final } = await runJob({ client, bus, jobId: deploymentId, phase: 'apply', scope, signal });
     if (final.status !== 'completed') {
+      const stale = (final.errorCode ?? job.errorCode) === DELTA_STALE_ERROR && (final.untouched ?? job.untouched);
+      if (changedOnly && built && built.reused.files > 0 && stale) {
+        bus.log('info', `Server: ${final.error ?? job.error ?? 'a reused file changed on the live site'}`, 'apply');
+        return { kind: 'stale' };
+      }
       throw jobFailure(final, job, 'DEPLOY_FAILED');
     }
     warnings.push(...(job.warnings ?? []));
     bus.phase('done', 'done', `Published to ${job.targetUrl ?? status.siteUrl}`);
     return {
-      deploymentId,
-      job,
-      status: 'completed',
-      sourceUrl: manifest.sourceUrl,
-      targetUrl: job.targetUrl ?? status.siteUrl,
-      package: { file: options.keepPackage || !built ? file : undefined, sha256, bytes },
-      warnings,
-      durationMs: Date.now() - started,
+      kind: 'done',
+      result: {
+        deploymentId,
+        job,
+        status: 'completed',
+        sourceUrl: manifest.sourceUrl,
+        targetUrl: job.targetUrl ?? status.siteUrl,
+        package: { file: options.keepPackage || !built ? file : undefined, sha256, bytes },
+        ...(built ? { liveTree: mergeLiveTree(options.liveTree, built.tree, scope) } : {}),
+        reused: built ? built.reused : { files: 0, bytes: 0 },
+        warnings,
+        durationMs: Date.now() - started,
+      },
     };
   } catch (error) {
     const wrapped = toShipcoveError(error, 'DEPLOY_FAILED');

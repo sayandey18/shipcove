@@ -106,14 +106,14 @@ describe('RealEngine with the real @shipcove/engine', () => {
   it('passes the connection, site, options and signal to deploy and reports the server deployment id', async () => {
     const deploy = vi.fn(async (opts: engine.DeployOptions) => {
       opts.onEvent?.({ type: 'phase', phase: 'detect', status: 'start', message: 'Inspecting S', time: T });
-      return { deploymentId: '01jdeploy0000000000000000a', warnings: ['Skipped 2 cache files'] } as unknown as engine.DeployResult;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: ['Skipped 2 cache files'], reused: { files: 0, bytes: 0 } } as unknown as engine.DeployResult;
     });
     const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
     const events: EngineEvent[] = [];
     const signal = new AbortController().signal;
     const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const, localUrl: 'http://localhost:8881' };
     const out = await real.deploy({ site, target, options: { preserveUsers: true }, workDir: dir }, (e) => events.push(e), signal);
-    expect(out).toEqual({ deploymentId: '01jdeploy0000000000000000a' });
+    expect(out).toEqual({ deploymentId: '01jdeploy0000000000000000a', reusedFiles: 0 });
     expect(deploy).toHaveBeenCalledWith(
       expect.objectContaining({
         connection: { url: 'https://example.com', keyId: target.keyId, secret: target.secret },
@@ -124,6 +124,39 @@ describe('RealEngine with the real @shipcove/engine', () => {
     );
     expect(events).toContainEqual({ type: 'step', step: 'export', status: 'running' });
     expect(events).toContainEqual(expect.objectContaining({ type: 'log', level: 'warn', message: 'Skipped 2 cache files' }));
+  });
+
+  it('hands the remembered tree to the engine, returns the new one, and says how many files were reused', async () => {
+    const SHA = (c: string) => c.repeat(64);
+    const deploy = vi.fn(async (opts: engine.DeployOptions) => {
+      // A changed-files publish that had to start over: the steps run again.
+      opts.onEvent?.({ type: 'phase', phase: 'detect', status: 'start', message: 'Inspecting S', time: T });
+      opts.onEvent?.({ type: 'step', phase: 'apply', step: 'extract', status: 'running', message: 'Unpacking', time: T });
+      opts.onEvent?.({ type: 'step', phase: 'apply', step: 'extract', status: 'failed', message: 'changed', time: T });
+      opts.onEvent?.({ type: 'phase', phase: 'detect', status: 'start', message: 'Inspecting S', time: T });
+      return {
+        deploymentId: '01jdeploy0000000000000000a',
+        warnings: [],
+        reused: { files: 41, bytes: 3 * 1024 * 1024 },
+        liveTree: new Map([['wp-content/themes/t/style.css', SHA('b')]]),
+      } as unknown as engine.DeployResult;
+    });
+    const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
+    const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const };
+    const events: EngineEvent[] = [];
+    const out = await real.deploy(
+      { site, target, options: { preserveUsers: false }, workDir: dir, liveTree: { 'wp-content/themes/t/style.css': SHA('a') } },
+      (e) => events.push(e),
+      new AbortController().signal,
+    );
+    expect(deploy.mock.calls[0]![0].liveTree).toEqual(new Map([['wp-content/themes/t/style.css', SHA('a')]]));
+    expect(out).toEqual({ deploymentId: '01jdeploy0000000000000000a', liveTree: { 'wp-content/themes/t/style.css': SHA('b') }, reusedFiles: 41 });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'log', level: 'info', message: expect.stringContaining('41 unchanged files (3.0 MB) were copied from the live site') }));
+    expect(events.filter((e) => e.type === 'step' && e.step === 'export' && e.status === 'running')).toHaveLength(2);
+
+    // A damaged tree is not passed on at all, so every file is sent.
+    await real.deploy({ site, target, options: { preserveUsers: false }, workDir: dir, liveTree: { 'wp-config.php': SHA('a') } }, () => undefined, new AbortController().signal);
+    expect(deploy.mock.calls[1]![0]).not.toHaveProperty('liveTree');
   });
 
   it('previews a publish from the site folder, warnings first, with a capped list of what is left out', async () => {
@@ -151,7 +184,7 @@ describe('RealEngine with the real @shipcove/engine', () => {
   it('passes the scope to the engine, and keeps no live data on a files-only publish', async () => {
     const deploy = vi.fn(async (opts: engine.DeployOptions) => {
       void opts;
-      return { deploymentId: '01jdeploy0000000000000000a', warnings: [] } as unknown as engine.DeployResult;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: [], reused: { files: 0, bytes: 0 } } as unknown as engine.DeployResult;
     });
     const site = { id: 's', name: 'S', path: '/sites/s', database: 'sqlite' as const, source: 'studio' as const };
     const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
@@ -168,7 +201,7 @@ describe('RealEngine with the real @shipcove/engine', () => {
   it("passes the Don't publish list to the build and the preview, and names the folders the live site keeps", async () => {
     const deploy = vi.fn(async (opts: engine.DeployOptions) => {
       void opts;
-      return { deploymentId: '01jdeploy0000000000000000a', warnings: [] } as unknown as engine.DeployResult;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: [], reused: { files: 0, bytes: 0 } } as unknown as engine.DeployResult;
     });
     const site = { id: 's', name: 'S', path: '/sites/s', database: 'sqlite' as const, source: 'studio' as const };
     await new RealEngine({ ...engine, deploy } as unknown as EngineModule).deploy(
@@ -198,7 +231,7 @@ describe('RealEngine with the real @shipcove/engine', () => {
   it('turns the live data to keep into table names for the engine, and offers only what the site has', async () => {
     const deploy = vi.fn(async (opts: engine.DeployOptions) => {
       void opts;
-      return { deploymentId: '01jdeploy0000000000000000a', warnings: [] } as unknown as engine.DeployResult;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: [], reused: { files: 0, bytes: 0 } } as unknown as engine.DeployResult;
     });
     const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
     const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const };

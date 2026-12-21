@@ -159,8 +159,10 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
     buildPackage: engineAdapter.buildPackage,
 
-    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [], exclude, scope = 'full' }) {
-      fs.rmSync(userData, { recursive: true, force: true });
+    // remember: keep the app's data from the last publish (target, settings and what that publish put
+    // live), the way a person publishing again would; otherwise every publish starts from a fresh app.
+    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [], exclude, scope = 'full', remember = false }) {
+      if (!remember) fs.rmSync(userData, { recursive: true, force: true });
       fs.mkdirSync(studioDir, { recursive: true });
       // A WordPress Studio config listing the source site, as Studio writes it.
       fs.writeFileSync(

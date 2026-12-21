@@ -149,6 +149,111 @@ class Shipcove_File_Ops {
 	}
 
 	/**
+	 * Copies files that the package reuses from the live site into the staging
+	 * folder, starting at $state['ri'], checking each one's SHA-256 as it is
+	 * read. A live file that is missing or differs means the live site changed
+	 * since the package was made: the job stops before anything goes live.
+	 *
+	 * @param string   $live     The live wp-content folder.
+	 * @param string   $staged   Staging root.
+	 * @param array    $reuse    Path (wp-content/...) to sha256, in order.
+	 * @param array    $state    ri (next index), reused, reusedBytes.
+	 * @param callable $has_time Returns false when the slice is over.
+	 * @return bool True when all files are copied.
+	 * @throws Shipcove_Delta_Stale When a live file is missing or differs.
+	 * @throws RuntimeException When a file cannot be written.
+	 */
+	public static function reuse( $live, $staged, array $reuse, array &$state, callable $has_time ) {
+		$names = array_keys( $reuse );
+		$n     = count( $names );
+		if ( ! isset( $state['ri'] ) ) {
+			$state['ri'] = 0;
+		}
+		while ( $state['ri'] < $n ) {
+			if ( ! $has_time() ) {
+				return false;
+			}
+			$name = (string) $names[ $state['ri'] ];
+			$rel  = substr( $name, strlen( 'wp-content/' ) );
+			$src  = $live . '/' . $rel;
+			$dest = $staged . '/' . $rel;
+			if ( is_link( $src ) || ! is_file( $src ) ) {
+				throw new Shipcove_Delta_Stale( $name, 'is no longer on the live site' );
+			}
+			$dir = dirname( $dest );
+			if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
+				throw new RuntimeException( 'Cannot create directory ' . $dir );
+			}
+			if ( is_link( $dest ) || file_exists( $dest ) ) {
+				throw new RuntimeException( 'Unexpected existing path at ' . $dest );
+			}
+			$in = @fopen( $src, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			if ( ! $in ) {
+				throw new Shipcove_Delta_Stale( $name, 'cannot be read on the live site' );
+			}
+			$out = fopen( $dest, 'wb' );
+			if ( ! $out ) {
+				fclose( $in );
+				throw new RuntimeException( 'Cannot write ' . $dest );
+			}
+			$ctx   = hash_init( 'sha256' );
+			$bytes = 0;
+			try {
+				while ( ! feof( $in ) ) {
+					$buf = fread( $in, 1048576 );
+					if ( false === $buf ) {
+						throw new Shipcove_Delta_Stale( $name, 'cannot be read on the live site' );
+					}
+					if ( '' === $buf ) {
+						continue;
+					}
+					$bytes += strlen( $buf );
+					hash_update( $ctx, $buf );
+					if ( fwrite( $out, $buf ) !== strlen( $buf ) ) {
+						throw new RuntimeException( 'Write error (disk full?) at ' . $dest );
+					}
+				}
+			} finally {
+				fclose( $in );
+				fclose( $out );
+			}
+			if ( ! hash_equals( $reuse[ $name ], hash_final( $ctx ) ) ) {
+				wp_delete_file( $dest );
+				throw new Shipcove_Delta_Stale( $name, 'changed on the live site' );
+			}
+			if ( defined( 'FS_CHMOD_FILE' ) ) {
+				@chmod( $dest, FS_CHMOD_FILE ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			}
+			$state['reused']      = ( isset( $state['reused'] ) ? $state['reused'] : 0 ) + 1;
+			$state['reusedBytes'] = ( isset( $state['reusedBytes'] ) ? $state['reusedBytes'] : 0 ) + $bytes;
+			++$state['ri'];
+		}
+		return true;
+	}
+
+	/**
+	 * Read reuse.sha256 from the zip.
+	 *
+	 * @param string $zip_path The package.
+	 * @return array Path to sha256.
+	 * @throws RuntimeException When the package or the list cannot be read.
+	 */
+	public static function read_reuse( $zip_path ) {
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $zip_path ) ) {
+			throw new RuntimeException( 'Cannot open the package.' );
+		}
+		$raw = $zip->getFromName( 'reuse.sha256' );
+		$zip->close();
+		$v   = new Shipcove_Package_Validator( $zip_path, array() );
+		$out = $v->parse_checksums( (string) $raw, 'reuse.sha256' );
+		if ( null === $out ) {
+			throw new RuntimeException( implode( ' ', $v->problems ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * Read checksums.sha256 from the zip.
 	 *
 	 * @param string $zip_path The package.

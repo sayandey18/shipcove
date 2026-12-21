@@ -69,6 +69,9 @@ export {
   checkScope,
   stepsFor,
   FILES_ONLY_MIN_RECEIVER,
+  DELTA_UPLOAD_MIN_RECEIVER,
+  canSendChangedOnly,
+  mergeLiveTree,
   limitsFromStatus,
   type ConnectOptions,
   type DeployOptions,
@@ -76,6 +79,7 @@ export {
   type RunJobResult,
 } from './deploy/orchestrator';
 export { uploadChunks, expectedChunks, chunkLength } from './deploy/uploader';
+export { liveTreeToJson, liveTreeFromJson, MAX_LIVE_TREE_FILES, type LiveTree, type SavedLiveTree } from './deploy/live-tree';
 
 // Saved sites and local history
 export {

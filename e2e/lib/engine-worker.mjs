@@ -32,7 +32,11 @@ try {
     });
     out = { ok: true, file: pkg.file, sha256: pkg.sha256, bytes: pkg.bytes, manifest: pkg.manifest, dbExport: pkg.dbExport, skipped: pkg.skipped, warnings: pkg.warnings };
   } else if (input.op === 'deploy') {
+    // What the last publish put live, kept in a file the way the app keeps it, so only changed files are sent.
+    let liveTree;
+    if (a.liveTreeFile && fs.existsSync(a.liveTreeFile)) liveTree = mod.liveTreeFromJson(JSON.parse(fs.readFileSync(a.liveTreeFile, 'utf8')));
     const res = await mod.deploy({
+      ...(liveTree?.size ? { liveTree } : {}),
       connection,
       site: { path: a.sitePath, localUrl: a.sourceUrl, phpVersion: a.phpVersion },
       build: { dbStrategy: 'converter', ...(a.excludePatterns?.length ? { excludePatterns: a.excludePatterns } : {}) },
@@ -41,7 +45,8 @@ try {
       ...(a.keepData?.length ? { keepTables: mod.keepTablesFor(a.keepData) } : {}),
       onEvent,
     });
-    out = { ok: res.status === 'completed', id: res.deploymentId, status: res.status, sourceUrl: res.sourceUrl, targetUrl: res.targetUrl, package: res.package, warnings: res.warnings, durationMs: res.durationMs, job: res.job };
+    if (a.liveTreeFile && res.liveTree) fs.writeFileSync(a.liveTreeFile, JSON.stringify(mod.liveTreeToJson(res.liveTree)));
+    out = { ok: res.status === 'completed', id: res.deploymentId, status: res.status, sourceUrl: res.sourceUrl, targetUrl: res.targetUrl, package: res.package, warnings: res.warnings, durationMs: res.durationMs, job: res.job, reused: res.reused, sentEverythingAgain: res.sentEverythingAgain };
   } else if (input.op === 'rollback') {
     const res = await mod.rollback({ connection, deploymentId: a.deploymentId, onEvent });
     out = { ok: res.job?.status === 'completed', id: res.rollbackId, status: res.job?.status, job: res.job, final: res.final };

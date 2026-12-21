@@ -4,6 +4,7 @@ import {
   CHECKSUMS_FILE,
   DATABASE_FILE,
   MANIFEST_FILE,
+  REUSE_FILE,
   isSafeArchivePath,
   parseChecksums,
   validateManifest,
@@ -47,6 +48,8 @@ export const DEFAULT_LIMITS: PackageLimits = {
 
 export interface VerifyResult {
   manifest: PackageManifest;
+  /** Files the server copies from the live site (reuse.sha256), path to SHA-256; empty for a package that sends everything. */
+  reuse: Map<string, string>;
   entries: number;
   uncompressedBytes: number;
   problems: string[];
@@ -83,7 +86,7 @@ export async function verifyPackage(
     if (exceedsRatio(entry, limits.maxRatio)) {
       problems.push(`${entry.name} compresses more than ${limits.maxRatio}:1`);
     }
-    const root = entry.name === MANIFEST_FILE || entry.name === CHECKSUMS_FILE || entry.name === DATABASE_FILE;
+    const root = entry.name === MANIFEST_FILE || entry.name === CHECKSUMS_FILE || entry.name === DATABASE_FILE || entry.name === REUSE_FILE;
     if (!root && !entry.name.startsWith('wp-content/')) problems.push(`${entry.name} is outside wp-content/`);
   }
   for (const required of [MANIFEST_FILE, CHECKSUMS_FILE]) {
@@ -101,9 +104,10 @@ export async function verifyPackage(
   // Read the small root files, and hash everything when deep.
   let manifestText = '';
   let checksumsText = '';
+  let reuseText: string | undefined;
   const actual = new Map<string, string>();
   await readZipEntries(file, async (name, stream) => {
-    const wantText = name === MANIFEST_FILE || name === CHECKSUMS_FILE;
+    const wantText = name === MANIFEST_FILE || name === CHECKSUMS_FILE || name === REUSE_FILE;
     if (!wantText && !options.deep) {
       stream.resume();
       await new Promise((resolve, reject) => {
@@ -126,6 +130,7 @@ export async function verifyPackage(
     actual.set(name, hash.digest('hex'));
     if (name === MANIFEST_FILE) manifestText = Buffer.concat(parts).toString('utf8');
     if (name === CHECKSUMS_FILE) checksumsText = Buffer.concat(parts).toString('utf8');
+    if (name === REUSE_FILE) reuseText = Buffer.concat(parts).toString('utf8');
   });
 
   if (Buffer.byteLength(manifestText) > 1024 * 1024) problems.push('manifest.json is over 1 MiB');
@@ -137,7 +142,7 @@ export async function verifyPackage(
   }
 
   const listed = parseChecksums(checksumsText);
-  const expectedNames = new Set([...names].filter((n) => !n.endsWith('/') && n !== MANIFEST_FILE && n !== CHECKSUMS_FILE));
+  const expectedNames = new Set([...names].filter((n) => !n.endsWith('/') && n !== MANIFEST_FILE && n !== CHECKSUMS_FILE && n !== REUSE_FILE));
   for (const name of expectedNames) if (!listed.has(name)) problems.push(`${name} is not listed in ${CHECKSUMS_FILE}`);
   for (const name of listed.keys()) if (!expectedNames.has(name)) problems.push(`${CHECKSUMS_FILE} lists ${name}, which is not in the zip`);
 
@@ -151,7 +156,22 @@ export async function verifyPackage(
   }
   const wpFiles = [...listed.keys()].filter((n) => n.startsWith('wp-content/'));
   if (wpFiles.length !== manifest.files.count) problems.push(`manifest says ${manifest.files.count} files, zip has ${wpFiles.length}`);
-  if (!manifest.db && wpFiles.length === 0) problems.push('the package has neither a database nor files, so there is nothing to publish');
+  let reuse = new Map<string, string>();
+  if (manifest.files.reuse) {
+    if (reuseText === undefined) problems.push(`${REUSE_FILE} is missing`);
+    else {
+      if (actual.get(REUSE_FILE) !== manifest.files.reuseSha256) problems.push(`${REUSE_FILE} does not match manifest`);
+      reuse = parseChecksums(reuseText, REUSE_FILE);
+      if (reuse.size !== manifest.files.reuseCount) problems.push(`manifest says ${manifest.files.reuseCount} reused files, ${REUSE_FILE} lists ${reuse.size}`);
+      for (const name of reuse.keys()) {
+        if (!name.startsWith('wp-content/') || !isSafeArchivePath(name)) problems.push(`${REUSE_FILE} lists an unsafe path ${JSON.stringify(name)}`);
+        else if (listed.has(name)) problems.push(`${name} is both in the zip and in ${REUSE_FILE}`);
+      }
+    }
+  } else if (reuseText !== undefined) {
+    problems.push(`${REUSE_FILE} is in the package, but the manifest does not mention it`);
+  }
+  if (!manifest.db && wpFiles.length === 0 && reuse.size === 0) problems.push('the package has neither a database nor files, so there is nothing to publish');
 
   if (options.deep) {
     for (const [name, sha] of listed) {
@@ -160,7 +180,7 @@ export async function verifyPackage(
     }
   }
   if (problems.length > 0) throw invalid(problems);
-  return { manifest, entries: fileEntries, uncompressedBytes: uncompressed, problems };
+  return { manifest, reuse, entries: fileEntries, uncompressedBytes: uncompressed, problems };
 }
 
 function invalid(problems: string[]): ShipcoveError {

@@ -7,6 +7,7 @@
  */
 import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ShipcoveError, isShipcoveError } from './errors';
 import { envSetting } from './env';
@@ -17,6 +18,7 @@ import { verifyPackage } from './package/verify';
 import { parseConnectionString, type SiteConnection } from './http/connection';
 import { connect, deploy, history, rollback, resume, cancelDeployment } from './deploy/orchestrator';
 import { KEEP_GROUPS, keepTablesFor } from './deploy/keep';
+import { liveTreeFromJson, liveTreeToJson } from './deploy/live-tree';
 import type { DbExportStrategy } from './studio/export-db';
 import { ENGINE_VERSION } from './version';
 
@@ -49,6 +51,8 @@ Options
   --preserve-users              Keep the live site's users instead of the local ones
   --keep <groups>               Keep these from the live site: comments, orders, forms (comma-separated)
   --keep-package                Keep the package file after deploying
+  --live-tree <file>            Remember what each deploy put on the live site in this
+                                file, and send only changed files next time
   --connection-stdin            Read the connection string from standard input
   --allow-insecure              Allow http://localhost test servers
   --json                        Print events as JSON lines
@@ -81,6 +85,7 @@ async function main(argv: string[]): Promise<number> {
       'database-only': { type: 'boolean' },
       keep: { type: 'string' },
       'keep-package': { type: 'boolean' },
+      'live-tree': { type: 'string' },
       'connection-stdin': { type: 'boolean' },
       'allow-insecure': { type: 'boolean' },
       json: { type: 'boolean' },
@@ -191,9 +196,12 @@ async function main(argv: string[]): Promise<number> {
         ? { packageFile: path.resolve(values.package) }
         : { site: await resolveSite(arg), build: buildOptions };
       if (values['files-only'] && values['database-only']) throw new ShipcoveError('CONFIG_INVALID', 'Use --files-only or --database-only, not both.');
+      const treeFile = values['live-tree'] ? path.resolve(values['live-tree']) : undefined;
+      const liveTree = treeFile ? liveTreeFromJson(await readFile(treeFile, 'utf8').then((t) => JSON.parse(t) as unknown, () => undefined)) : undefined;
       const result = await deploy({
         ...target,
         ...source,
+        ...(liveTree?.size ? { liveTree } : {}),
         scope: values['files-only'] ? 'files' : values['database-only'] ? 'database' : 'full',
         preserveUsers: values['preserve-users'] ?? false,
         keepTables: keepTablesFor(parseKeep(values.keep)),
@@ -202,6 +210,8 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(`Published ${result.sourceUrl} to ${result.targetUrl} (deployment ${result.deploymentId}, ${Math.round(result.durationMs / 1000)} s).`);
       if (result.package.file) console.log(`Package kept at ${result.package.file}`);
+      if (result.reused.files > 0) console.log(`Sent only changed files; ${result.reused.files} unchanged files were reused from the live site.`);
+      if (treeFile && result.liveTree) await writeFile(treeFile, JSON.stringify(liveTreeToJson(result.liveTree)) + '\n', 'utf8');
       return 0;
     }
     case 'history': {

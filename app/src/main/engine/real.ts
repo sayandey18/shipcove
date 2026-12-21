@@ -39,6 +39,8 @@ export type EngineModule = Pick<
   | 'isShipcoveError'
   | 'DEPLOYIGNORE_REASON'
   | 'USER_EXCLUDED_REASON'
+  | 'liveTreeFromJson'
+  | 'liveTreeToJson'
 >;
 
 type EngineEventIn = engine.EngineEvent;
@@ -171,6 +173,8 @@ export class RealEngine implements EngineAdapter {
   async deploy(request: DeployRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome> {
     const translate = new EventTranslator(onEvent);
     const { site } = request;
+    // A damaged or edited saved tree reads as empty, which just sends every file.
+    const liveTree = request.liveTree ? this.mod.liveTreeFromJson({ version: 1, files: request.liveTree }) : new Map<string, string>();
     const result = await this.call(() =>
       this.mod.deploy({
         connection: toConnection(request.target),
@@ -186,12 +190,25 @@ export class RealEngine implements EngineAdapter {
         ...(request.options.scope && request.options.scope !== 'full' ? { scope: request.options.scope } : {}),
         preserveUsers: request.options.preserveUsers,
         keepTables: request.options.scope === 'files' ? [] : this.mod.keepTablesFor(request.options.keepData ?? []),
+        ...(liveTree.size ? { liveTree } : {}),
         onEvent: (event) => translate.handle(event),
         signal,
       }),
     );
     for (const warning of result.warnings) onEvent({ type: 'log', level: 'warn', message: warning, at: now() });
-    return { deploymentId: result.deploymentId };
+    if (result.reused.files > 0) {
+      onEvent({
+        type: 'log',
+        level: 'info',
+        message: `Sent only the files that changed. ${result.reused.files} unchanged files (${formatSize(result.reused.bytes)}) were copied from the live site instead of uploaded.`,
+        at: now(),
+      });
+    }
+    return {
+      deploymentId: result.deploymentId,
+      ...(result.liveTree ? { liveTree: this.mod.liveTreeToJson(result.liveTree).files } : {}),
+      reusedFiles: result.reused.files,
+    };
   }
 
   async previewPublish(site: StudioSite, signal?: AbortSignal, excludePatterns?: string[]): Promise<PublishPreview> {
@@ -307,6 +324,11 @@ export class EventTranslator {
         this.sink({ type: 'log', level: 'info', message: event.message, at: event.time });
         const group = PHASE_GROUP[event.phase];
         if (!group) return;
+        // A publish of changed files only that had to send everything starts over with a new package.
+        if (event.phase === 'detect' && event.status === 'start' && this.serverStep !== null) {
+          this.groupState.clear();
+          this.serverStep = null;
+        }
         if (event.status === 'start') this.startGroup(group);
         else if (event.status === 'done' && GROUP_END[group] === event.phase) this.finishGroup(group, event.message);
         return;
@@ -374,6 +396,18 @@ export function toHistoryEntry(job: Job): HistoryEntry {
 
 function toConnection(target: TargetCredentials): engine.SiteConnection {
   return { url: target.productionUrl, keyId: target.keyId, secret: target.secret };
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 function now(): string {

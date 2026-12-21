@@ -31,6 +31,9 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   }
   if (!fs.existsSync(caFile)) throw new Error(`test CA ${caFile} not found`);
   const eventsFile = path.join(work, 'engine-events.jsonl');
+  // Like the app: what the last publish put on the (one) target, forgotten after a rollback or resume.
+  const liveTreeFile = path.join(work, 'engine-live-tree.json');
+  const forgetLiveTree = () => fs.rmSync(liveTreeFile, { force: true });
 
   function call(op, args) {
     return new Promise((resolve, reject) => {
@@ -62,7 +65,7 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   // Make sure the module loads and exposes what the suite uses.
   const probe = await import(new URL(`file://${entry}`).href);
   const exports = Object.keys(probe).sort();
-  for (const name of ['buildPackage', 'deploy', 'rollback', 'resume', 'cancelDeployment']) {
+  for (const name of ['buildPackage', 'deploy', 'rollback', 'resume', 'cancelDeployment', 'liveTreeFromJson', 'liveTreeToJson']) {
     if (typeof probe[name] !== 'function') throw new Error(`engine does not export ${name}()`);
   }
 
@@ -72,7 +75,7 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
     // exclude: the site's "Don't publish" list, as the app's rules (wp-content relative) and the same rules as engine patterns.
     // scope: 'files' or 'database' publishes only that part ("What to publish" in the app).
     async deploy({ sitePath, sourceUrl, credentials, preserveUsers = false, keepData = [], exclude, scope }) {
-      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers, keepData, excludePatterns: exclude?.patterns ?? [], scope });
+      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers, keepData, excludePatterns: exclude?.patterns ?? [], scope, liveTreeFile });
       if (!res.ok) throw failed(res);
       const p = res.package || {};
       return { ...res, summary: `deployment ${res.id} ${res.status} in ${(res.durationMs / 1000).toFixed(1)}s, package ${p.bytes} bytes${res.warnings?.length ? `, warnings: ${res.warnings.join(' | ')}` : ''}` };
@@ -80,12 +83,14 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
 
     async rollback({ credentials, deployment }) {
       const res = await call('rollback', { connection: connectionOf(credentials), deploymentId: deployment.id });
+      forgetLiveTree();
       if (!res.ok && res.error) throw failed(res);
       return { ...res, summary: `rollback ${res.id} ${res.status}` };
     },
 
     async resume({ credentials, deploymentId }) {
       const res = await call('resume', { connection: connectionOf(credentials), deploymentId });
+      forgetLiveTree();
       if (!res.ok && res.error) throw failed(res);
       return { ...res, summary: `resumed ${res.id}: ${res.status}` };
     },

@@ -13,6 +13,7 @@ import { hardenApp, isTrustedSender } from './security';
 import { SettingsStore } from './settings-store';
 import { runStartup } from './startup';
 import { TargetsStore } from './targets-store';
+import { LiveTreeStore } from './live-tree-store';
 import { createLoginItem, LOGIN_ARG } from './login-item';
 import { detectUpdateSupport } from './update-support';
 import { UpdateService } from './updater';
@@ -313,6 +314,7 @@ async function start(): Promise<void> {
     appVersion: app.getVersion(),
     platform: process.platform,
     workDir: path.join(app.getPath('temp'), 'shipcove-work'),
+    liveTrees: new LiveTreeStore(path.join(userData, 'live-trees')),
     receiverZip: app.isPackaged ? path.join(process.resourcesPath, 'shipcove-receiver.zip') : (process.env.SHIPCOVE_RECEIVER_ZIP ?? process.env.WPSHIP_RECEIVER_ZIP ?? null),
     pickSaveFile: async (defaultName) => {
       const options = { title: 'Save the Shipcove receiver plugin', defaultPath: defaultName, filters: [{ name: 'ZIP', extensions: ['zip'] }] };

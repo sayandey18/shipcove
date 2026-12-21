@@ -48,6 +48,7 @@ require_once __DIR__ . '/includes/class-maintenance.php';
 require_once __DIR__ . '/includes/class-package-validator.php';
 require_once __DIR__ . '/includes/class-sql-reader.php';
 require_once __DIR__ . '/includes/class-sql-exception.php';
+require_once __DIR__ . '/includes/class-delta-stale.php';
 require_once __DIR__ . '/includes/class-sql-importer.php';
 require_once __DIR__ . '/includes/class-sql-dumper.php';
 require_once __DIR__ . '/includes/class-search-replace.php';

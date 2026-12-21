@@ -348,7 +348,9 @@ Opened from the sidebar. Three tabs, each starting with its `PageHeader`:
   arrow keys move the choice. A setting this copy can't offer (start at
   sign-in in a development build) is shown disabled with the reason in its
   help line. Changes save at once; a failed save puts the switch back and
-  shows a toast.
+  shows a toast. **Your work** also has **Send only the files that changed**
+  (on by default), whose help line says the live site checks every file it
+  reuses and that Shipcove sends everything when one differs.
 - **Updates**: a status card, then an "Update settings" card (automatic
   checks, test releases, how this copy installs updates). The status card has
   one state at a time: idle, checking (spinner), up to date (success), no

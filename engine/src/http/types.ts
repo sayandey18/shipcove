@@ -65,6 +65,8 @@ export interface ApplyResponse {
   message?: string;
   lastLogId?: number;
   error?: string | null;
+  /** Why the job failed, when the server names it (plugin 1.3.0): see DELTA_STALE_ERROR. */
+  errorCode?: string | null;
   reverted?: boolean;
   untouched?: boolean;
   busy?: boolean;
@@ -112,6 +114,7 @@ export interface Job {
   targetUrl?: string;
   options?: { preserveUsers?: boolean; keepTables?: string[] };
   error?: string | null;
+  errorCode?: string | null;
   reverted?: boolean;
   untouched?: boolean;
   backup?: JobBackup | null;
@@ -127,6 +130,12 @@ export interface JobList {
   page: number;
   perPage: number;
 }
+
+/**
+ * The job's errorCode when a file the package reused had changed on the live
+ * site (PROTOCOL.md §4.5). Nothing on the live site was changed.
+ */
+export const DELTA_STALE_ERROR = 'shipcove_delta_stale';
 
 export const JOB_ID_PATTERN = /^[0-9a-z]{26}$/;
 export const PROTOCOL_VERSION = 1;
