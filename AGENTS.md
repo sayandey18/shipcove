@@ -372,7 +372,9 @@ Releases are made by `.github/workflows/release.yml`, started by hand on
 - Changing plugin PHP means bumping the plugin version and rebuilding the
   committed ZIP (`.claude/skills/build-plugin-zip/`), or CI fails.
 - Update the docs in the same PR when behaviour changes: `docs/PROTOCOL.md`
-  for the wire format, `docs/TROUBLESHOOTING.md` for new errors,
+  for the wire format, `docs/TROUBLESHOOTING.md` for new errors (the app
+  links some codes to their heading there, `app/src/shared/troubleshooting.ts`;
+  a test fails if a linked heading is renamed),
   `docs/KNOWN-LIMITATIONS.md`, `docs/SETUP.md` for user steps, and the next
   `docs/release-notes/v<version>.md`.
 - Every PR is reviewed before it is merged. Do not merge your own PR unless

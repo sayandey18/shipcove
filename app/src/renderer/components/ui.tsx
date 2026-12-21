@@ -7,8 +7,9 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
-import { Check, CircleAlert, Copy, Eye, EyeOff, Info, LoaderCircle, RefreshCw, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, Copy, ExternalLink, Eye, EyeOff, Info, LoaderCircle, RefreshCw, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { copyText } from '../clipboard';
+import { troubleshootingUrl } from '../../shared/troubleshooting';
 import type { AppErrorPayload } from '../../shared/types';
 import { BUTTON_SIZES, type Size } from './button-sizes';
 
@@ -211,11 +212,25 @@ export function Alert({
 }
 
 export function ErrorBox({ error, title }: { error: AppErrorPayload; title?: string }) {
+  const help = troubleshootingUrl(error.code);
   return (
     <Alert tone="danger" title={title ?? error.message} code={error.code}>
       {title && <p>{error.message}</p>}
       {error.hint && <p>{error.hint}</p>}
+      {help && <FixLink url={help} className="mt-1" />}
     </Alert>
+  );
+}
+
+/**
+ * "How to fix this": the error's section of the troubleshooting guide, opened in
+ * the browser (main opens https links outside the app, see main/security.ts).
+ */
+export function FixLink({ url, className = '' }: { url: string; className?: string }) {
+  return (
+    <Button variant="link" size="sm" iconRight={ExternalLink} className={className} onClick={() => window.open(url, '_blank', 'noopener')}>
+      How to fix this
+    </Button>
   );
 }
 
