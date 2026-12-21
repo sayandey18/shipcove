@@ -44,6 +44,8 @@ Options
   --studio-cli <path>           Studio CLI (studio.bat, studio.cmd or main.mjs)
   --db <auto|studio-cli|converter>  How to export the database (default auto)
   --exclude <pattern>           Leave out matching files (gitignore syntax; repeatable)
+  --files-only                  Publish wp-content only; leave the live database as it is
+  --database-only               Publish the database only; leave the live folders as they are
   --preserve-users              Keep the live site's users instead of the local ones
   --keep <groups>               Keep these from the live site: comments, orders, forms (comma-separated)
   --keep-package                Keep the package file after deploying
@@ -75,6 +77,8 @@ async function main(argv: string[]): Promise<number> {
       out: { type: 'string' },
       package: { type: 'string' },
       'preserve-users': { type: 'boolean' },
+      'files-only': { type: 'boolean' },
+      'database-only': { type: 'boolean' },
       keep: { type: 'string' },
       'keep-package': { type: 'boolean' },
       'connection-stdin': { type: 'boolean' },
@@ -163,7 +167,9 @@ async function main(argv: string[]): Promise<number> {
     case 'build': {
       const site = await resolveSite(arg);
       const out = path.resolve(values.out ?? `${site.name.replace(/[^\w.-]+/g, '-')}-${Date.now()}.zip`);
-      const built = await buildPackage({ ...buildOptions, site, outFile: out, bus, signal });
+      if (values['files-only'] && values['database-only']) throw new ShipcoveError('CONFIG_INVALID', 'Use --files-only or --database-only, not both.');
+      const scope = values['files-only'] ? 'files' : values['database-only'] ? 'database' : 'full';
+      const built = await buildPackage({ ...buildOptions, site, outFile: out, scope, bus, signal });
       console.log(`Package: ${built.file}\nSize: ${formatBytes(built.bytes)}\nSHA-256: ${built.sha256}`);
       for (const warning of built.warnings) console.log(`Warning: ${warning}`);
       return 0;
@@ -184,9 +190,11 @@ async function main(argv: string[]): Promise<number> {
       const source = values.package
         ? { packageFile: path.resolve(values.package) }
         : { site: await resolveSite(arg), build: buildOptions };
+      if (values['files-only'] && values['database-only']) throw new ShipcoveError('CONFIG_INVALID', 'Use --files-only or --database-only, not both.');
       const result = await deploy({
         ...target,
         ...source,
+        scope: values['files-only'] ? 'files' : values['database-only'] ? 'database' : 'full',
         preserveUsers: values['preserve-users'] ?? false,
         keepTables: keepTablesFor(parseKeep(values.keep)),
         keepPackage: values['keep-package'] ?? false,

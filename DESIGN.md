@@ -243,7 +243,13 @@ smoke test saves the rest (see [Changing the design](#changing-the-design)).
     users kept), and the last publish with a link to History.
 - **Blocked**: the button stays visible but disabled, and the status
   tile says the one thing to fix with a button for it.
-- **Confirm**: a dialog naming the site and target, the "keep
+- **Confirm**: a dialog naming the site and target, then **What to publish**
+  (`PublishScopePicker`): a radio group of three tiles, "Everything" (Files and
+  database), "Files only" (Themes, plugins, uploads) and "Database only" (Posts,
+  pages, settings), Everything chosen each time the dialog opens and never
+  remembered. "Files only" is disabled with a note when the last test saw a
+  Receiver older than 1.3.0. Files only hides the users switch and the keep
+  switches (they are about the database). Then the "keep
   production's users" switch, then **What will be published**
   (`PublishPreview`): worked out on this computer as the dialog opens
   (skeleton while it loads), it gives the number of files, their size before
@@ -258,8 +264,13 @@ smoke test saves the rest (see [Changing the design](#changing-the-design)).
   under the switch; with a Receiver older than 1.2.0 the switches are replaced
   by a note naming the version needed. When anything is kept, an info callout
   says so ("Production keeps its own comments"). Then a danger callout when
-  users will be replaced. The confirm button says what will happen ("Publish
-  now", "Publish and replace users").
+  users will be replaced, and a warning callout saying what is replaced (one
+  wording each for everything, files only and database only). The confirm
+  button says what will happen ("Publish now", "Publish and replace users",
+  "Publish files now", "Publish database now", "Publish database and replace
+  users"). The preview's summary names only what the choice sends. A files-only
+  run plans no database step, and History marks such jobs "(files only)" or
+  "(database only)" after "Publish" or "Rollback".
 
 ### Publishing, result, cancel
 
@@ -414,7 +425,8 @@ Every view that loads or acts handles all of these:
 accessible name. If you change any of these, update both files in the same PR:
 
 - Nav buttons: "Publish", "Studio sites", "History" (frame tabs) and "Target hosts" (sidebar), exact. Each must stay a `button` and appear once.
-- "Publish to live site"; `/^Publish (now|and replace users)$/`; "Roll back",
+- "Publish to live site"; `/^Publish (now|and replace users|files now|database now|database and replace users)$/`;
+  the radios "Everything", "Files only" and "Database only"; "Roll back",
   "Roll back now"; on an unfinished job in History, "Resume", "Resume now" and
   "Cancel job" (row button and dialog button).
 - On Studio sites, "Don't publish…" (row button), the dialog's box "Don't

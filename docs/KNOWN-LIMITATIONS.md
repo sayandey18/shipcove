@@ -70,6 +70,13 @@ should work in theory. It is updated with each release.
   must already exist on production; otherwise those posts end up without an
   author. With it off, production's users and passwords are replaced by
   Studio's.
+- **Files only and database only don't check that the two halves fit.** A
+  files-only publish leaves the live database as it is, so a new plugin arrives
+  switched off and a theme setting made in Studio doesn't come along. A
+  database-only publish can switch on a plugin or theme the live site doesn't
+  have (WordPress turns it off again) and can point at images that were only
+  uploaded in Studio. Publish everything when both changed.
+
 - **Multisite is not supported.**
 - WordPress core files and `wp-config.php` on production are not updated;
   update WordPress core on production separately (for example with WordPress

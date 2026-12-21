@@ -86,7 +86,7 @@ export async function verifyPackage(
     const root = entry.name === MANIFEST_FILE || entry.name === CHECKSUMS_FILE || entry.name === DATABASE_FILE;
     if (!root && !entry.name.startsWith('wp-content/')) problems.push(`${entry.name} is outside wp-content/`);
   }
-  for (const required of [MANIFEST_FILE, CHECKSUMS_FILE, DATABASE_FILE]) {
+  for (const required of [MANIFEST_FILE, CHECKSUMS_FILE]) {
     if (!names.has(required)) problems.push(`${required} is missing`);
   }
   if (entries.length > limits.maxEntries) problems.push(`${entries.length} entries, over the limit of ${limits.maxEntries}`);
@@ -143,9 +143,15 @@ export async function verifyPackage(
 
   const checksumsHash = actual.get(CHECKSUMS_FILE);
   if (checksumsHash && checksumsHash !== manifest.files.checksumsSha256) problems.push('checksums.sha256 does not match manifest');
-  if (listed.get(DATABASE_FILE) !== manifest.db.sha256) problems.push('database.sql hash differs between manifest and checksums');
+  if (manifest.db) {
+    if (!names.has(DATABASE_FILE)) problems.push(`${DATABASE_FILE} is missing`);
+    else if (listed.get(DATABASE_FILE) !== manifest.db.sha256) problems.push('database.sql hash differs between manifest and checksums');
+  } else if (names.has(DATABASE_FILE)) {
+    problems.push('database.sql is in the package, but the manifest describes no database');
+  }
   const wpFiles = [...listed.keys()].filter((n) => n.startsWith('wp-content/'));
   if (wpFiles.length !== manifest.files.count) problems.push(`manifest says ${manifest.files.count} files, zip has ${wpFiles.length}`);
+  if (!manifest.db && wpFiles.length === 0) problems.push('the package has neither a database nor files, so there is nothing to publish');
 
   if (options.deep) {
     for (const [name, sha] of listed) {

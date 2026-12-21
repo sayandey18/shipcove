@@ -22,6 +22,7 @@ require $inc . 'class-storage.php';
 require $inc . 'class-util.php';
 require $inc . 'class-rest.php';
 require $inc . 'class-keep.php';
+require $inc . 'class-jobs.php';
 
 $GLOBALS['passed'] = 0;
 $GLOBALS['failed'] = array();
@@ -112,7 +113,8 @@ $dir = tmpdir();
 function build_pkg( $dir, $name, $files, $opts = array() ) {
 	$sql = isset( $files['database.sql'] ) ? $files['database.sql'] : "CREATE TABLE wp_t (id INT);\n";
 	unset( $files['database.sql'] );
-	$all = array( 'database.sql' => $sql ) + $files;
+	// nodb: a files-only package (no database.sql, no db in the manifest); keepsql keeps the file anyway.
+	$all = empty( $opts['nodb'] ) || ! empty( $opts['keepsql'] ) ? array( 'database.sql' => $sql ) + $files : $files;
 	ksort( $all );
 	$sums = '';
 	foreach ( $all as $p => $c ) {
@@ -136,6 +138,9 @@ function build_pkg( $dir, $name, $files, $opts = array() ) {
 	);
 	if ( isset( $opts['manifest'] ) ) {
 		$manifest = array_replace_recursive( $manifest, $opts['manifest'] );
+	}
+	if ( ! empty( $opts['nodb'] ) ) {
+		unset( $manifest['db'] );
 	}
 	foreach ( isset( $opts['unset'] ) ? $opts['unset'] : array() as $k ) {
 		unset( $manifest[ $k ] );
@@ -239,6 +244,40 @@ ok( ! $r['ok'] && has_problem( $v, 'not a valid zip' ), 'a non-zip file is rejec
 $v = new Shipcove_Package_Validator( build_pkg( $dir, 'many', $good ), array( 'maxEntries' => 3 ) );
 $r = $v->validate();
 ok( ! $r['ok'] && has_problem( $v, 'entries' ), 'entry-count limit is enforced' );
+
+// ---------------------------------------------------------------------------
+group( 'Files-only and database-only packages' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'filesonly', $good, array( 'nodb' => true ) ) );
+ok( $r['ok'], 'a package without database.sql and without db in the manifest is accepted' . ( $r['ok'] ? '' : ': ' . implode( '; ', $v->problems ) ) );
+eq( Shipcove_Package_Validator::scope_of( $r['manifest'], $r['files'] ), 'files', 'it is a files-only publish' );
+eq( $r['dirs'], array( 'themes', 'uploads' ), 'it still replaces the folders it has' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'filesonly-extra-sql', $good, array( 'nodb' => true, 'keepsql' => true ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'describes no database' ), 'a database.sql in a package whose manifest has no db is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'nosql', $good, array( 'tweak' => function ( $zip ) { $zip->deleteName( 'database.sql' ); } ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'no database.sql' ), 'a manifest with db and no database.sql is still rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'nothing', array(), array( 'nodb' => true ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'nothing to publish' ), 'a package with neither a database nor files is rejected' );
+
+eq( Shipcove_Package_Validator::validate_manifest( array_merge( json_decode( '{"schemaVersion":1,"sourceUrl":"http://localhost:8881","tablePrefix":"wp_","files":{"root":"wp-content/","checksums":"checksums.sha256","checksumsSha256":"' . str_repeat( 'a', 64 ) . '"}}', true ), array( 'db' => null ) ) ), array( 'db must be an object, or be left out for a package without a database' ), 'db: null is not the same as leaving db out' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'dbonly', array() ) );
+ok( $r['ok'], 'a package with only database.sql is accepted' . ( $r['ok'] ? '' : ': ' . implode( '; ', $v->problems ) ) );
+eq( $r['dirs'], array(), 'a database-only package replaces no folders' );
+eq( Shipcove_Package_Validator::scope_of( $r['manifest'], $r['files'] ), 'database', 'it is a database-only publish' );
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'fullscope', $good ) );
+eq( Shipcove_Package_Validator::scope_of( $r['manifest'], $r['files'] ), 'full', 'a package with both is a full publish' );
+
+eq( Shipcove_Jobs::scope( array( 'state' => array() ) ), 'full', 'a job from before plugin 1.3.0 was a full publish' );
+eq( Shipcove_Jobs::scope( array( 'state' => array( 'scope' => 'files' ) ) ), 'files', 'a files-only job says so' );
+eq( Shipcove_Jobs::scope( array( 'state' => array( 'scope' => 'other' ) ) ), 'full', 'an unknown scope is treated as full' );
+eq( Shipcove_Jobs::backup_scope( array( 'database' => false, 'dirs' => array( 'themes' ) ) ), 'files', 'a backup without a database dump rolls back files only' );
+eq( Shipcove_Jobs::backup_scope( array( 'dirs' => array(), 'createdDirs' => array() ) ), 'database', 'a backup without folders rolls back the database only' );
+eq( Shipcove_Jobs::backup_scope( array( 'dirs' => array(), 'createdDirs' => array( 'fonts' ) ) ), 'full', 'a backup of a publish that added a folder rolls back everything' );
+eq( Shipcove_Jobs::backup_scope( array( 'dirs' => array( 'themes' ) ) ), 'full', 'a backup from before plugin 1.3.0 has a database dump and folders' );
 
 // ---------------------------------------------------------------------------
 group( 'SQL reader' );

@@ -10,7 +10,8 @@ export interface PackageManifest {
   wpVersion?: string;
   phpVersion?: string;
   tablePrefix: string;
-  db: {
+  /** Left out of a files-only package, which then has no database.sql (PROTOCOL.md §4.1). */
+  db?: {
     format: 'mysql-sql';
     file: 'database.sql';
     charset: 'utf8mb4' | 'utf8';
@@ -59,8 +60,8 @@ export function validateManifest(value: unknown): PackageManifest {
     problems.push('tablePrefix must match ^[A-Za-z0-9_]{1,20}$');
   }
   const db = m.db;
-  if (!db || typeof db !== 'object') problems.push('db is missing');
-  else {
+  if ('db' in m && (!db || typeof db !== 'object')) problems.push('db must be an object, or be left out for a package without a database');
+  else if (db) {
     if (db.format !== 'mysql-sql') problems.push('db.format must be mysql-sql');
     if (db.file !== DATABASE_FILE) problems.push(`db.file must be ${DATABASE_FILE}`);
     if (db.charset !== 'utf8mb4' && db.charset !== 'utf8') problems.push('db.charset must be utf8mb4 or utf8');

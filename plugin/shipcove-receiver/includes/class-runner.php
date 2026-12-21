@@ -25,6 +25,9 @@ class Shipcove_Runner {
 
 	const STEPS_DEPLOY   = array( 'preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup' );
 	const STEPS_ROLLBACK = array( 'preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup' );
+	// Files only (PROTOCOL.md §3.5): the live database is neither imported nor backed up nor switched.
+	const STEPS_DEPLOY_FILES   = array( 'preflight', 'extract', 'swap', 'cleanup' );
+	const STEPS_ROLLBACK_FILES = array( 'preflight', 'swap', 'cleanup' );
 	const WEIGHTS        = array(
 		'preflight'  => 2,
 		'extract'    => 25,
@@ -194,7 +197,21 @@ class Shipcove_Runner {
 	 * @return string[]
 	 */
 	private function steps() {
-		return 'rollback' === $this->job['kind'] ? self::STEPS_ROLLBACK : self::STEPS_DEPLOY;
+		$is_rb = 'rollback' === $this->job['kind'];
+		if ( ! $this->has_db() ) {
+			return $is_rb ? self::STEPS_ROLLBACK_FILES : self::STEPS_DEPLOY_FILES;
+		}
+		return $is_rb ? self::STEPS_ROLLBACK : self::STEPS_DEPLOY;
+	}
+
+	/**
+	 * Whether this job changes the live database. A files-only job (its
+	 * package has no database, or it rolls back one) leaves it alone.
+	 *
+	 * @return bool
+	 */
+	private function has_db() {
+		return 'files' !== Shipcove_Jobs::scope( array( 'state' => $this->st ) );
 	}
 
 	/**
@@ -575,17 +592,18 @@ class Shipcove_Runner {
 			if ( ! hash_equals( $this->job['sha256'], hash_file( 'sha256', $pkg ) ) ) {
 				throw new RuntimeException( 'The package changed on disk since it was verified.' );
 			}
-			$need = (int) ( ( ( isset( $this->st['package']['bytes'] ) ? $this->st['package']['bytes'] : 0 ) + $this->job['manifest']['db']['bytes'] * 3 + $prod_db * 1.3 ) * 1.1 );
+			$db_bytes = $this->has_db() ? $this->job['manifest']['db']['bytes'] * 3 + $prod_db * 1.3 : 0;
+			$need     = (int) ( ( ( isset( $this->st['package']['bytes'] ) ? $this->st['package']['bytes'] : 0 ) + $db_bytes ) * 1.1 );
 		} else {
 			$src = Shipcove_Jobs::get( $this->job['rollback_of'] );
 			$b   = $src && isset( $src['state']['backup'] ) ? $src['state']['backup'] : null;
-			if ( ! $b || empty( $b['available'] ) || empty( $b['filesAvailable'] ) || ! is_file( $this->sql_file() ) ) {
+			if ( ! $b || empty( $b['available'] ) || empty( $b['filesAvailable'] ) || ( $this->has_db() && ! is_file( $this->sql_file() ) ) ) {
 				throw new RuntimeException( 'The backup of that deployment is no longer available.' );
 			}
 			$this->st['restoreDirs']  = isset( $b['dirs'] ) ? $b['dirs'] : array();
 			$this->st['removeDirs']   = isset( $b['createdDirs'] ) ? $b['createdDirs'] : array();
 			$this->st['restoreIndex'] = ! empty( $b['index'] );
-			$need                     = (int) ( ( filesize( $this->sql_file() ) * 2 + $prod_db * 1.3 ) * 1.1 );
+			$need                     = $this->has_db() ? (int) ( ( filesize( $this->sql_file() ) * 2 + $prod_db * 1.3 ) * 1.1 ) : 0;
 		}
 		$free = Shipcove_Storage::disk_free();
 		if ( null === $free ) {
@@ -599,6 +617,9 @@ class Shipcove_Runner {
 		}
 		Shipcove_Maintenance::mark_job_active( true );
 		$this->log( 'info', 'Target ' . $target . ', table prefix ' . $p . ', ' . Shipcove_Util::human_bytes( $prod_db ) . ' of production data.' );
+		if ( ! $this->has_db() ) {
+			$this->log( 'info', 'Files only: the live database is not imported, backed up or switched.' );
+		}
 		return true;
 	}
 
@@ -1213,6 +1234,11 @@ class Shipcove_Runner {
 			$this->journal( array( 'move', $staged . '/index.php', $live ) );
 		}
 
+		// Files only: the live database stays exactly as it is.
+		if ( ! $this->has_db() ) {
+			return $this->finish_swap( $dirs, $moved_dirs, $created_dirs, $index_swapped, array() );
+		}
+
 		// Kept live tables: reserve live order IDs and recount comments in the
 		// incoming tables. The site is in maintenance now, so nothing new arrives.
 		if ( ! $is_rb && ! empty( $this->st['keptTables'] ) ) {
@@ -1294,6 +1320,24 @@ class Shipcove_Runner {
 			$this->log( 'info', 'Production tables not in the package were left in place: ' . implode( ', ', array_slice( $skipped, 0, 30 ) ) . ( count( $skipped ) > 30 ? ' …' : '' ) );
 		}
 
+		return $this->finish_swap( $dirs, $moved_dirs, $created_dirs, $index_swapped, $pairs );
+	}
+
+	/**
+	 * Checks the switched site, records the backup and ends the swap.
+	 *
+	 * @param string[] $dirs          The folders this job replaces.
+	 * @param string[] $moved_dirs    Live folders moved into the backup.
+	 * @param string[] $created_dirs  Folders the live site did not have.
+	 * @param bool     $index_swapped Whether wp-content/index.php was replaced.
+	 * @param array    $pairs         The tables switched, as [suffix, had a live table, only moved aside].
+	 * @return bool
+	 * @throws RuntimeException When the switched site fails a check; the job then switches back.
+	 */
+	private function finish_swap( array $dirs, array $moved_dirs, array $created_dirs, $index_swapped, array $pairs ) {
+		$p     = $this->st['prodPrefix'];
+		$is_rb = 'rollback' === $this->job['kind'];
+
 		// Sanity check against the new tables.
 		$siteurl = Shipcove_DB::value( 'SELECT option_value FROM ' . Shipcove_DB::ident( $p . 'options' ) . " WHERE option_name = 'siteurl' LIMIT 1" );
 		if ( ! $siteurl ) {
@@ -1310,8 +1354,16 @@ class Shipcove_Runner {
 		wp_cache_flush();
 		Shipcove_Maintenance::disable();
 
+		if ( ! isset( $this->st['backup'] ) || ! is_array( $this->st['backup'] ) ) {
+			// Files only: backup_db did not run, so the backup holds folders only.
+			$this->st['backup'] = array(
+				'tables'  => array(),
+				'dbBytes' => 0,
+			);
+		}
 		$this->st['backup']['available']      = true;
 		$this->st['backup']['filesAvailable'] = true;
+		$this->st['backup']['database']       = $this->has_db();
 		$this->st['backup']['dirs']           = $moved_dirs;
 		$this->st['backup']['createdDirs']    = $created_dirs;
 		$this->st['backup']['index']          = $index_swapped;

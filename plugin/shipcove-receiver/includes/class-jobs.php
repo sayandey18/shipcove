@@ -262,6 +262,36 @@ class Shipcove_Jobs {
 	}
 
 	/**
+	 * What a job replaces on the live site: "full", "files" (the database is
+	 * left as it is) or "database" (the wp-content folders are). Jobs made
+	 * before plugin 1.3.0 have no scope and were full.
+	 *
+	 * @param array $job The job.
+	 * @return string
+	 */
+	public static function scope( array $job ) {
+		$scope = isset( $job['state']['scope'] ) ? $job['state']['scope'] : 'full';
+		return in_array( $scope, array( 'full', 'files', 'database' ), true ) ? $scope : 'full';
+	}
+
+	/**
+	 * What restoring a backup puts back: no database dump means files only,
+	 * no folders means the database only. Backups made before plugin 1.3.0
+	 * always have a database dump.
+	 *
+	 * @param array $backup The job's backup record.
+	 * @return string
+	 */
+	public static function backup_scope( array $backup ) {
+		if ( isset( $backup['database'] ) && false === $backup['database'] ) {
+			return 'files';
+		}
+		$dirs = ( isset( $backup['dirs'] ) ? (array) $backup['dirs'] : array() );
+		$made = ( isset( $backup['createdDirs'] ) ? (array) $backup['createdDirs'] : array() );
+		return ( ! $dirs && ! $made && empty( $backup['index'] ) ) ? 'database' : 'full';
+	}
+
+	/**
 	 * A job as the REST API returns it.
 	 *
 	 * @param array $job        The job.
@@ -289,6 +319,7 @@ class Shipcove_Jobs {
 		$out    = array(
 			'id'             => $job['id'],
 			'kind'           => $job['kind'],
+			'scope'          => self::scope( $job ),
 			'status'         => $job['status'],
 			'step'           => $job['step'],
 			'progress'       => round( $job['progress'], 4 ),
@@ -309,6 +340,7 @@ class Shipcove_Jobs {
 			'backup'         => $backup ? array(
 				'available'      => ! empty( $backup['available'] ),
 				'filesAvailable' => ! empty( $backup['filesAvailable'] ),
+				'database'       => ! ( isset( $backup['database'] ) && false === $backup['database'] ),
 				'dbBytes'        => isset( $backup['dbBytes'] ) ? (int) $backup['dbBytes'] : 0,
 				'dirs'           => isset( $backup['dirs'] ) ? array_values( $backup['dirs'] ) : array(),
 			) : null,

@@ -754,6 +754,10 @@ class Shipcove_Admin {
 							$backup = isset( $j['state']['backup'] ) && is_array( $j['state']['backup'] ) ? $j['state']['backup'] : array();
 							if ( 'rollback' === $j['kind'] ) {
 								$type = self::badge( __( 'Rollback', 'shipcove-receiver' ), 'neutral', 'undo', 'shipcove-badge--square' );
+							} elseif ( 'files' === Shipcove_Jobs::scope( $j ) ) {
+								$type = self::badge( __( 'Publish (files only)', 'shipcove-receiver' ), 'info', 'upload', 'shipcove-badge--square' );
+							} elseif ( 'database' === Shipcove_Jobs::scope( $j ) ) {
+								$type = self::badge( __( 'Publish (database only)', 'shipcove-receiver' ), 'info', 'upload', 'shipcove-badge--square' );
 							} else {
 								$type = self::badge( __( 'Publish', 'shipcove-receiver' ), 'info', 'upload', 'shipcove-badge--square' );
 							}

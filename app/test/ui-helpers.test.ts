@@ -109,6 +109,8 @@ describe('the publish preview text', () => {
     expect(previewSummary(preview({ files: { count: 1, bytes: 10, byFolder: [], largest: [] }, database: { tables: 1, sqliteBytes: 0 } }))).toBe(
       '1 file (10 B before compression) and 1 database table',
     );
+    expect(previewSummary(preview(), 'files')).toBe('1,234 files (46 MB before compression); the database is not sent');
+    expect(previewSummary(preview(), 'database')).toBe('12 database tables; no files are sent');
   });
 
   it('groups what is left out by reason, with warnings first', () => {

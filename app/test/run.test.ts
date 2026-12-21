@@ -24,6 +24,14 @@ describe('runReducer', () => {
     expect(plannedSteps({ kind: 'rollback', resumes: 'x' })).toEqual(PLANNED_STEPS.rollback);
   });
 
+  it('plans no database step for a files-only publish or its rollback', () => {
+    expect(plannedSteps({ kind: 'deploy', scope: 'files' })).toEqual(['export', 'package', 'upload', 'preflight', 'extract', 'swap', 'cleanup']);
+    expect(plannedSteps({ kind: 'rollback', scope: 'files' })).toEqual(['preflight', 'swap', 'cleanup']);
+    expect(plannedSteps({ kind: 'deploy', scope: 'files', resumes: 'x' })).toEqual(['preflight', 'extract', 'swap', 'cleanup']);
+    // A database-only publish runs every step; extract unpacks database.sql.
+    expect(plannedSteps({ kind: 'deploy', scope: 'database' })).toEqual(PLANNED_STEPS.deploy);
+  });
+
   it('applies step, progress and log events', () => {
     let s = started();
     s = runReducer(s, msg({ kind: 'event', event: { type: 'step', step: 'upload', status: 'running' } }));

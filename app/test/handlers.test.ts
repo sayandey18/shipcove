@@ -418,3 +418,32 @@ describe("a site's Don't publish list", () => {
     expect(await call(IPC.sitesExcludeRules, site.id)).toEqual([]);
   });
 });
+
+describe('publishing files only or the database only', () => {
+  it('passes the scope to the engine, plans the right steps, and never remembers it', async () => {
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: 'dep1' }));
+    const { call, finished, messages } = setup(fakeEngine({ deploy }));
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    const started = (await call(IPC.deployStart, site.id, t.id, { scope: 'files', preserveUsers: true })) as { scope?: string };
+    expect(started.scope).toBe('files');
+    await finished();
+    expect(deploy.mock.calls[0]![0].options).toEqual({ scope: 'files', preserveUsers: true });
+    messages.length = 0;
+    const full = (await call(IPC.deployStart, site.id, t.id, { scope: 'full', preserveUsers: true })) as { scope?: string };
+    expect(full).not.toHaveProperty('scope');
+    await finished();
+    expect(deploy.mock.calls[1]![0].options).toEqual({ preserveUsers: true });
+
+    await call(IPC.settingsRememberPublishChoices, t.id, { scope: 'database', preserveUsers: false, keepData: ['comments'] });
+    expect(await call(IPC.settingsPublishChoices, t.id)).toEqual({ preserveUsers: false, keepData: ['comments'] });
+  });
+
+  it('refuses an unknown scope, and live data to keep with a files-only publish', async () => {
+    const { call } = setup(fakeEngine({}));
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(call(IPC.deployStart, site.id, t.id, { scope: 'themes', preserveUsers: true })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.deployStart, site.id, t.id, { scope: 'files', preserveUsers: true, keepData: ['comments'] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});

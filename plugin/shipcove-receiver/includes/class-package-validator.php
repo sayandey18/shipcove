@@ -202,10 +202,11 @@ class Shipcove_Package_Validator {
 				$p[] = $k . ' is not a version string';
 			}
 		}
+		// A files-only package has no db key at all (PROTOCOL.md §4.1).
 		$db = isset( $m['db'] ) && is_array( $m['db'] ) ? $m['db'] : null;
-		if ( ! $db ) {
-			$p[] = 'db object is missing';
-		} else {
+		if ( ! $db && array_key_exists( 'db', $m ) ) {
+			$p[] = 'db must be an object, or be left out for a package without a database';
+		} elseif ( $db ) {
 			if ( ! isset( $db['format'] ) || 'mysql-sql' !== $db['format'] ) {
 				$p[] = 'db.format must be "mysql-sql"';
 			}
@@ -241,6 +242,32 @@ class Shipcove_Package_Validator {
 			}
 		}
 		return $p;
+	}
+
+	/**
+	 * Whether a (validated) manifest describes a database. A files-only
+	 * package leaves db out.
+	 *
+	 * @param array $m The manifest.
+	 * @return bool
+	 */
+	public static function has_database( array $m ) {
+		return isset( $m['db'] ) && is_array( $m['db'] );
+	}
+
+	/**
+	 * What a package replaces on the live site: "files" (no database),
+	 * "database" (no wp-content files) or "full".
+	 *
+	 * @param array $manifest The manifest.
+	 * @param int   $files    How many wp-content files it deploys.
+	 * @return string
+	 */
+	public static function scope_of( array $manifest, $files ) {
+		if ( ! self::has_database( $manifest ) ) {
+			return 'files';
+		}
+		return 0 === (int) $files ? 'database' : 'full';
 	}
 
 	/**
@@ -433,7 +460,7 @@ class Shipcove_Package_Validator {
 			}
 		}
 
-		foreach ( self::META_FILES as $meta ) {
+		foreach ( array( 'manifest.json', 'checksums.sha256' ) as $meta ) {
 			if ( ! isset( $file_entries[ $meta ] ) ) {
 				$this->problems[] = "The package has no $meta.";
 			}
@@ -480,12 +507,22 @@ class Shipcove_Package_Validator {
 			if ( $extra ) {
 				$this->problems[] = count( $extra ) . ' file(s) in checksums.sha256 are not in the zip, e.g. ' . $this->clip( (string) key( $extra ) );
 			}
-			if ( $manifest && isset( $checksums['database.sql'] ) && $checksums['database.sql'] !== $manifest['db']['sha256'] ) {
+			if ( $manifest && self::has_database( $manifest ) && isset( $checksums['database.sql'] ) && $checksums['database.sql'] !== $manifest['db']['sha256'] ) {
 				$this->problems[] = 'database.sql checksum differs between manifest.json and checksums.sha256.';
 			}
 		}
-		if ( $manifest && isset( $file_entries['database.sql'] ) && $file_entries['database.sql'] !== $manifest['db']['bytes'] ) {
-			$this->problems[] = 'database.sql size differs from db.bytes in the manifest.';
+		if ( $manifest ) {
+			$has_db = self::has_database( $manifest );
+			if ( $has_db && ! isset( $file_entries['database.sql'] ) ) {
+				$this->problems[] = 'The package has no database.sql.';
+			} elseif ( ! $has_db && isset( $file_entries['database.sql'] ) ) {
+				$this->problems[] = 'The package has a database.sql, but manifest.json describes no database.';
+			}
+			if ( $has_db && isset( $file_entries['database.sql'] ) && $file_entries['database.sql'] !== $manifest['db']['bytes'] ) {
+				$this->problems[] = 'database.sql size differs from db.bytes in the manifest.';
+			}
+		} elseif ( ! isset( $file_entries['database.sql'] ) && ! isset( $file_entries['manifest.json'] ) ) {
+			$this->problems[] = 'The package has no database.sql.';
 		}
 		if ( $manifest && isset( $manifest['files']['count'] ) && is_int( $manifest['files']['count'] ) ) {
 			$wp_files = 0;
@@ -504,7 +541,11 @@ class Shipcove_Package_Validator {
 			$this->warnings[] = 'Skipped ' . $info[0] . ' file(s): ' . $reason . ' (e.g. ' . $this->clip( $info[1] ) . ')';
 		}
 		if ( 0 === $deploy_files ) {
-			$this->warnings[] = 'The package contains no wp-content files to deploy; only the database will change.';
+			if ( $manifest && ! self::has_database( $manifest ) ) {
+				$this->problems[] = 'The package has neither a database nor wp-content files, so there is nothing to publish.';
+			} else {
+				$this->warnings[] = 'The package contains no wp-content files to deploy; only the database will change.';
+			}
 		}
 
 		$result['manifest']  = $manifest;

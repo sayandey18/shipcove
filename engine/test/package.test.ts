@@ -124,8 +124,8 @@ describe('building a package from a Studio site', () => {
     expect(m.tablePrefix).toBe('wp_');
     expect(m.wpVersion).toBe('6.9');
     expect(m.files.count).toBe(7);
-    expect(built.dbExport.method).toBe('converter');
-    expect(built.dbExport.tables).toContain('wp_options');
+    expect(built.dbExport!.method).toBe('converter');
+    expect(built.dbExport!.tables).toContain('wp_options');
   });
 
   it('writes a database.sql that only uses the accepted SQL subset', async () => {
@@ -325,6 +325,78 @@ describe('building a package from a Studio site', () => {
   });
 });
 
+describe('files-only and database-only packages', () => {
+  it('a files-only package has no database.sql and no db in its manifest, and needs no database export', async () => {
+    const seen: EngineEvent[] = [];
+    const pkg = await buildPackage({
+      site: { path: site, localUrl: 'http://localhost:8881', phpVersion: '8.3' },
+      outFile: path.join(out, 'files-only.zip'),
+      // The Studio CLI would be needed for the database; a files-only package never asks for it.
+      dbStrategy: 'studio-cli',
+      cli: { override: path.join(out, 'no-such-studio-cli') },
+      scope: 'files',
+      onEvent: (e) => seen.push(e),
+    });
+    try {
+      const names = (await listZip(pkg.file)).map((e) => e.name);
+      expect(names).not.toContain('database.sql');
+      expect(names.filter((n) => n.startsWith('wp-content/'))).toHaveLength(7);
+      expect(pkg.manifest).not.toHaveProperty('db');
+      expect(pkg.dbExport).toBeUndefined();
+      const verified = await verifyPackage(pkg.file, { deep: true });
+      expect(verified.entries).toBe(9);
+      expect(seen.some((e) => e.type === 'phase' && e.phase === 'export-db')).toBe(false);
+    } finally {
+      await rm(pkg.file, { force: true });
+    }
+  });
+
+  it('a database-only package has database.sql and no wp-content files', async () => {
+    const pkg = await buildPackage({
+      site: { path: site, localUrl: 'http://localhost:8881', phpVersion: '8.3' },
+      outFile: path.join(out, 'db-only.zip'),
+      dbStrategy: 'converter',
+      scope: 'database',
+    });
+    try {
+      const names = (await listZip(pkg.file)).map((e) => e.name);
+      expect(names.sort()).toEqual(['checksums.sha256', 'database.sql', 'manifest.json']);
+      expect(pkg.manifest.files.count).toBe(0);
+      expect(pkg.manifest.db?.bytes).toBeGreaterThan(0);
+      expect(pkg.skipped).toEqual([]);
+      await verifyPackage(pkg.file, { deep: true });
+    } finally {
+      await rm(pkg.file, { force: true });
+    }
+  });
+
+  it('refuses a files-only package with no files in it', async () => {
+    await expect(
+      buildPackage({
+        site: { path: site, localUrl: 'http://localhost:8881', phpVersion: '8.3' },
+        outFile: path.join(out, 'empty.zip'),
+        scope: 'files',
+        excludePatterns: ['/wp-content/*'],
+      }),
+    ).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
+  });
+
+  it('verify refuses a package whose database.sql and manifest disagree', async () => {
+    const zip = new yazl.ZipFile();
+    const sums = '';
+    const manifest = { ...built.manifest };
+    delete (manifest as { db?: unknown }).db;
+    zip.addBuffer(Buffer.from('SELECT 1;'), 'database.sql');
+    zip.addBuffer(Buffer.from(`${sums}`), 'checksums.sha256');
+    zip.addBuffer(Buffer.from(JSON.stringify(manifest)), 'manifest.json');
+    zip.end();
+    const file = path.join(out, 'stray-db.zip');
+    const { createWriteStream } = await import('node:fs');
+    await new Promise<void>((resolve, reject) => zip.outputStream.pipe(createWriteStream(file)).on('close', resolve).on('error', reject));
+    await expect(verifyPackage(file)).rejects.toMatchObject({ code: 'PACKAGE_INVALID', message: expect.stringContaining('describes no database') });
+  });
+});
+
 describe('previewing a publish', () => {
   it('lists the same files a package would hold, with sizes, what is left out and the database tables', async () => {
     const preview = await previewPackage({ sitePath: site });
@@ -343,7 +415,7 @@ describe('previewing a publish', () => {
     expect(preview.database.tables).toContain('wp_posts');
     expect(preview.database.tables.every((t) => t.startsWith('wp_'))).toBe(true);
     // The same tables the real build exported.
-    expect([...preview.database.tables].sort()).toEqual([...built.dbExport.tables].sort());
+    expect([...preview.database.tables].sort()).toEqual([...built.dbExport!.tables].sort());
     expect(preview.database.sqliteBytes).toBeGreaterThan(0);
   });
 

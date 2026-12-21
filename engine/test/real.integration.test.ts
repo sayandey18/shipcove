@@ -40,10 +40,10 @@ describe.skipIf(!!noSite)(`building from a real Studio site${noSite ? ` (skipped
     const viaCli = await build('studio-cli');
     const viaConverter = await build('converter');
     try {
-      expect(viaCli.dbExport.method).toBe('studio-cli');
-      expect(viaConverter.dbExport.method).toBe('converter');
-      expect(viaCli.manifest.db.format).toBe('mysql-sql');
-      expect(viaCli.dbExport.tables.sort()).toEqual(viaConverter.dbExport.tables.sort());
+      expect(viaCli.dbExport!.method).toBe('studio-cli');
+      expect(viaConverter.dbExport!.method).toBe('converter');
+      expect(viaCli.manifest.db!.format).toBe('mysql-sql');
+      expect(viaCli.dbExport!.tables.sort()).toEqual(viaConverter.dbExport!.tables.sort());
     } finally {
       await viaCli.cleanup();
       await viaConverter.cleanup();
@@ -68,7 +68,7 @@ describe.skipIf(!!noSite)(`building from a real Studio site${noSite ? ` (skipped
         run(['-e', `CREATE DATABASE \`${dbs[i]}\` CHARACTER SET utf8mb4`]);
         const sql = (await readAll(pkg.file, ['database.sql'])).get('database.sql')!;
         run([dbs[i]!], sql);
-        const tables = pkg.dbExport.tables.slice().sort();
+        const tables = pkg.dbExport!.tables.slice().sort();
         sums.push(run([dbs[i]!, '-e', `CHECKSUM TABLE ${tables.map((t) => `\`${t}\``).join(', ')}`]).replace(/^[^.]+\./gm, ''));
       }
       expect(sums[0]).toBe(sums[1]);

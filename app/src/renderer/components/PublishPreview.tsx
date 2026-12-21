@@ -4,7 +4,7 @@ import { call, errorPayload, getApi } from '../api';
 import { formatBytes } from '../format';
 import { Button, ErrorBox, Skeleton } from './ui';
 import { groupSkipped, previewSummary } from '../preview-text';
-import type { AppErrorPayload, PublishPreview as Preview } from '../../shared/types';
+import type { AppErrorPayload, PublishPreview as Preview, PublishScope } from '../../shared/types';
 
 const SHOWN_PER_REASON = 5;
 
@@ -45,7 +45,7 @@ export function usePublishPreview(siteId: string): PreviewState | null {
  * It informs; it never blocks the publish (a real problem stops the publish
  * itself, with the same message).
  */
-export function PublishPreview({ state: current }: { state: PreviewState | null }) {
+export function PublishPreview({ state: current, scope = 'full' }: { state: PreviewState | null; scope?: PublishScope }) {
   const [showSkipped, setShowSkipped] = useState(false);
 
   return (
@@ -61,18 +61,25 @@ export function PublishPreview({ state: current }: { state: PreviewState | null 
           <ErrorBox error={current.error} title="Couldn't check what will be published" />
         </div>
       ) : current.preview ? (
-        <PreviewBody preview={current.preview} showSkipped={showSkipped} onToggle={() => setShowSkipped((v) => !v)} />
+        <PreviewBody preview={current.preview} scope={scope} showSkipped={showSkipped} onToggle={() => setShowSkipped((v) => !v)} />
       ) : null}
     </section>
   );
 }
 
-function PreviewBody({ preview: p, showSkipped, onToggle }: { preview: Preview; showSkipped: boolean; onToggle: () => void }) {
+function PreviewBody({ preview: p, scope, showSkipped, onToggle }: { preview: Preview; scope: PublishScope; showSkipped: boolean; onToggle: () => void }) {
+  if (scope === 'database') {
+    return (
+      <div className="mt-1.5 space-y-2.5">
+        <p className="text-body text-ink-2">{sentence(previewSummary(p, scope))}.</p>
+      </div>
+    );
+  }
   const groups = groupSkipped(p.skipped);
   const warnings = groups.filter((g) => g.warn);
   return (
     <div className="mt-1.5 space-y-2.5">
-      <p className="text-body text-ink-2">{sentence(previewSummary(p))}.</p>
+      <p className="text-body text-ink-2">{sentence(previewSummary(p, scope))}.</p>
       <ul aria-label="Files by folder" className="flex flex-wrap gap-x-4 gap-y-1 text-small text-ink-2">
           {p.files.byFolder.map((f) => (
             <li key={f.folder} className="flex items-center gap-1.5">
@@ -80,10 +87,12 @@ function PreviewBody({ preview: p, showSkipped, onToggle }: { preview: Preview; 
               <span className="font-medium text-ink">{f.folder}</span> {formatBytes(f.bytes)}
             </li>
           ))}
-          <li className="flex items-center gap-1.5">
-            <Database size={14} className="text-ink-3" aria-hidden="true" />
-            <span className="font-medium text-ink">database</span> {p.database.tables} tables
-          </li>
+          {scope !== 'files' && (
+            <li className="flex items-center gap-1.5">
+              <Database size={14} className="text-ink-3" aria-hidden="true" />
+              <span className="font-medium text-ink">database</span> {p.database.tables} tables
+            </li>
+          )}
         </ul>
       {p.keptLiveFolders?.length ? (
         <p className="text-small text-ink-2">

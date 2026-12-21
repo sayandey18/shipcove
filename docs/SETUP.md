@@ -232,7 +232,17 @@ it again. You can add more websites the same way and pick one each time you publ
    needs room for the upload, the unpacked files and a backup of the live
    site, about three times the site's size. Then click
    **Publish to live site** in the panel on the right and read the summary.
-6. In the summary, **Keep production's user accounts** is **on** for your
+6. In the summary, **What to publish** starts at **Everything**. Choose
+   **Files only** to send the themes, plugins, uploads and the other
+   `wp-content` folders and leave the live database exactly as it is (posts,
+   comments, orders and settings made on the live site stay; needs Shipcove
+   Receiver 1.3.0). Choose **Database only** to send the posts, pages and
+   settings and leave the live site's files as they are; a plugin or theme the
+   live site doesn't have is turned off there by WordPress. The choice is not
+   remembered: every publish starts at Everything. Rolling back a files-only
+   publish puts back only the files, and a database-only one only the
+   database.
+7. **Keep production's user accounts** is **on** for your
    first publish to a website (recommended). The live site keeps its own logins and passwords, and only
    content, design, plugins and media come from Studio. Every post on the
    Studio site must then be written by a user who also exists on the live site
@@ -240,8 +250,10 @@ it again. You can add more websites the same way and pick one each time you publ
    Studio site's logins should replace the live site's logins; the button then
    reads **Publish and replace users**. Shipcove remembers these switches
    (and any **Also keep from the live site** switches) for each website, so
-   your next publish there starts the way you left it. Click **Publish now**.
-7. Watch the progress. **Activity log** at the bottom shows each step in detail; its buttons copy it or save it to a file. **Keep Shipcove open until it says the publish is
+   your next publish there starts the way you left it. (A files-only publish
+   doesn't show these switches, since the live database stays as it is.)
+   Click **Publish now** (or **Publish files now**, **Publish database now**).
+8. Watch the progress. **Activity log** at the bottom shows each step in detail; its buttons copy it or save it to a file. **Keep Shipcove open until it says the publish is
    complete.** The live site is only offline for a few seconds near the end.
 
 When it finishes, open your website and check it.

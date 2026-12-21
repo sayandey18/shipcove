@@ -4,6 +4,7 @@ import { call, errorPayload, getApi } from '../api';
 import { KeepLiveData } from '../components/KeepLiveData';
 import { allowedKeepData, publishChoiceOrDefault, rememberedChoice } from '../keep-data';
 import { PublishPreview, usePublishPreview } from '../components/PublishPreview';
+import { PublishScopePicker } from '../components/PublishScopePicker';
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
 import { useSavePlugin } from '../components/useSavePlugin';
@@ -11,7 +12,7 @@ import { formatBytes, formatRelative, formatShortDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
 import { BUNDLED_RECEIVER_VERSION, isReceiverOutdated, UPDATE_RECEIVER_STEPS } from '../../shared/receiver';
-import { diskSpaceCheck, KEEP_GROUP_INFO, OPEN_JOB_STATUSES, receiverCanKeepData, type AppErrorPayload, type DeployOptions, type HistoryEntry, type KeepGroupId, type StudioSite, type TargetPublic } from '../../shared/types';
+import { diskSpaceCheck, KEEP_GROUP_INFO, OPEN_JOB_STATUSES, receiverCanKeepData, type AppErrorPayload, type DeployOptions, type HistoryEntry, type KeepGroupId, type PublishScope, type StudioSite, type TargetPublic } from '../../shared/types';
 
 export function PublishScreen() {
   const { info, sites, targets, run, dispatchRun, selectedSiteId, selectedTargetId } = useStore();
@@ -73,19 +74,22 @@ export function PublishScreen() {
             starting={starting}
             error={error}
             onClose={() => !starting && setConfirming(false)}
-            onStart={(keep) => void start(keep)}
+            onStart={(keep, scope) => void start(keep, scope)}
           />
         )}
       </>
     );
   }
 
-  async function start(keep: KeepGroupId[]) {
+  async function start(keep: KeepGroupId[], scope: PublishScope) {
     if (!site || !target) return;
     setStarting(true);
     setError(null);
     try {
-      const started = await call(getApi().startDeploy(site.id, target.id, { preserveUsers, ...(keep.length ? { keepData: keep } : {}) }));
+      // Users and live data are about the database, which a files-only publish leaves alone.
+      const options: DeployOptions =
+        scope === 'files' ? { scope, preserveUsers: true } : { ...(scope === 'database' ? { scope } : {}), preserveUsers, ...(keep.length ? { keepData: keep } : {}) };
+      const started = await call(getApi().startDeploy(site.id, target.id, options));
       dispatchRun({ type: 'started', info: started, sourceLabel: site.name, targetLabel: target.productionUrl });
       setConfirming(false);
       // The next publish to this target host starts with these switches. The
@@ -129,7 +133,7 @@ export function PublishScreen() {
           starting={starting}
           error={error}
           onClose={() => !starting && setConfirming(false)}
-          onStart={(keep) => void start(keep)}
+          onStart={(keep, scope) => void start(keep, scope)}
         />
       )}
     </div>
@@ -814,21 +818,28 @@ function ConfirmPublish({
   starting: boolean;
   error: AppErrorPayload | null;
   onClose: () => void;
-  onStart: (keep: KeepGroupId[]) => void;
+  onStart: (keep: KeepGroupId[], scope: PublishScope) => void;
 }) {
   const keepId = useId();
   const preview = usePublishPreview(site.id);
+  // Everything, every time the dialog opens: a files-only or database-only publish is never remembered.
+  const [scope, setScope] = useState<PublishScope>('full');
   const available = preview?.preview?.keepGroups ?? [];
   // Only what this site has, and orders only while the users are kept.
   const keep = allowedKeepData(keepData, available, preserveUsers);
   const pluginVersion = target.lastConnection?.ok ? target.lastConnection.pluginVersion : undefined;
-  const keepNow = receiverCanKeepData(pluginVersion) ? keep : [];
+  const withDb = scope !== 'files';
+  const keepNow = withDb && receiverCanKeepData(pluginVersion) ? keep : [];
+  const replacesUsers = withDb && !preserveUsers;
   // Room on the server for the upload, the unpacked files and the backup, once the preview says how big this publish is.
-  const estimate = preview?.preview ? preview.preview.files.bytes + preview.preview.database.sqliteBytes : undefined;
+  const estimate = preview?.preview
+    ? (scope !== 'database' ? preview.preview.files.bytes : 0) + (withDb ? preview.preview.database.sqliteBytes : 0)
+    : undefined;
   const freeBytes = target.lastConnection?.ok ? target.lastConnection.diskFreeBytes : undefined;
   const space = diskSpaceCheck(freeBytes, estimate);
   // Live data chosen (often remembered from the last publish): wait until the preview says what this site has, so it is never left out by a quick click.
-  const waitingForPreview = keepData.length > 0 && !preview;
+  const waitingForPreview = withDb && keepData.length > 0 && !preview;
+  const label = scope === 'files' ? 'Publish files now' : scope === 'database' ? (replacesUsers ? 'Publish database and replace users' : 'Publish database now') : replacesUsers ? 'Publish and replace users' : 'Publish now';
   return (
     <Modal
       title="Publish this site to production?"
@@ -838,15 +849,9 @@ function ConfirmPublish({
           <Button onClick={onClose} disabled={starting} data-close>
             Cancel
           </Button>
-          {preserveUsers ? (
-            <Button variant="primary" onClick={() => onStart(keepNow)} busy={starting} disabled={waitingForPreview}>
-              Publish now
-            </Button>
-          ) : (
-            <Button variant="danger" onClick={() => onStart(keepNow)} busy={starting} disabled={waitingForPreview}>
-              Publish and replace users
-            </Button>
-          )}
+          <Button variant={replacesUsers ? 'danger' : 'primary'} onClick={() => onStart(keepNow, scope)} busy={starting} disabled={waitingForPreview}>
+            {label}
+          </Button>
         </>
       }
     >
@@ -869,27 +874,32 @@ function ConfirmPublish({
           ],
         ]}
       />
-      <div className="mt-5 flex items-start gap-6">
-        <div className="flex-1">
-          <p id={keepId} className="text-body font-semibold text-ink">
-            Keep production's user accounts
-          </p>
-          <p className="mt-1 text-body text-ink-2">Recommended. Production's users and passwords stay as they are, so post authors must already exist there.</p>
-        </div>
-        <Switch checked={preserveUsers} onChange={setPreserveUsers} labelledBy={keepId} disabled={starting} />
-      </div>
-      <KeepLiveData
-        available={available}
-        chosen={keep}
-        onChange={setKeepData}
-        preserveUsers={preserveUsers}
-        pluginVersion={pluginVersion}
-        disabled={starting}
-      />
-      <p className="mt-2 text-caption text-ink-3">Shipcove remembers these switches for {target.name}, so the next publish there starts the same way.</p>
-      <PublishPreview state={preview} />
+      <PublishScopePicker value={scope} onChange={setScope} pluginVersion={pluginVersion} disabled={starting} />
+      {withDb ? (
+        <>
+          <div className="mt-5 flex items-start gap-6">
+            <div className="flex-1">
+              <p id={keepId} className="text-body font-semibold text-ink">
+                Keep production's user accounts
+              </p>
+              <p className="mt-1 text-body text-ink-2">Recommended. Production's users and passwords stay as they are, so post authors must already exist there.</p>
+            </div>
+            <Switch checked={preserveUsers} onChange={setPreserveUsers} labelledBy={keepId} disabled={starting} />
+          </div>
+          <KeepLiveData
+            available={available}
+            chosen={keep}
+            onChange={setKeepData}
+            preserveUsers={preserveUsers}
+            pluginVersion={pluginVersion}
+            disabled={starting}
+          />
+          <p className="mt-2 text-caption text-ink-3">Shipcove remembers these switches for {target.name}, so the next publish there starts the same way.</p>
+        </>
+      ) : null}
+      <PublishPreview state={preview} scope={scope} />
       <div className="mt-4 space-y-3">
-        {!preserveUsers && (
+        {replacesUsers && (
           <Callout tone="danger" title="The live site's users will be replaced.">
             Every user account and password on {target.productionUrl} will be replaced by the ones from your local Studio site. If your local admin password is
             simple, it will become the live admin password.
@@ -908,10 +918,24 @@ function ConfirmPublish({
             where the Studio site has the same IDs, which is the case when it started as a copy of the live site.
           </Callout>
         )}
-        <Callout tone="warning">
-          This replaces the database and the wp-content folders in the package (themes, plugins, uploads and so on) on {target.productionUrl}. The server backs up
-          production first and only switches over at the end; you can roll back from History.
-        </Callout>
+        {scope === 'files' ? (
+          <Callout tone="warning">
+            This replaces the wp-content folders in the package (themes, plugins, uploads and so on) on {target.productionUrl}. The live database (posts, pages,
+            comments, users and settings) stays exactly as it is, so a theme or plugin that needs a setting from the Studio site won't get it. The server backs up the
+            folders first; you can roll back from History.
+          </Callout>
+        ) : scope === 'database' ? (
+          <Callout tone="warning">
+            This replaces the database on {target.productionUrl}; its themes, plugins and uploads stay as they are. If the Studio site uses a plugin or theme the
+            live site doesn't have, WordPress turns it off there, and images uploaded only in Studio won't show. The server backs up the database first; you can roll
+            back from History.
+          </Callout>
+        ) : (
+          <Callout tone="warning">
+            This replaces the database and the wp-content folders in the package (themes, plugins, uploads and so on) on {target.productionUrl}. The server backs up
+            production first and only switches over at the end; you can roll back from History.
+          </Callout>
+        )}
         {error && <ErrorBox error={error} title="Couldn't start publishing" />}
       </div>
     </Modal>
