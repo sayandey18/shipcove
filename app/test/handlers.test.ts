@@ -1,9 +1,10 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineAdapter } from '../src/main/engine/adapter';
-import { AppError } from '../src/main/errors';
+import { AppError, registerSecret } from '../src/main/errors';
+import { logFileName, logFileText } from '../src/main/log-file';
 import { createHandlers } from '../src/main/handlers';
 import { RunManager } from '../src/main/run-manager';
 import { SettingsStore } from '../src/main/settings-store';
@@ -21,7 +22,7 @@ beforeEach(async () => {
 });
 afterEach(async () => rm(dir, { recursive: true, force: true }));
 
-function setup(engine: EngineAdapter) {
+function setup(engine: EngineAdapter, pickLogFile?: (name: string) => Promise<string | null>) {
   const messages: RunMessage[] = [];
   const themes: string[] = [];
   const clipboardText = { value: '' };
@@ -37,6 +38,7 @@ function setup(engine: EngineAdapter) {
     pickFolder: async () => null,
     receiverZip: null,
     pickSaveFile: async () => null,
+    ...(pickLogFile ? { pickLogFile } : {}),
     setWindowTheme: (theme) => themes.push(theme),
     readClipboardText: () => clipboardText.value,
     ...quietExtras(),
@@ -247,5 +249,62 @@ describe('IPC handlers', () => {
     expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'found', text: 'shipcove1.eyJ2IjoxfQ' });
     clipboardText.value = `shipcove1.${'a'.repeat(5000)}`;
     expect(await call(IPC.clipboardReadConnection)).toEqual({ status: 'other' });
+  });
+});
+
+describe('saving the activity log', () => {
+  const lines = `2026-12-21T10:00:00Z [info] Exporting the database\n2026-12-21T10:00:05Z [warn] Server is slow`;
+
+  it('asks where, with a name from the run, and writes the log with a short header', async () => {
+    const asked: string[] = [];
+    const dest = path.join(dir, 'saved.log');
+    const { call } = setup(fakeEngine({}), async (name) => {
+      asked.push(name);
+      return dest;
+    });
+    expect(await call(IPC.logSave, lines, 'deploy', '2026-12-21T10:00:00.000Z')).toBe(dest);
+    expect(asked[0]).toMatch(/^shipcove-publish-\d{4}-\d{2}-\d{2}-\d{4}\.log$/);
+    const text = await readFile(dest, 'utf8');
+    expect(text.split('\n').slice(0, 3)).toEqual(['Shipcove 0.1.0 activity log', 'Publish started 2026-12-21T10:00:00.000Z', 'Computer: win32']);
+    expect(text).toContain('[warn] Server is slow\n');
+  });
+
+  it('writes nothing when the person cancels, and scrubs a secret that slipped in', async () => {
+    const { call } = setup(fakeEngine({}), async () => null);
+    expect(await call(IPC.logSave, lines, 'rollback', '2026-12-21T10:00:00Z')).toBeNull();
+    const dest = path.join(dir, 'secret.log');
+    const forget = registerSecret(SECRET);
+    try {
+      const { call: call2 } = setup(fakeEngine({}), async () => dest);
+      await call2(IPC.logSave, `signed with ${SECRET}`, 'rollback', '2026-12-21T10:00:00Z');
+      expect(await readFile(dest, 'utf8')).not.toContain(SECRET);
+    } finally {
+      forget();
+    }
+  });
+
+  it('refuses anything but a log, a run kind and a time', async () => {
+    const { call } = setup(fakeEngine({}), async () => path.join(dir, 'x.log'));
+    for (const args of [[42, 'deploy', '2026-12-21T10:00:00Z'], [lines, 'publish', '2026-12-21T10:00:00Z'], [lines, 'deploy', 'yesterday'], ['x'.repeat(8 * 1024 * 1024 + 1), 'deploy', '2026-12-21T10:00:00Z']]) {
+      await expect(call(IPC.logSave, ...args)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    }
+  });
+
+  it('says plainly when the folder can\'t be written', async () => {
+    const { call } = setup(fakeEngine({}), async () => path.join(dir, 'no-such-folder', 'x.log'));
+    await expect(call(IPC.logSave, lines, 'deploy', '2026-12-21T10:00:00Z')).rejects.toMatchObject({ code: 'LOG_SAVE_FAILED' });
+  });
+});
+
+describe('log file helpers', () => {
+  it('names the file after the kind of run and when it started', () => {
+    const local = new Date(2026, 11, 21, 9, 5);
+    expect(logFileName('deploy', local.toISOString())).toBe('shipcove-publish-2026-12-21-0905.log');
+    expect(logFileName('rollback', local.toISOString())).toBe('shipcove-rollback-2026-12-21-0905.log');
+  });
+
+  it('adds the computer and the time it was saved, and one newline at the end', () => {
+    const text = logFileText({ lines: 'a\r\nb', kind: 'rollback', startedAt: 'S', appVersion: '1.0.0', platform: 'linux', arch: 'x64', osVersion: 'Linux 6.8', savedAt: new Date('2026-12-21T10:00:00Z') });
+    expect(text).toBe('Shipcove 1.0.0 activity log\nRollback started S\nComputer: Linux 6.8, x64\nSaved 2026-12-21T10:00:00.000Z\n\na\nb\n');
   });
 });

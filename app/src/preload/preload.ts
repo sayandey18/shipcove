@@ -26,6 +26,7 @@ const api: ShipcoveApi = {
   resumeJob: (targetId, jobId, kind) => ipcRenderer.invoke(IPC.jobResume, targetId, jobId, kind),
   cancelJob: (targetId, jobId) => ipcRenderer.invoke(IPC.jobCancel, targetId, jobId),
   saveReceiverPlugin: () => ipcRenderer.invoke(IPC.pluginSaveZip),
+  saveLog: (lines, kind, startedAt) => ipcRenderer.invoke(IPC.logSave, lines, kind, startedAt),
   setTheme: (theme) => ipcRenderer.invoke(IPC.windowSetTheme, theme),
   readConnectionString: () => ipcRenderer.invoke(IPC.clipboardReadConnection),
   getSettings: () => ipcRenderer.invoke(IPC.settingsGet),

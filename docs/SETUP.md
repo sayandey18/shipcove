@@ -236,7 +236,7 @@ it again. You can add more websites the same way and pick one each time you publ
    (for most sites that is the one admin account). Turn it **off** only if the
    Studio site's logins should replace the live site's logins; the button then
    reads **Publish and replace users**. Click **Publish now**.
-7. Watch the progress. **Activity log** at the bottom shows each step in detail. **Keep Shipcove open until it says the publish is
+7. Watch the progress. **Activity log** at the bottom shows each step in detail; its buttons copy it or save it to a file. **Keep Shipcove open until it says the publish is
    complete.** The live site is only offline for a few seconds near the end.
 
 When it finishes, open your website and check it.

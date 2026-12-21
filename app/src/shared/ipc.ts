@@ -36,6 +36,7 @@ export const IPC = {
   jobResume: 'shipcove:job:resume',
   jobCancel: 'shipcove:job:cancel',
   pluginSaveZip: 'shipcove:plugin:save-zip',
+  logSave: 'shipcove:log:save',
   windowSetTheme: 'shipcove:window:set-theme',
   clipboardReadConnection: 'shipcove:clipboard:read-connection',
   settingsGet: 'shipcove:settings:get',
@@ -115,6 +116,8 @@ export interface ShipcoveApi {
   cancelJob(targetId: string, jobId: string): Promise<IpcResult<HistoryEntry>>;
   /** Saves the bundled receiver plugin ZIP where the user picks. Null when cancelled. */
   saveReceiverPlugin(): Promise<IpcResult<string | null>>;
+  /** Asks where to save a run's activity log and writes it there. The path, or null when cancelled. */
+  saveLog(lines: string, kind: RunKind, startedAt: string): Promise<IpcResult<string | null>>;
   /** Matches the window's title bar buttons to the app's light or dark theme. */
   setTheme(theme: WindowTheme): Promise<IpcResult<true>>;
   /** Reads a Shipcove connection string from the clipboard, for the Paste button. */

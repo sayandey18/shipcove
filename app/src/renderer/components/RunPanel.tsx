@@ -5,6 +5,7 @@ import {
   ChevronUp,
   CircleAlert,
   Copy,
+  Download,
   ExternalLink,
   List,
   Minus,
@@ -569,11 +570,23 @@ function LogDrawer({ run, open, onToggle }: { run: RunView; open: boolean; onTog
   }, [visible.length, follow, open]);
 
   const copy = () => {
-    const text = run.logs.map((l) => `${l.at} [${l.level}] ${l.message}`).join('\n');
-    void copyText(text).then((ok) => {
+    void copyText(logText(run.logs)).then((ok) => {
       setCopied(ok);
       if (ok) setTimeout(() => setCopied(false), 1500);
     });
+  };
+  const { showToast } = useStore();
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const saved = await call(getApi().saveLog(logText(run.logs), run.info.kind, run.info.startedAt));
+      if (saved) showToast('good', `Log saved to ${saved}`);
+    } catch (e) {
+      showToast('bad', errorPayload(e).message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const dark = open;
@@ -614,6 +627,13 @@ function LogDrawer({ run, open, onToggle }: { run: RunView; open: boolean; onTog
             icon={copied ? Check : Copy}
             label={copied ? 'Copied' : 'Copy the log'}
             onClick={copy}
+            className={`border ${dark ? 'border-white/15 text-slate-300 hover:bg-white/10 hover:text-white' : 'border-line'}`}
+          />
+          <IconButton
+            icon={Download}
+            label="Save the log to a file"
+            onClick={() => void save()}
+            disabled={saving}
             className={`border ${dark ? 'border-white/15 text-slate-300 hover:bg-white/10 hover:text-white' : 'border-line'}`}
           />
         </div>
@@ -690,4 +710,9 @@ function LogRow({ line, latest }: { line: LogLine; latest: boolean }) {
       <span className="min-w-0">{line.message}</span>
     </div>
   );
+}
+
+/** The log as text, one line per entry, everything including details: what Copy and Save give. */
+export function logText(lines: readonly LogLine[]): string {
+  return lines.map((l) => `${l.at} [${l.level}] ${l.message}`).join('\n');
 }

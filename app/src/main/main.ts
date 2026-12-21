@@ -288,6 +288,18 @@ async function start(): Promise<void> {
       const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
       return result.canceled || !result.filePath ? null : result.filePath;
     },
+    pickLogFile: async (defaultName) => {
+      const options = {
+        title: 'Save the activity log',
+        defaultPath: path.join(app.getPath('documents'), defaultName),
+        filters: [
+          { name: 'Log file', extensions: ['log'] },
+          { name: 'Text file', extensions: ['txt'] },
+        ],
+      };
+      const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+      return result.canceled || !result.filePath ? null : result.filePath;
+    },
     pickFolder: async () => {
       const options = { title: 'Choose a WordPress site folder', properties: ['openDirectory' as const] };
       const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
