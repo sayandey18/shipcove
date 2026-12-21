@@ -7,7 +7,7 @@ import { AppError, registerSecret } from '../src/main/errors';
 import { logFileName, logFileText } from '../src/main/log-file';
 import { createHandlers } from '../src/main/handlers';
 import { RunManager } from '../src/main/run-manager';
-import { SettingsStore } from '../src/main/settings-store';
+import { MAX_PUBLISH_CHOICES, sanitizePublishChoices, SettingsStore, withPublishChoice } from '../src/main/settings-store';
 import { TargetsStore } from '../src/main/targets-store';
 import { IPC } from '../src/shared/ipc';
 import type { RunMessage, StudioSite } from '../src/shared/types';
@@ -306,5 +306,68 @@ describe('log file helpers', () => {
   it('adds the computer and the time it was saved, and one newline at the end', () => {
     const text = logFileText({ lines: 'a\r\nb', kind: 'rollback', startedAt: 'S', appVersion: '1.0.0', platform: 'linux', arch: 'x64', osVersion: 'Linux 6.8', savedAt: new Date('2026-12-21T10:00:00Z') });
     expect(text).toBe('Shipcove 1.0.0 activity log\nRollback started S\nComputer: Linux 6.8, x64\nSaved 2026-12-21T10:00:00.000Z\n\na\nb\n');
+  });
+});
+
+describe('remembering the publish switches per target host', () => {
+  it('starts with nothing, then gives back what was saved for that target only', async () => {
+    const { call } = setup(fakeEngine({}));
+    const a = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    const b = (await call(IPC.targetsCreate, { ...targetInput, name: 'Shop', productionUrl: 'https://shop.example.com' })) as { id: string };
+    expect(await call(IPC.settingsPublishChoices, a.id)).toBeNull();
+    expect(await call(IPC.settingsRememberPublishChoices, a.id, { preserveUsers: false })).toBe(true);
+    await call(IPC.settingsRememberPublishChoices, b.id, { preserveUsers: true, keepData: ['comments', 'orders', 'comments'] });
+    expect(await call(IPC.settingsPublishChoices, a.id)).toEqual({ preserveUsers: false });
+    expect(await call(IPC.settingsPublishChoices, b.id)).toEqual({ preserveUsers: true, keepData: ['comments', 'orders'] });
+    // Saving again replaces the earlier choice.
+    await call(IPC.settingsRememberPublishChoices, a.id, { preserveUsers: true, keepData: ['forms'] });
+    expect(await call(IPC.settingsPublishChoices, a.id)).toEqual({ preserveUsers: true, keepData: ['forms'] });
+  });
+
+  it('keeps the choices across restarts and forgets them with the target', async () => {
+    const { call } = setup(fakeEngine({}));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.settingsRememberPublishChoices, t.id, { preserveUsers: false, keepData: ['comments'] });
+    const onDisk = await new SettingsStore(path.join(dir, 'settings.json')).get();
+    expect(onDisk.publishChoices[t.id]).toEqual({ preserveUsers: false, keepData: ['comments'] });
+    await call(IPC.targetsDelete, t.id);
+    expect(await call(IPC.settingsPublishChoices, t.id)).toBeNull();
+  });
+
+  it('refuses bad ids, unknown targets and choices a publish would refuse', async () => {
+    const { call } = setup(fakeEngine({}));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(call(IPC.settingsPublishChoices, '../x')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.settingsRememberPublishChoices, 'no-such-target', { preserveUsers: true })).rejects.toBeTruthy();
+    for (const bad of [null, 'yes', { preserveUsers: 'no' }, { preserveUsers: true, keepData: ['posts'] }, { preserveUsers: false, keepData: ['orders'] }]) {
+      await expect(call(IPC.settingsRememberPublishChoices, t.id, bad)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    }
+    expect(await call(IPC.settingsPublishChoices, t.id)).toBeNull();
+  });
+});
+
+describe('publish choices on disk', () => {
+  it('drops anything malformed and keeps the newest targets only', () => {
+    expect(
+      sanitizePublishChoices({
+        good: { preserveUsers: false },
+        withKeep: { preserveUsers: true, keepData: ['comments', 'posts', 'comments', 7] },
+        ordersWithoutUsers: { preserveUsers: false, keepData: ['orders', 'forms'] },
+        '../bad': { preserveUsers: true },
+        noFlag: { keepData: ['comments'] },
+        wrong: 'yes',
+      }),
+    ).toEqual({
+      good: { preserveUsers: false },
+      withKeep: { preserveUsers: true, keepData: ['comments'] },
+      ordersWithoutUsers: { preserveUsers: false, keepData: ['forms'] },
+    });
+    expect(sanitizePublishChoices(['x'])).toEqual({});
+    const many = Object.fromEntries(Array.from({ length: MAX_PUBLISH_CHOICES + 5 }, (_, i) => [`t${i}`, { preserveUsers: true }]));
+    const kept = sanitizePublishChoices(many);
+    expect(Object.keys(kept)).toHaveLength(MAX_PUBLISH_CHOICES);
+    expect(kept.t0).toBeUndefined();
+    expect(Object.keys(withPublishChoice(kept, 'new', { preserveUsers: false })).at(-1)).toBe('new');
+    expect(Object.keys(withPublishChoice(kept, 'new', { preserveUsers: false }))).toHaveLength(MAX_PUBLISH_CHOICES);
   });
 });

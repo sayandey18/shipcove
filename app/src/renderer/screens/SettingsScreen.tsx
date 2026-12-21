@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
+  Bell,
   BookOpen,
   Bug,
   CircleAlert,
@@ -150,6 +151,12 @@ function GeneralTab() {
         >
           <p className="mt-1.5 text-caption text-ink-3">On Linux this needs a desktop that shows tray icons.</p>
         </SettingRow>
+        <SettingRow
+          icon={Bell}
+          label="Tell me when a publish or rollback ends"
+          help="Shows a desktop notification when Shipcove isn’t the window in front, for example while it runs in the tray."
+          control={<PrefSwitch name="notifyWhenDone" label="Tell me when a publish or rollback ends" />}
+        />
       </Section>
       <Section title="Your work" lead="How Shipcove picks up where you left off.">
         <SettingRow
