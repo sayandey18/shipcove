@@ -181,7 +181,9 @@ hosts, keys and backups are kept. Each release's notes say exactly what changed.
 - **General**: the theme (System, Light or Dark), launch Shipcove when you
   sign in, minimize to the system tray (closing the window keeps Shipcove and
   any publish running; with it off, closing the window during a publish asks
-  first), remember the last Studio site and target host, and ask
+  first), a desktop notification when a publish or rollback ends while
+  Shipcove isn't the window in front (on by default), remember the last
+  Studio site and target host, and ask
   before removing a target host or a site folder. Publishing and rolling back
   always ask first, whatever this setting says.
 - **Updates**: the installed version, **Check for updates**, automatic checks

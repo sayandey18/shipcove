@@ -14,6 +14,8 @@ export interface Preferences {
   launchAtLogin: boolean;
   /** Closing the window keeps Shipcove running in the system tray. */
   minimizeToTray: boolean;
+  /** Show a desktop notification when a publish or rollback ends while Shipcove isn't in front. */
+  notifyWhenDone: boolean;
   /** Open with the Studio site and target host that were chosen last. */
   rememberLastSelection: boolean;
   /** Ask before removing a target host or a site folder. Publish and roll back always ask. */
@@ -28,6 +30,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   theme: 'system',
   launchAtLogin: false,
   minimizeToTray: false,
+  notifyWhenDone: true,
   rememberLastSelection: true,
   confirmRemovals: true,
   autoCheckUpdates: true,
@@ -43,6 +46,7 @@ export interface LastSelection {
 const BOOLEAN_KEYS = [
   'launchAtLogin',
   'minimizeToTray',
+  'notifyWhenDone',
   'rememberLastSelection',
   'confirmRemovals',
   'autoCheckUpdates',
