@@ -35,6 +35,11 @@ should work in theory. It is updated with each release.
   build (a `.deb` only, since mid-2026) has not been run in tests either; the
   engine reads its site list and finds its command-line tool where that
   `.deb` puts them.
+- **Keeping live data is tested end to end with comments only.** The
+  end-to-end suite keeps a visitor's comment through a publish and rolls it
+  back. WooCommerce orders and form entries (Gravity Forms, Formidable,
+  WPForms) are tested only against tables shaped like theirs in the plugin's
+  MySQL tests, not with those plugins installed.
 - Tested with WordPress 7.2 on both sides. PHP 7.4/8.1/8.3 for the plugin's
   syntax and unit tests; the end-to-end target runs PHP 8.2.
 
