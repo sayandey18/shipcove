@@ -236,6 +236,10 @@ async function main() {
     snapshot: (name) => snapshot('target', name, 'localhost:8443'),
     checkLogin: (login, password) =>
       execIn('target', ['php', '/e2e/php/check-login.php', login, password], { quiet: true, allowFail: true, host: 'localhost:8443' }).status === 0,
+    // Comments on the target site: add one, or list them all.
+    addComment: (postTitle, author, text) =>
+      execIn('target', ['php', '/e2e/php/comments.php', 'add', postTitle, author, text], { quiet: true, host: 'localhost:8443' }).stdout.trim(),
+    listComments: () => JSON.parse(execIn('target', ['php', '/e2e/php/comments.php', 'list'], { quiet: true, host: 'localhost:8443' }).stdout),
     work: WORK,
     log,
     readHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'read'], { quiet: true }).stdout,

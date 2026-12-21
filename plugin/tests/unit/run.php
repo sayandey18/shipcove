@@ -21,6 +21,7 @@ require $inc . 'class-maintenance.php';
 require $inc . 'class-storage.php';
 require $inc . 'class-util.php';
 require $inc . 'class-rest.php';
+require $inc . 'class-keep.php';
 
 $GLOBALS['passed'] = 0;
 $GLOBALS['failed'] = array();
@@ -768,6 +769,37 @@ eq( $sig, '1563e44f72e3b44b7dcd853cfdad77b8e881898045f25afc91ff8925cac2ee8e', 's
 echo "  (vector signature: $sig)\n";
 $legacy = Shipcove_Auth::sign( $secret, 'POST', '/wpship/v1/deployments/01m9tehkp66bcrtjgb8hgwy9kc/chunks/0', '1797257733', 'abcdefghijklmnopqrstuvwx', 'hello' );
 eq( $legacy, '2433e65e342b31258aa6867293bd08e263beedb3723ed6f55c903526675abd6f', 'an older WPShip app signing /wpship/v1 gets the signature it always got (PROTOCOL.md section 8)' );
+
+// ---------------------------------------------------------------------------
+group( 'Keeping tables from the live site (options.keepTables)' );
+eq( Shipcove_Keep::validate( array( 'commentmeta', 'comments', 'comments' ), false ), array( 'commentmeta', 'comments' ), 'a list of names comes back sorted, without duplicates' );
+eq( Shipcove_Keep::validate( array(), false ), array(), 'an empty list keeps nothing' );
+ok( is_string( Shipcove_Keep::validate( 'comments', false ) ), 'a single string is refused' );
+ok( is_string( Shipcove_Keep::validate( array( 'a' => 'comments' ), false ) ), 'an object is refused' );
+ok( is_string( Shipcove_Keep::validate( array( 'wp_comments' . str_repeat( 'x', 60 ) ), false ) ), 'a name over 56 characters is refused' );
+foreach ( array( 'Comments', 'comments;', '../comments', 'wp-comments', '', ' comments' ) as $bad ) {
+	ok( is_string( Shipcove_Keep::validate( array( $bad ), false ) ), 'refused name: ' . var_export( $bad, true ) );
+}
+ok( is_string( Shipcove_Keep::validate( array( 42 ), false ) ), 'a number is refused' );
+foreach ( array( 'options', 'posts', 'postmeta', 'terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'links' ) as $core ) {
+	ok( is_string( Shipcove_Keep::validate( array( $core ), true ) ), 'the site\'s content always comes from the package: ' . $core );
+}
+ok( false !== strpos( (string) Shipcove_Keep::validate( array( 'users' ), false ), 'preserveUsers' ), 'users are kept with preserveUsers, and the message says so' );
+ok( is_string( Shipcove_Keep::validate( array_fill( 0, 65, 'comments' ), false ) ), 'more than 64 names are refused' );
+ok( is_string( Shipcove_Keep::validate( array( 'wc_orders', 'wc_orders_meta' ), false ) ), 'orders need preserveUsers' );
+eq( Shipcove_Keep::validate( array( 'wc_orders', 'wc_orders_meta' ), true ), array( 'wc_orders', 'wc_orders_meta' ), 'orders with preserveUsers are accepted' );
+ok( is_string( Shipcove_Keep::validate( array( 'wc_customer_lookup' ), false ) ), 'the customer list needs preserveUsers too' );
+eq( Shipcove_Keep::validate( array( 'gf_entry', 'gf_entry_meta' ), false ), array( 'gf_entry', 'gf_entry_meta' ), 'form entries need nothing else' );
+
+$opts = function ( array $values ) {
+	return function ( $name ) use ( $values ) {
+		return isset( $values[ $name ] ) ? $values[ $name ] : null;
+	};
+};
+eq( Shipcove_Keep::orders_problem( $opts( array( 'woocommerce_custom_orders_table_enabled' => 'yes', 'woocommerce_custom_orders_table_data_sync_enabled' => 'no' ) ) ), null, 'orders in their own tables, no copies in posts: they can be kept' );
+ok( false !== strpos( (string) Shipcove_Keep::orders_problem( $opts( array( 'woocommerce_custom_orders_table_enabled' => 'no' ) ) ), 'as posts' ), 'orders stored as posts cannot be kept' );
+ok( null !== Shipcove_Keep::orders_problem( $opts( array() ) ), 'without the setting, orders are posts (older WooCommerce)' );
+ok( false !== strpos( (string) Shipcove_Keep::orders_problem( $opts( array( 'woocommerce_custom_orders_table_enabled' => 'yes', 'woocommerce_custom_orders_table_data_sync_enabled' => 'yes' ) ) ), 'compatibility mode' ), 'orders also copied to posts cannot be kept' );
 
 // ---------------------------------------------------------------------------
 echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";

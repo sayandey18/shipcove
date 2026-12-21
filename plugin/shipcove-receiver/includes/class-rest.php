@@ -229,6 +229,18 @@ class Shipcove_REST {
 	}
 
 	/**
+	 * An option's raw value from production's options table (not through the
+	 * object cache, which a deployment does not keep in step).
+	 *
+	 * @param string $name The option name.
+	 * @return string|null
+	 */
+	public static function prod_option( $name ) {
+		$t = Shipcove_DB::prefix() . 'options';
+		return Shipcove_DB::value( 'SELECT option_value FROM ' . Shipcove_DB::ident( $t ) . ' WHERE option_name = ' . Shipcove_DB::quote( $name ) . ' LIMIT 1' );
+	}
+
+	/**
 	 * GET /status: versions, limits and anything that stops a deployment.
 	 *
 	 * @param WP_REST_Request $request The request.
@@ -238,7 +250,7 @@ class Shipcove_REST {
 		global $wp_version;
 		$active = Shipcove_Jobs::active();
 		$db     = Shipcove_DB::server_info();
-		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks' );
+		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables' );
 		$prob   = array();
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$prob[] = 'The PHP zip extension is missing.';
@@ -319,6 +331,21 @@ class Shipcove_REST {
 					return self::error( 'shipcove_bad_request', 'options.preserveUsers must be true or false.', 400 );
 				}
 				$options['preserveUsers'] = $body['options']['preserveUsers'];
+			}
+			if ( isset( $body['options']['keepTables'] ) ) {
+				$keep = Shipcove_Keep::validate( $body['options']['keepTables'], $options['preserveUsers'] );
+				if ( is_string( $keep ) ) {
+					return self::error( 'shipcove_bad_request', $keep, 400 );
+				}
+				if ( in_array( Shipcove_Keep::ORDERS, $keep, true ) && Shipcove_DB::table_exists( Shipcove_DB::prefix() . Shipcove_Keep::ORDERS ) ) {
+					$why = Shipcove_Keep::orders_problem( array( __CLASS__, 'prod_option' ) );
+					if ( null !== $why ) {
+						return self::error( 'shipcove_keep_unsupported', $why, 409 );
+					}
+				}
+				if ( $keep ) {
+					$options['keepTables'] = $keep;
+				}
 			}
 		}
 		$active = Shipcove_Jobs::active();

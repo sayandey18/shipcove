@@ -148,6 +148,28 @@ describe('RealEngine with the real @shipcove/engine', () => {
     expect(out.skipped[0]).toEqual({ path: 'wp-content/uploads/shared', reason: 'it is a link to a folder or file outside the site folder', warn: true });
   });
 
+  it('turns the live data to keep into table names for the engine, and offers only what the site has', async () => {
+    const deploy = vi.fn(async (opts: engine.DeployOptions) => {
+      void opts;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: [] } as unknown as engine.DeployResult;
+    });
+    const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
+    const site = { id: 's', name: 'S', path: '/s', database: 'sqlite' as const, source: 'studio' as const };
+    await real.deploy({ site, target, options: { preserveUsers: true, keepData: ['comments'] }, workDir: dir }, () => undefined, new AbortController().signal);
+    expect(deploy.mock.calls[0]![0]).toMatchObject({ preserveUsers: true, keepTables: ['commentmeta', 'comments'] });
+    await real.deploy({ site, target, options: { preserveUsers: false }, workDir: dir }, () => undefined, new AbortController().signal);
+    expect(deploy.mock.calls[1]![0]).toMatchObject({ keepTables: [] });
+
+    const previewPackage = vi.fn(async () => ({
+      files: { count: 0, bytes: 0, byFolder: [], largest: [] },
+      skipped: [],
+      database: { tables: ['wp_comments', 'wp_posts', 'wp_wc_orders'], sqliteBytes: 1 },
+      tablePrefix: 'wp_',
+    }));
+    const withPreview = new RealEngine({ ...engine, previewPackage } as unknown as EngineModule);
+    expect((await withPreview.previewPublish(site)).keepGroups).toEqual(['comments', 'orders']);
+  });
+
   it('finishes an unfinished job without a package file and reports its id', async () => {
     const resume = vi.fn(async (opts: Parameters<typeof engine.resume>[0]) => {
       opts.onEvent?.({ type: 'step', phase: 'apply', step: 'swap', status: 'running', message: 'Switching', time: T });

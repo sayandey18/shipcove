@@ -69,8 +69,8 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   return {
     describe: () => ({ name: meta.name, version: meta.version, entry: path.relative(root, entry), exports }),
 
-    async deploy({ sitePath, sourceUrl, credentials, preserveUsers = false }) {
-      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers });
+    async deploy({ sitePath, sourceUrl, credentials, preserveUsers = false, keepData = [] }) {
+      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers, keepData });
       if (!res.ok) throw failed(res);
       const p = res.package || {};
       return { ...res, summary: `deployment ${res.id} ${res.status} in ${(res.durationMs / 1000).toFixed(1)}s, package ${p.bytes} bytes${res.warnings?.length ? `, warnings: ${res.warnings.join(' | ')}` : ''}` };

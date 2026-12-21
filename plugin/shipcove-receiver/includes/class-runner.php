@@ -843,6 +843,19 @@ class Shipcove_Runner {
 				}
 				$this->log( 'info', 'Keeping the production users (preserveUsers).' );
 			}
+			if ( ! empty( $this->st['options']['keepTables'] ) ) {
+				// The package's copy goes, so the swap leaves production's table in place (§6.6).
+				$this->st['keptTables'] = Shipcove_Keep::drop_package_copies(
+					$tmp,
+					$p,
+					$this->st['options']['keepTables'],
+					function ( $msg ) {
+						$this->log( 'info', $msg );
+					}
+				);
+				// Refuse now, while nothing has changed, rather than at the swap.
+				Shipcove_Keep::check_order_ids( $tmp, $p, $this->st['keptTables'] );
+			}
 		}
 
 		// Keep Shipcove's own settings and access keys from production.
@@ -1198,6 +1211,22 @@ class Shipcove_Runner {
 				throw new RuntimeException( 'Could not move the new wp-content/index.php into place.' );
 			}
 			$this->journal( array( 'move', $staged . '/index.php', $live ) );
+		}
+
+		// Kept live tables: reserve live order IDs and recount comments in the
+		// incoming tables. The site is in maintenance now, so nothing new arrives.
+		if ( ! $is_rb && ! empty( $this->st['keptTables'] ) ) {
+			Shipcove_Keep::sync_before_swap(
+				$tmp,
+				$p,
+				$this->st['keptTables'],
+				function ( $msg ) {
+					$this->log( 'info', $msg );
+				}
+			);
+			foreach ( Shipcove_Keep::orphan_warnings( $tmp, $p, $this->st['keptTables'] ) as $w ) {
+				$this->warn( $w );
+			}
 		}
 
 		// Database: one atomic RENAME TABLE for everything.

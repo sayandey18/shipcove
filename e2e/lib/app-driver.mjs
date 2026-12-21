@@ -16,6 +16,8 @@ import path from 'node:path';
 
 const TARGET_NAME = 'E2E production';
 const SITE_NAME = 'E2E Studio Source';
+// The app's labels for the "Also keep from the live site" switches.
+const KEEP_LABELS = { comments: 'Comments', orders: 'WooCommerce orders', forms: 'Form entries' };
 
 export async function createAppAdapter({ root, work, caFile, phpVersion, engineAdapter }) {
   const appDir = path.join(root, 'app');
@@ -155,7 +157,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
     buildPackage: engineAdapter.buildPackage,
 
-    async deploy({ sitePath, credentials, preserveUsers = false }) {
+    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [] }) {
       fs.rmSync(userData, { recursive: true, force: true });
       fs.mkdirSync(studioDir, { recursive: true });
       // A WordPress Studio config listing the source site, as Studio writes it.
@@ -172,9 +174,19 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
         await win.getByRole('button', { name: 'Publish to live site' }).click();
         await armOutcome(win, 15 * 60 * 1000);
         // "Keep production's user accounts" (on by default in the app).
-        const keepUsers = win.getByRole('dialog').getByRole('switch');
+        const dialog = win.getByRole('dialog');
+        const keepUsers = dialog.getByRole('switch', { name: "Keep production's user accounts" });
         if ((await keepUsers.getAttribute('aria-checked')) !== String(!!preserveUsers)) await keepUsers.click();
-        await snap(preserveUsers ? 'confirm-keep-users' : 'confirm-replace-users');
+        // "Also keep from the live site": the switches appear once the preview
+        // of the package has loaded.
+        for (const label of keepData) {
+          const keep = dialog.getByRole('switch', { name: KEEP_LABELS[label] ?? label });
+          await keep.waitFor({ timeout: 2 * 60 * 1000 });
+          if ((await keep.getAttribute('aria-checked')) !== 'true') await keep.click();
+        }
+        // Let the switches finish their animation before the screenshot.
+        if (keepData.length) await win.waitForTimeout(400);
+        await snap(keepData.length ? 'confirm-keep-data' : preserveUsers ? 'confirm-keep-users' : 'confirm-replace-users');
         await win.getByRole('dialog').getByRole('button', { name: /^Publish (now|and replace users)$/ }).click();
         const started = Date.now();
         const outcome = await win.evaluate(() => window.__e2eOutcome);

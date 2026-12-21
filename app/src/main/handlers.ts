@@ -6,7 +6,7 @@ import type { AppInfo, ClipboardConnection, DetectResult, SettingsView, WindowTh
 import { parsePreferenceChange, type Preferences } from '../shared/preferences';
 import type { UpdateState } from '../shared/updates';
 import { IPC } from '../shared/ipc';
-import type { ConnectionResult, DeployOptions, RunKind, StudioSite, TargetInput } from '../shared/types';
+import { KEEP_GROUP_INFO, type ConnectionResult, type DeployOptions, type KeepGroupId, type RunKind, type StudioSite, type TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
 import { sanitizeSelection, type SettingsStore } from './settings-store';
@@ -332,7 +332,14 @@ function deployOptionsArg(value: unknown): DeployOptions {
   if (!value || typeof value !== 'object') throw new AppError('INVALID_INPUT', 'Invalid publish options.');
   const v = value as Record<string, unknown>;
   if (typeof v.preserveUsers !== 'boolean') throw new AppError('INVALID_INPUT', 'Invalid publish options.');
-  return { preserveUsers: v.preserveUsers };
+  if (v.keepData === undefined) return { preserveUsers: v.preserveUsers };
+  const known = Object.keys(KEEP_GROUP_INFO);
+  if (!Array.isArray(v.keepData) || v.keepData.length > known.length || !v.keepData.every((x) => typeof x === 'string' && known.includes(x)))
+    throw new AppError('INVALID_INPUT', 'Invalid publish options.');
+  const keepData = [...new Set(v.keepData as KeepGroupId[])];
+  if (!v.preserveUsers && keepData.some((g) => KEEP_GROUP_INFO[g].needsUsers))
+    throw new AppError('INVALID_INPUT', "Keeping orders from the live site also needs \"Keep production's user accounts\".");
+  return { preserveUsers: v.preserveUsers, ...(keepData.length ? { keepData } : {}) };
 }
 
 function targetInputArg(value: unknown): TargetInput {

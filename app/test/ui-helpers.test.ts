@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } from '../src/renderer/format';
 import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
 import { secretProtection, secureStorageFix } from '../src/shared/platform-copy';
-import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type JobStatus, type PublishPreview, type RunMessage } from '../src/shared/types';
+import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, receiverCanKeepData, type JobStatus, type PublishPreview, type RunMessage } from '../src/shared/types';
+import { allowedKeepData } from '../src/renderer/keep-data';
 import { groupSkipped, previewSummary } from '../src/renderer/preview-text';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
@@ -99,6 +100,7 @@ describe('the publish preview text', () => {
     skipped: [],
     skippedTotal: 0,
     database: { tables: 12, sqliteBytes: 0 },
+    keepGroups: [],
     ...over,
   });
 
@@ -121,6 +123,24 @@ describe('the publish preview text', () => {
       ['development folder', 2, false],
       ['cache', 1, false],
     ]);
+  });
+});
+
+describe('keeping live data', () => {
+  it('keeps a choice only when the site has it, and orders only while the users are kept', () => {
+    expect(allowedKeepData(['comments', 'orders', 'forms'], ['comments', 'orders'], true)).toEqual(['comments', 'orders']);
+    expect(allowedKeepData(['comments', 'orders'], ['comments', 'orders'], false)).toEqual(['comments']);
+    expect(allowedKeepData([], ['comments'], true)).toEqual([]);
+  });
+
+  it('knows which Receiver versions can keep it', () => {
+    expect(receiverCanKeepData('1.1.1')).toBe(false);
+    expect(receiverCanKeepData('1.2.0')).toBe(true);
+    expect(receiverCanKeepData('1.10.0')).toBe(true);
+    expect(receiverCanKeepData('2.0.0')).toBe(true);
+    // Unknown: the engine checks the server's capabilities before anything is uploaded.
+    expect(receiverCanKeepData(undefined)).toBe(true);
+    expect(receiverCanKeepData('dev')).toBe(true);
   });
 });
 

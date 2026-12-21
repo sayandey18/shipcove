@@ -30,6 +30,8 @@ export type EngineModule = Pick<
   | 'connect'
   | 'deploy'
   | 'previewPackage'
+  | 'keepGroupsFor'
+  | 'keepTablesFor'
   | 'rollback'
   | 'resume'
   | 'cancelDeployment'
@@ -178,6 +180,7 @@ export class RealEngine implements EngineAdapter {
           phpVersion: site.phpVersion,
         },
         preserveUsers: request.options.preserveUsers,
+        keepTables: this.mod.keepTablesFor(request.options.keepData ?? []),
         onEvent: (event) => translate.handle(event),
         signal,
       }),
@@ -198,6 +201,7 @@ export class RealEngine implements EngineAdapter {
       skipped,
       skippedTotal: preview.skipped.length,
       database: { tables: preview.database.tables.length, sqliteBytes: preview.database.sqliteBytes },
+      keepGroups: this.mod.keepGroupsFor(preview.database.tables, preview.tablePrefix),
     };
   }
 
