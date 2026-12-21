@@ -275,8 +275,9 @@ The run takes over the screen (`RunPanel`):
   the row on `primary-tint`; failed = red cross; skipped = dash; pending =
   hollow grey circle.
 - Activity log: a collapsible panel, dark `terminal` background in both
-  themes, filters (All, Warnings, Errors), "Show details", search, copy, and
-  "Follow" to stick to the newest line.
+  themes, filters (All, Warnings, Errors), "Show details", search, copy, save
+  to a file ("Save the log to a file", a native save dialog), and "Follow" to
+  stick to the newest line.
 - Result: success, failed (with "What to do", the step it stopped at and the
   error code), or cancelled, each with the next action. Cancel always asks for
   confirmation first.

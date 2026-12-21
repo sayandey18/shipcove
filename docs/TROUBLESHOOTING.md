@@ -76,6 +76,10 @@ An error **without** that prefix came from something in front of the plugin
 
 ## Where the logs are
 
-- **App**: each deployment's log is in the history view; files under `%APPDATA%\Shipcove\logs` (on Linux `~/.config/Shipcove/logs`). Update checks and downloads are logged by the main process with the prefix `[updater]`; start Shipcove from a terminal to see them.
+- **App**: the **Activity log** at the bottom of a publish or rollback. The app
+  keeps it only until you close the run or quit Shipcove, so use **Save the log
+  to a file** (the download button next to **Copy the log**) to keep it or to
+  attach it to a bug report. The file starts with the Shipcove version and your
+  system, and the target's secret is removed from it. Update checks and downloads are logged by the main process with the prefix `[updater]`; start Shipcove from a terminal to see them.
 - **Server**: `GET /wp-json/shipcove/v1/deployments/{id}` returns the log lines;
   PHP errors go to the domain's error log (Plesk: *Logs*; cPanel: *Errors* or *Metrics → Errors*).

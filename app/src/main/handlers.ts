@@ -9,6 +9,7 @@ import { IPC } from '../shared/ipc';
 import { KEEP_GROUP_INFO, type ConnectionResult, type DeployOptions, type KeepGroupId, type RunKind, type StudioSite, type TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
+import { logFileName, logFileText, MAX_LOG_CHARS } from './log-file';
 import { sanitizeSelection, withPublishChoice, type SettingsStore } from './settings-store';
 import type { LoginItem } from './login-item';
 import type { TargetsStore } from './targets-store';
@@ -27,6 +28,8 @@ export interface HandlerDeps {
   receiverZip: string | null;
   /** Opens a native save dialog; null when cancelled. */
   pickSaveFile: (defaultName: string) => Promise<string | null>;
+  /** Opens a native save dialog for an activity log; null when cancelled. Missing where saving isn't possible. */
+  pickLogFile?: (defaultName: string) => Promise<string | null>;
   /** Colours the window's title bar for the app's light or dark theme. */
   setWindowTheme: (theme: WindowTheme) => void;
   /** The clipboard's plain text. */
@@ -204,6 +207,30 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       const dest = await deps.pickSaveFile('shipcove-receiver.zip');
       if (!dest) return null;
       await fs.copyFile(source, dest);
+      return dest;
+    },
+
+    [IPC.logSave]: async (rawLines, rawKind, rawStartedAt) => {
+      if (typeof rawLines !== 'string' || rawLines.length > MAX_LOG_CHARS) throw new AppError('INVALID_INPUT', 'Invalid log.');
+      if (rawKind !== 'deploy' && rawKind !== 'rollback') throw new AppError('INVALID_INPUT', 'Invalid log.');
+      if (typeof rawStartedAt !== 'string' || rawStartedAt.length > 40 || Number.isNaN(Date.parse(rawStartedAt))) throw new AppError('INVALID_INPUT', 'Invalid log.');
+      if (!deps.pickLogFile) throw new AppError('UNSUPPORTED', "The log can't be saved from here.", 'Use Copy the log instead.');
+      const dest = await deps.pickLogFile(logFileName(rawKind, rawStartedAt));
+      if (!dest) return null;
+      const text = logFileText({
+        lines: rawLines,
+        kind: rawKind,
+        startedAt: rawStartedAt,
+        appVersion: deps.appVersion,
+        platform: deps.platform,
+        ...(deps.arch ? { arch: deps.arch } : {}),
+        ...(deps.osVersion ? { osVersion: deps.osVersion } : {}),
+      });
+      try {
+        await fs.writeFile(dest, text, 'utf8');
+      } catch (error) {
+        throw new AppError('LOG_SAVE_FAILED', "Couldn't save the log there.", `Pick another folder. (${(error as NodeJS.ErrnoException).code ?? 'error'})`);
+      }
       return dest;
     },
 
