@@ -227,7 +227,9 @@ smoke test saves the rest (see [Changing the design](#changing-the-design)).
     Target host", each with a `Change` picker, database and WordPress/PHP
     badges, "Sent over HTTPS" between them; then **Before you publish**, a
     checklist of engine, saved key, connection test, plugin version and
-    version comparison, with "Test again".
+    version comparison, with "Test again". A Receiver plugin older than the one
+    the app bundles (`BUNDLED_RECEIVER_VERSION`) is a note, not a failure, with
+    "Save plugin ZIP" and the steps to replace it.
   - Right (300 px): the **action rail**. A status tile: "Not ready yet" (warning) when
     something must be fixed, otherwise "Ready to publish" with "Everything
     checks out" (success) or a note that the connection is untested or its
@@ -279,6 +281,9 @@ list; path-not-found warning per row; empty and loading (skeleton rows) states.
 
 List of targets with connection badge and last check, "Test", and a menu with
 Edit and Remove. First-time tip to install the plugin, with "Save plugin ZIP…".
+A target whose last test saw an older Receiver plugin gets a warning `Alert`
+in its card ("Receiver plugin x on this site is out of date") with "Save plugin
+ZIP…" and the WordPress steps to replace it.
 Add/Edit dialog: paste the connection string first ("Paste the connection
 string"), which fills Name, Production URL, Key ID and Shared secret; field
 errors under each field. Remove asks for confirmation.

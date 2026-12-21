@@ -22,6 +22,10 @@ always gives the same bytes.
    the Installation section, and a new `= <version> =` Changelog entry in
    plain words.
 4. `plugin/README.md`: the ZIP file name.
+   And `app/src/shared/receiver.ts`: `BUNDLED_RECEIVER_VERSION`. The app
+   compares it with the version each live site reports and asks people with an
+   older plugin to update; `app/test/receiver-version.test.ts` fails until it
+   matches.
 5. Remove the old build (the script does not delete it):
    ```bash
    git rm plugin/dist/shipcove-receiver-<old>.zip plugin/dist/shipcove-receiver-<old>.zip.sha256
