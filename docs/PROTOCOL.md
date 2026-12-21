@@ -327,6 +327,14 @@ Errors: `409 shipcove_busy`, `410 shipcove_backup_gone`, `409 shipcove_bad_state
 Cancels a job in `uploading`, `uploaded` or `ready` and deletes its files.
 Response: the job with `status: "cancelled"`.
 
+Some servers refuse the `DELETE` method itself (Apache does on a site with
+plain permalinks, where the `?rest_route=` request goes to the front page, and
+some firewalls do too): they answer 405, 501, or a 403 without a `shipcove_`
+code. The client then sends the same request as `POST` with the header
+`X-HTTP-Method-Override: DELETE`. WordPress's REST server applies the override
+before routing, so the plugin sees a `DELETE` and the signature is computed
+over `DELETE` as usual.
+
 ### Job statuses
 
 `uploading` → `uploaded` → `applying` → `completed` | `failed`;

@@ -1,9 +1,10 @@
 // Connects the e2e suite to the real Shipcove engine (engine/).
 //
-// The suite needs four things from the engine: build a package from a Studio
-// site folder, deploy it to a target, roll a deployment back, and describe
-// itself. This file maps those onto the engine's public API
-// (buildPackage, deploy, rollback). It contains no deployment logic of its
+// The suite needs these things from the engine: build a package from a Studio
+// site folder, deploy it to a target, roll a deployment back, finish or cancel
+// a job left unfinished on the server, and describe itself. This file maps
+// those onto the engine's public API (buildPackage, deploy, rollback, resume,
+// cancelDeployment). It contains no deployment logic of its
 // own: if the engine is missing or its API changes, the suite fails instead
 // of pretending.
 //
@@ -61,7 +62,7 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   // Make sure the module loads and exposes what the suite uses.
   const probe = await import(new URL(`file://${entry}`).href);
   const exports = Object.keys(probe).sort();
-  for (const name of ['buildPackage', 'deploy', 'rollback']) {
+  for (const name of ['buildPackage', 'deploy', 'rollback', 'resume', 'cancelDeployment']) {
     if (typeof probe[name] !== 'function') throw new Error(`engine does not export ${name}()`);
   }
 
@@ -79,6 +80,18 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
       const res = await call('rollback', { connection: connectionOf(credentials), deploymentId: deployment.id });
       if (!res.ok && res.error) throw failed(res);
       return { ...res, summary: `rollback ${res.id} ${res.status}` };
+    },
+
+    async resume({ credentials, deploymentId }) {
+      const res = await call('resume', { connection: connectionOf(credentials), deploymentId });
+      if (!res.ok && res.error) throw failed(res);
+      return { ...res, summary: `resumed ${res.id}: ${res.status}` };
+    },
+
+    async cancel({ credentials, deploymentId }) {
+      const res = await call('cancel', { connection: connectionOf(credentials), deploymentId });
+      if (!res.ok && res.error) throw failed(res);
+      return { ...res, summary: `cancelled ${res.id}: ${res.status}` };
     },
 
     async buildPackage({ sitePath, sourceUrl, out }) {

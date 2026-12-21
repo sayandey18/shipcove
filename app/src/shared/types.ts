@@ -100,6 +100,8 @@ export interface RunStarted {
   siteId?: string;
   targetId: string;
   startedAt: string;
+  /** Set when this run finishes a job that was left unfinished on the server: that job's id. */
+  resumes?: string;
 }
 
 export type RunOutcome =
@@ -114,6 +116,23 @@ export type RunMessage =
 
 /** Job statuses defined by docs/PROTOCOL.md (receiver plugin). */
 export type JobStatus = 'uploading' | 'uploaded' | 'ready' | 'applying' | 'completed' | 'failed' | 'cancelled';
+
+/** Jobs that have not ended. While one exists, the server refuses a new publish or rollback. */
+export const OPEN_JOB_STATUSES: readonly JobStatus[] = ['uploading', 'uploaded', 'ready', 'applying'];
+
+/**
+ * An unfinished job can be finished from the app once its upload is complete
+ * (PROTOCOL.md 3.9). A job still uploading needs the package file, which the app
+ * does not keep, so it can only be cancelled.
+ */
+export function canResumeJob(status: JobStatus): boolean {
+  return status === 'uploaded' || status === 'ready' || status === 'applying';
+}
+
+/** The server cancels only a job that has not started applying (PROTOCOL.md 3.9). */
+export function canCancelJob(status: JobStatus): boolean {
+  return status === 'uploading' || status === 'uploaded' || status === 'ready';
+}
 
 /** One job from the receiver plugin's history (GET /deployments), newest first. */
 export interface HistoryEntry {

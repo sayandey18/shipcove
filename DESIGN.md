@@ -290,6 +290,17 @@ and "Roll back" on completed jobs whose backup still exists. Rolling back uses
 the same confirm dialog and run view as publishing, with "Roll back production?"
 and "Roll back now".
 
+A job that hasn't ended (uploading, uploaded, ready, applying) blocks every new
+publish and rollback on that site, so its row shows "Resume" (once the upload
+is complete) and "Cancel job" (before it starts applying) instead of "Roll
+back", and a warning `Callout` above the list says why. Each opens a confirm
+dialog ("Finish this publish?" with "Resume now"; "Cancel this publish?" with
+"Keep it" and "Cancel job"). A resumed job runs in the same inline run view as a
+rollback, titled "Finishing the publish on …", with only the server steps. It
+never claims "Nothing changed on the live site", because the switch-over may
+have started before the app closed. The Publish screen's "Last publish" line
+says when a job is unfinished and points to History.
+
 ### Settings
 
 Opened from the sidebar. Three tabs, each starting with its `PageHeader`:
@@ -379,7 +390,8 @@ accessible name. If you change any of these, update both files in the same PR:
 
 - Nav buttons: "Publish", "Studio sites", "History" (frame tabs) and "Target hosts" (sidebar), exact. Each must stay a `button` and appear once.
 - "Publish to live site"; `/^Publish (now|and replace users)$/`; "Roll back",
-  "Roll back now".
+  "Roll back now"; on an unfinished job in History, "Resume", "Resume now" and
+  "Cancel job" (row button and dialog button).
 - `/^Add (your first )?target$/`, group "Paste the connection string",
   "Filled from connection string", labels "Name", "Production URL", "Key ID",
   "Shared secret", "Save target", "Give this target a name."

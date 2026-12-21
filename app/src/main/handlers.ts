@@ -6,7 +6,7 @@ import type { AppInfo, ClipboardConnection, DetectResult, SettingsView, WindowTh
 import { parsePreferenceChange, type Preferences } from '../shared/preferences';
 import type { UpdateState } from '../shared/updates';
 import { IPC } from '../shared/ipc';
-import type { ConnectionResult, DeployOptions, StudioSite, TargetInput } from '../shared/types';
+import type { ConnectionResult, DeployOptions, RunKind, StudioSite, TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
 import { sanitizeSelection, type SettingsStore } from './settings-store';
@@ -285,7 +285,36 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
         ),
       );
     },
+
+    [IPC.jobResume]: async (targetId, jobId, kind) => {
+      const tid = idArg(targetId);
+      const jid = idArg(jobId);
+      const runKind = runKindArg(kind);
+      await deps.targets.get(tid);
+      return deps.runs.start(
+        runKind,
+        tid,
+        undefined,
+        (onEvent, signal) =>
+          withCredentials(tid, (target) => deps.engine.resume({ target, deploymentId: jid, workDir: deps.workDir }, onEvent, signal)),
+        { resumes: jid },
+      );
+    },
+
+    [IPC.jobCancel]: async (targetId, jobId) => {
+      const tid = idArg(targetId);
+      const jid = idArg(jobId);
+      // The job this app is running right now is stopped with the run's own Stop button.
+      if (deps.runs.current()?.targetId === tid)
+        throw new AppError('RUN_IN_PROGRESS', 'A publish or rollback is running on this site. Stop it first, or wait for it to finish.');
+      return withCredentials(tid, (c) => deps.engine.cancelJob(c, jid, AbortSignal.timeout(30_000)));
+    },
   };
+}
+
+function runKindArg(value: unknown): RunKind {
+  if (value !== 'deploy' && value !== 'rollback') throw new AppError('INVALID_INPUT', 'Invalid job kind.');
+  return value;
 }
 
 function stringArg(value: unknown, name: string, max: number): string {

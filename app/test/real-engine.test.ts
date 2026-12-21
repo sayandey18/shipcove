@@ -148,6 +148,39 @@ describe('RealEngine with the real @shipcove/engine', () => {
     expect(out.skipped[0]).toEqual({ path: 'wp-content/uploads/shared', reason: 'it is a link to a folder or file outside the site folder', warn: true });
   });
 
+  it('finishes an unfinished job without a package file and reports its id', async () => {
+    const resume = vi.fn(async (opts: Parameters<typeof engine.resume>[0]) => {
+      opts.onEvent?.({ type: 'step', phase: 'apply', step: 'swap', status: 'running', message: 'Switching', time: T });
+      return { job: { id: '01jstuck000000000000000000', kind: 'deploy', status: 'completed' }, final: {} } as unknown as engine.RunJobResult;
+    });
+    const real = new RealEngine({ ...engine, resume } as unknown as EngineModule);
+    const events: EngineEvent[] = [];
+    const signal = new AbortController().signal;
+    const out = await real.resume({ target, deploymentId: '01jstuck000000000000000000', workDir: dir }, (e) => events.push(e), signal);
+    expect(out).toEqual({ deploymentId: '01jstuck000000000000000000' });
+    const args = resume.mock.calls[0]![0];
+    expect(args).toMatchObject({ deploymentId: '01jstuck000000000000000000', connection: { url: 'https://example.com', keyId: target.keyId, secret: target.secret }, signal });
+    expect(args).not.toHaveProperty('packageFile');
+    expect(events).toContainEqual({ type: 'step', step: 'swap', status: 'running', message: 'Switching' });
+  });
+
+  it('cancels a job and returns it as a history entry', async () => {
+    const cancelDeployment = vi.fn(async () => ({ id: '01jstuck000000000000000000', kind: 'deploy', status: 'cancelled', createdAt: T } as engine.Job));
+    const real = new RealEngine({ ...engine, cancelDeployment } as unknown as EngineModule);
+    expect(await real.cancelJob(target, '01jstuck000000000000000000')).toMatchObject({ id: '01jstuck000000000000000000', status: 'cancelled', backupAvailable: false });
+    expect(cancelDeployment).toHaveBeenCalledWith(expect.objectContaining({ deploymentId: '01jstuck000000000000000000' }));
+  });
+
+  it('points a busy site to History, where the unfinished job can be finished or cancelled', async () => {
+    const connect = vi.fn(async () => {
+      throw new engine.ShipcoveError('BUSY', 'Another deployment is in progress.');
+    });
+    await expect(new RealEngine({ ...engine, connect } as unknown as EngineModule).testConnection(target)).rejects.toMatchObject({
+      code: 'BUSY',
+      hint: expect.stringContaining('History'),
+    });
+  });
+
   it('summarises a successful connection test', async () => {
     const connect = vi.fn(async () => ({
       client: {},

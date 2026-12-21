@@ -5,6 +5,7 @@ import type {
   HistoryEntry,
   IpcResult,
   PublishPreview,
+  RunKind,
   RunMessage,
   RunStarted,
   StorageStatus,
@@ -32,6 +33,8 @@ export const IPC = {
   runCancel: 'shipcove:run:cancel',
   historyList: 'shipcove:history:list',
   rollbackStart: 'shipcove:rollback:start',
+  jobResume: 'shipcove:job:resume',
+  jobCancel: 'shipcove:job:cancel',
   pluginSaveZip: 'shipcove:plugin:save-zip',
   windowSetTheme: 'shipcove:window:set-theme',
   clipboardReadConnection: 'shipcove:clipboard:read-connection',
@@ -106,6 +109,10 @@ export interface ShipcoveApi {
   cancelRun(runId: string): Promise<IpcResult<true>>;
   listHistory(targetId: string): Promise<IpcResult<HistoryEntry[]>>;
   startRollback(targetId: string, deploymentId: string): Promise<IpcResult<RunStarted>>;
+  /** Finishes a publish or rollback left unfinished on the server, as a run like any other. */
+  resumeJob(targetId: string, jobId: string, kind: RunKind): Promise<IpcResult<RunStarted>>;
+  /** Cancels a job on the server that has not started applying. Returns the job as it is now. */
+  cancelJob(targetId: string, jobId: string): Promise<IpcResult<HistoryEntry>>;
   /** Saves the bundled receiver plugin ZIP where the user picks. Null when cancelled. */
   saveReceiverPlugin(): Promise<IpcResult<string | null>>;
   /** Matches the window's title bar buttons to the app's light or dark theme. */

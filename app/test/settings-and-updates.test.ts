@@ -124,6 +124,10 @@ function handlersWith(over: Partial<HandlerDeps> = {}) {
       previewPublish: async () => {
         throw new Error('not used');
       },
+      resume: async () => ({}),
+      cancelJob: async () => {
+        throw new Error('not used');
+      },
     },
     targets: new TargetsStore(path.join(dir, 'targets.json'), fakeCipher()),
     settings,
