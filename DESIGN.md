@@ -226,10 +226,13 @@ smoke test saves the rest (see [Changing the design](#changing-the-design)).
   - Left: the **route card**, "From · Studio site on this computer" → "To ·
     Target host", each with a `Change` picker, database and WordPress/PHP
     badges, "Sent over HTTPS" between them; then **Before you publish**, a
-    checklist of engine, saved key, connection test, plugin version and
-    version comparison, with "Test again". A Receiver plugin older than the one
+    checklist of engine, saved key, connection test, plugin version,
+    version comparison and the server's free disk space at the last test, with
+    "Test again". A Receiver plugin older than the one
     the app bundles (`BUNDLED_RECEIVER_VERSION`) is a note, not a failure, with
-    "Save plugin ZIP" and the steps to replace it.
+    "Save plugin ZIP" and the steps to replace it. Free space under 1 GB, or
+    hidden by the host, is a note too; the publish dialog warns when it is
+    under three times what the preview says the publish sends.
   - Right (300 px): the **action rail**. A status tile: "Not ready yet" (warning) when
     something must be fixed, otherwise "Ready to publish" with "Everything
     checks out" (success) or a note that the connection is untested or its

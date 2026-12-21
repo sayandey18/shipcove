@@ -206,10 +206,18 @@ describe('RealEngine with the real @shipcove/engine', () => {
   it('summarises a successful connection test', async () => {
     const connect = vi.fn(async () => ({
       client: {},
-      status: { pluginVersion: '1.0.0', siteUrl: 'https://example.com', wpVersion: '6.7', phpVersion: '8.2', https: true, limits: { maxPackageBytes: 512 * 1024 * 1024 } },
+      status: { pluginVersion: '1.0.0', siteUrl: 'https://example.com', wpVersion: '6.7', phpVersion: '8.2', https: true, diskFreeBytes: 7e9, limits: { maxPackageBytes: 512 * 1024 * 1024 } },
     }));
     const result = await new RealEngine({ ...engine, connect } as unknown as EngineModule).testConnection(target);
-    expect(result).toMatchObject({ ok: true, pluginVersion: '1.0.0', wpVersion: '6.7', phpVersion: '8.2', maxUploadBytes: 512 * 1024 * 1024 });
+    expect(result).toMatchObject({ ok: true, pluginVersion: '1.0.0', wpVersion: '6.7', phpVersion: '8.2', maxUploadBytes: 512 * 1024 * 1024, diskFreeBytes: 7e9 });
+  });
+
+  it("records the server's free disk space as unknown when its host hides it", async () => {
+    const connect = vi.fn(async () => ({
+      client: {},
+      status: { pluginVersion: '1.3.0', siteUrl: 'https://example.com', https: true, diskFreeBytes: null, limits: { maxPackageBytes: 1 } },
+    }));
+    expect((await new RealEngine({ ...engine, connect } as unknown as EngineModule).testConnection(target)).diskFreeBytes).toBeNull();
   });
 });
 

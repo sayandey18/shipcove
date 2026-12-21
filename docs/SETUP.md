@@ -227,7 +227,10 @@ it again. You can add more websites the same way and pick one each time you publ
    the site's folder, usually `C:\Users\<you>\Studio\<site-name>`.)
 4. Under **To**, click **Choose** (or **Change**) and pick your website.
 5. Look over **Before you publish**. Each line should have a green tick. If
-   the connection test is old or failed, click **Test again**. Then click
+   the connection test is old or failed, click **Test again**. The list also
+   shows how much disk space the server had free at that test; a publish
+   needs room for the upload, the unpacked files and a backup of the live
+   site, about three times the site's size. Then click
    **Publish to live site** in the panel on the right and read the summary.
 6. In the summary, **Keep production's user accounts** is **on**
    (recommended). The live site keeps its own logins and passwords, and only

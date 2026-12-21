@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } from '../src/renderer/format';
 import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
 import { secretProtection, secureStorageFix } from '../src/shared/platform-copy';
-import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, receiverCanKeepData, type JobStatus, type PublishPreview, type RunMessage } from '../src/shared/types';
+import { canCancelJob, canResumeJob, diskSpaceCheck, LOW_DISK_BYTES, OPEN_JOB_STATUSES, receiverCanKeepData, type JobStatus, type PublishPreview, type RunMessage } from '../src/shared/types';
 import { allowedKeepData } from '../src/renderer/keep-data';
 import { groupSkipped, previewSummary } from '../src/renderer/preview-text';
 
@@ -156,5 +156,28 @@ describe('jobs left unfinished on the server', () => {
     expect(statuses.filter((s) => OPEN_JOB_STATUSES.includes(s))).toEqual(['uploading', 'uploaded', 'ready', 'applying']);
     // An open job can always be either resumed or cancelled, so a stuck site is never a dead end.
     expect(OPEN_JOB_STATUSES.every((s) => canResumeJob(s) || canCancelJob(s))).toBe(true);
+  });
+});
+
+describe("the server's free disk space", () => {
+  const GB = 1024 ** 3;
+  it('needs about three times the publish once its size is known', () => {
+    expect(diskSpaceCheck(10 * GB, 2 * GB)).toEqual({ state: 'ok', needBytes: 6 * GB });
+    expect(diskSpaceCheck(5 * GB, 2 * GB)).toEqual({ state: 'low', needBytes: 6 * GB });
+    // A small site on a small disk is fine, even below the general threshold.
+    expect(diskSpaceCheck(500 * 1024 ** 2, 50 * 1024 ** 2).state).toBe('ok');
+  });
+
+  it('without the size, only very little free space is worth a note', () => {
+    expect(diskSpaceCheck(20 * GB).state).toBe('ok');
+    expect(diskSpaceCheck(LOW_DISK_BYTES - 1).state).toBe('low');
+    expect(diskSpaceCheck(0).state).toBe('low');
+  });
+
+  it("is unknown when the host hides it or an older test didn't record it", () => {
+    expect(diskSpaceCheck(null, GB)).toEqual({ state: 'unknown' });
+    expect(diskSpaceCheck(undefined)).toEqual({ state: 'unknown' });
+    expect(diskSpaceCheck(Number.NaN)).toEqual({ state: 'unknown' });
+    expect(diskSpaceCheck(-1)).toEqual({ state: 'unknown' });
   });
 });
