@@ -7,11 +7,11 @@ import { PublishPreview, usePublishPreview } from '../components/PublishPreview'
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
 import { useSavePlugin } from '../components/useSavePlugin';
-import { formatRelative, formatShortDateTime } from '../format';
+import { formatBytes, formatRelative, formatShortDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
 import { BUNDLED_RECEIVER_VERSION, isReceiverOutdated, UPDATE_RECEIVER_STEPS } from '../../shared/receiver';
-import { KEEP_GROUP_INFO, OPEN_JOB_STATUSES, receiverCanKeepData, type AppErrorPayload, type DeployOptions, type HistoryEntry, type KeepGroupId, type StudioSite, type TargetPublic } from '../../shared/types';
+import { diskSpaceCheck, KEEP_GROUP_INFO, OPEN_JOB_STATUSES, receiverCanKeepData, type AppErrorPayload, type DeployOptions, type HistoryEntry, type KeepGroupId, type StudioSite, type TargetPublic } from '../../shared/types';
 
 export function PublishScreen() {
   const { info, sites, targets, run, dispatchRun, selectedSiteId, selectedTargetId } = useStore();
@@ -525,6 +525,15 @@ function ChecksCard({ site, target }: { site: StudioSite | null; target: TargetP
     );
   }
 
+  if (conn?.ok) {
+    const free = conn.diskFreeBytes;
+    const space = diskSpaceCheck(free);
+    if (free === undefined) rows.push({ key: 'disk', state: 'note', text: "Test the connection again to see the server's free disk space" });
+    else if (space.state === 'unknown') rows.push({ key: 'disk', state: 'note', text: "The server doesn't say how much disk space is free", meta: 'Its host hides it' });
+    else if (space.state === 'low') rows.push({ key: 'disk', state: 'note', text: `Only ${formatBytes(free!)} of disk space is free on the server`, meta: 'At the last test' });
+    else rows.push({ key: 'disk', state: 'pass', text: `${formatBytes(free!)} of disk space is free on the server`, meta: 'At the last test' });
+  }
+
   const passed = rows.filter((r) => r.state === 'pass').length;
   const notes = rows.filter((r) => r.state === 'note').length;
   const fails = rows.filter((r) => r.state === 'fail').length;
@@ -814,6 +823,10 @@ function ConfirmPublish({
   const keep = allowedKeepData(keepData, available, preserveUsers);
   const pluginVersion = target.lastConnection?.ok ? target.lastConnection.pluginVersion : undefined;
   const keepNow = receiverCanKeepData(pluginVersion) ? keep : [];
+  // Room on the server for the upload, the unpacked files and the backup, once the preview says how big this publish is.
+  const estimate = preview?.preview ? preview.preview.files.bytes + preview.preview.database.sqliteBytes : undefined;
+  const freeBytes = target.lastConnection?.ok ? target.lastConnection.diskFreeBytes : undefined;
+  const space = diskSpaceCheck(freeBytes, estimate);
   // Live data chosen (often remembered from the last publish): wait until the preview says what this site has, so it is never left out by a quick click.
   const waitingForPreview = keepData.length > 0 && !preview;
   return (
@@ -880,6 +893,13 @@ function ConfirmPublish({
           <Callout tone="danger" title="The live site's users will be replaced.">
             Every user account and password on {target.productionUrl} will be replaced by the ones from your local Studio site. If your local admin password is
             simple, it will become the live admin password.
+          </Callout>
+        )}
+        {space.state === 'low' && estimate !== undefined && space.needBytes !== undefined && (
+          <Callout tone="warning" title="The server may not have enough disk space.">
+            At the last connection test it had {formatBytes(freeBytes!)} free. This publish is about {formatBytes(estimate)}, and the server needs room for the
+            upload, the unpacked files and a backup of the live site: roughly {formatBytes(space.needBytes)}. Free up space on the server first, or the publish may
+            stop partway. The live site stays as it is if it does.
           </Callout>
         )}
         {keepNow.length > 0 && (

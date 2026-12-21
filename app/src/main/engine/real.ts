@@ -162,6 +162,7 @@ export class RealEngine implements EngineAdapter {
       wpVersion: status.wpVersion,
       phpVersion: status.phpVersion,
       maxUploadBytes: status.limits.maxPackageBytes,
+      diskFreeBytes: typeof status.diskFreeBytes === 'number' ? status.diskFreeBytes : null,
     };
   }
 

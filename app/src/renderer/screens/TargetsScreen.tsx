@@ -221,6 +221,7 @@ function TargetCard({
       <>
         Key ID <span className="font-mono">{t.keyId}</span> · secret {t.hasSecret ? 'saved (encrypted)' : 'missing'} · Last checked {formatShortDateTime(c.checkedAt)}
         {c.maxUploadBytes ? ` · upload limit ${formatBytes(c.maxUploadBytes)}` : ''}
+        {typeof c.diskFreeBytes === 'number' ? ` · ${formatBytes(c.diskFreeBytes)} free` : ''}
       </>
     );
 

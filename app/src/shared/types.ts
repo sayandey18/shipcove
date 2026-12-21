@@ -58,6 +58,32 @@ export interface ConnectionResult {
   phpVersion?: string;
   /** Upload limit the server reports, in bytes. */
   maxUploadBytes?: number;
+  /**
+   * Free disk space where the server keeps packages and backups, in bytes.
+   * Null when the host doesn't let PHP read it; missing on tests saved by
+   * versions before this was recorded.
+   */
+  diskFreeBytes?: number | null;
+}
+
+/** The server needs about this many times the publish's size free: the upload, the unpacked files and the backup of the live site (the engine warns at the same point). */
+export const DISK_SPACE_FACTOR = 3;
+
+/** Below this, the "Before you publish" list asks you to look at the server's free space whatever the site's size. */
+export const LOW_DISK_BYTES = 1024 * 1024 * 1024;
+
+/**
+ * Whether the server's free space looks like enough. `estimateBytes` is the
+ * size of what will be sent when it is known (the preview's files and
+ * database), which also needs room for the unpacked files and the backup.
+ */
+export function diskSpaceCheck(freeBytes: number | null | undefined, estimateBytes?: number): { state: 'ok' | 'low' | 'unknown'; needBytes?: number } {
+  if (freeBytes === null || freeBytes === undefined || !Number.isFinite(freeBytes) || freeBytes < 0) return { state: 'unknown' };
+  if (estimateBytes !== undefined && Number.isFinite(estimateBytes) && estimateBytes > 0) {
+    const needBytes = Math.ceil(estimateBytes * DISK_SPACE_FACTOR);
+    return { state: freeBytes < needBytes ? 'low' : 'ok', needBytes };
+  }
+  return { state: freeBytes < LOW_DISK_BYTES ? 'low' : 'ok' };
 }
 
 /**
