@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { isPlainObject, isValidId } from '../shared/validation';
 import { DEFAULT_PREFERENCES, sanitizePreferences, type LastSelection, type Preferences } from '../shared/preferences';
+import { KEEP_GROUP_INFO, type DeployOptions, type KeepGroupId } from '../shared/types';
 
 export interface Settings {
   /** Site folders the user added by hand. */
@@ -16,10 +17,15 @@ export interface Settings {
   preferencesSaved: boolean;
   /** The Studio site and target host chosen last. */
   lastSelection: LastSelection;
+  /** The choices of the last publish to each target host, by target id, so the next publish there starts with them. */
+  publishChoices: Record<string, DeployOptions>;
 }
 
+/** At most this many targets' choices are kept; the oldest go first. */
+export const MAX_PUBLISH_CHOICES = 100;
+
 function defaults(): Settings {
-  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {} };
+  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {}, publishChoices: {} };
 }
 
 /** Small JSON settings file in the app's user data folder. Holds no secrets. */
@@ -57,6 +63,7 @@ export class SettingsStore {
       preferences: sanitizePreferences(parsed.preferences),
       preferencesSaved: saved,
       lastSelection: sanitizeSelection(parsed.lastSelection),
+      publishChoices: sanitizePublishChoices(parsed.publishChoices),
     };
     return this.cache;
   }
@@ -81,4 +88,35 @@ export function sanitizeSelection(raw: unknown): LastSelection {
     ...(isValidId(raw.siteId) ? { siteId: raw.siteId } : {}),
     ...(isValidId(raw.targetId) ? { targetId: raw.targetId } : {}),
   };
+}
+
+/**
+ * Publish choices read from disk. Unknown targets ids, wrong types and unknown
+ * kinds of live data are dropped; orders are dropped when the users weren't
+ * kept, as a publish would refuse that pair.
+ */
+export function sanitizePublishChoices(raw: unknown): Record<string, DeployOptions> {
+  const out: Record<string, DeployOptions> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [id, value] of Object.entries(raw).slice(-MAX_PUBLISH_CHOICES)) {
+    if (!isValidId(id) || !isPlainObject(value) || typeof value.preserveUsers !== 'boolean') continue;
+    out[id] = cleanPublishChoice(value.preserveUsers, value.keepData);
+  }
+  return out;
+}
+
+/** One target's choices, cleaned: known kinds of live data, once each. */
+export function cleanPublishChoice(preserveUsers: boolean, keepData: unknown): DeployOptions {
+  const known = Object.keys(KEEP_GROUP_INFO) as KeepGroupId[];
+  const keep = Array.isArray(keepData)
+    ? [...new Set(keepData.filter((g): g is KeepGroupId => known.includes(g as KeepGroupId)))].filter((g) => preserveUsers || !KEEP_GROUP_INFO[g].needsUsers)
+    : [];
+  return { preserveUsers, ...(keep.length ? { keepData: keep } : {}) };
+}
+
+/** The choices with one target's set (moved to the newest end) or removed (null), capped at MAX_PUBLISH_CHOICES. */
+export function withPublishChoice(all: Record<string, DeployOptions>, targetId: string, choice: DeployOptions | null): Record<string, DeployOptions> {
+  const rest = Object.entries(all).filter(([id]) => id !== targetId);
+  if (choice) rest.push([targetId, cleanPublishChoice(choice.preserveUsers, choice.keepData)]);
+  return Object.fromEntries(rest.slice(-MAX_PUBLISH_CHOICES));
 }
