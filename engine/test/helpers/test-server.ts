@@ -49,7 +49,10 @@ function verify(req: Omit<SeenRequest, 'signatureOk'>): boolean {
   if (key !== TEST_KEY || typeof ts !== 'string' || typeof nonce !== 'string' || typeof sig !== 'string' || !req.route) return false;
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) return false;
   const bodyHash = createHash('sha256').update(req.body).digest('hex');
-  const text = `${req.method}\n${req.route}\n${ts}\n${nonce}\n${bodyHash}`;
+  // Like WordPress's REST server, a POST may name the real method in X-HTTP-Method-Override.
+  const override = req.headers['x-http-method-override'];
+  const method = req.method === 'POST' && typeof override === 'string' ? override.toUpperCase() : req.method;
+  const text = `${method}\n${req.route}\n${ts}\n${nonce}\n${bodyHash}`;
   const expected = createHmac('sha256', TEST_SECRET).update(text).digest();
   const given = Buffer.from(sig, 'hex');
   return given.length === expected.length && timingSafeEqual(given, expected);

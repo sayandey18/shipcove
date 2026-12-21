@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } from '../src/renderer/format';
 import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
 import { secretProtection, secureStorageFix } from '../src/shared/platform-copy';
-import type { RunMessage } from '../src/shared/types';
+import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type JobStatus, type RunMessage } from '../src/shared/types';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
 type WithoutRunId<T> = T extends unknown ? Omit<T, 'runId'> : never;
@@ -89,5 +89,20 @@ describe('wording that depends on the operating system', () => {
   it('tells Linux users how to get secure storage, and adds nothing elsewhere', () => {
     expect(secureStorageFix('linux')).toMatch(/GNOME Keyring or KWallet/);
     expect(secureStorageFix('win32')).toBe('');
+  });
+});
+
+describe('jobs left unfinished on the server', () => {
+  const statuses: JobStatus[] = ['uploading', 'uploaded', 'ready', 'applying', 'completed', 'failed', 'cancelled'];
+
+  it('offers Resume only once the upload is complete, and Cancel only before the job starts applying', () => {
+    expect(statuses.filter(canResumeJob)).toEqual(['uploaded', 'ready', 'applying']);
+    expect(statuses.filter(canCancelJob)).toEqual(['uploading', 'uploaded', 'ready']);
+  });
+
+  it('treats every job that has not ended as blocking the site', () => {
+    expect(statuses.filter((s) => OPEN_JOB_STATUSES.includes(s))).toEqual(['uploading', 'uploaded', 'ready', 'applying']);
+    // An open job can always be either resumed or cancelled, so a stuck site is never a dead end.
+    expect(OPEN_JOB_STATUSES.every((s) => canResumeJob(s) || canCancelJob(s))).toBe(true);
   });
 });

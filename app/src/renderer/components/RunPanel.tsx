@@ -132,7 +132,9 @@ export function RunPanel({ run, layout = 'page', onAgain }: { run: RunView; layo
         >
           <p>
             Shipcove stops after the current step.{' '}
-            {liveSiteChanged(run)
+            {run.info.resumes
+              ? 'The job stays unfinished on the server, and you can finish or cancel it later from History.'
+              : liveSiteChanged(run)
               ? 'Production has already been switched over, so stopping now only skips what is left.'
               : 'The live site is only switched over at the very end, so it stays as it is.'}
           </p>
@@ -171,7 +173,7 @@ function RunHeader({ run, now, onCancel, inline }: { run: RunView; now: number; 
   const started = new Date(run.info.startedAt).getTime();
   const title = (
     <h2 className={`min-w-0 truncate font-semibold text-ink ${inline ? 'text-[16px] leading-6' : 'text-[15px] leading-5'}`}>
-      {deploy ? `Publishing ${run.sourceLabel ?? 'your site'} → ` : 'Rolling back '}
+      {run.info.resumes ? `Finishing the ${deploy ? 'publish' : 'rollback'} on ` : deploy ? `Publishing ${run.sourceLabel ?? 'your site'} → ` : 'Rolling back '}
       <a
         href={run.targetLabel}
         onClick={(e) => {
@@ -394,7 +396,7 @@ function ResultBlock({ run, onAgain, onDone, onOpenLog }: { run: RunView; onAgai
           <Button variant="primary" iconRight={ExternalLink} onClick={() => openExternal(run.targetLabel)}>
             Open live site
           </Button>
-          {deploy ? (
+          {deploy && !run.info.resumes ? (
             <>
               <Button
                 onClick={() => {
@@ -429,7 +431,7 @@ function ResultBlock({ run, onAgain, onDone, onOpenLog }: { run: RunView; onAgai
               <span className="font-semibold text-ink">Last finished step:</span> {lastDone.label}
             </p>
           )}
-          {!liveSiteChanged(run) && <NothingChanged />}
+          {untouchedForSure(run) && <NothingChanged />}
         </div>
         <Actions>
           <Button variant="primary" onClick={onAgain}>
@@ -463,7 +465,7 @@ function ResultBlock({ run, onAgain, onDone, onOpenLog }: { run: RunView; onAgai
         )}
         <CodeChip code={error.code} />
       </div>
-      {!liveSiteChanged(run) && !secretProblem && (
+      {untouchedForSure(run) && !secretProblem && (
         <div className="mt-4">
           <NothingChanged />
         </div>
@@ -505,6 +507,14 @@ function CopyErrorButton({ error }: { error: AppErrorPayload }) {
       {copied ? 'Copied' : 'Copy error details'}
     </Button>
   );
+}
+
+/**
+ * Whether the run can say the live site was not touched. A run that finishes an
+ * unfinished job can't: the switch-over may have started before the app closed.
+ */
+function untouchedForSure(run: RunView): boolean {
+  return !run.info.resumes && !liveSiteChanged(run);
 }
 
 function NothingChanged() {
