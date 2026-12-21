@@ -41,6 +41,8 @@ export const IPC = {
   settingsGet: 'shipcove:settings:get',
   settingsSet: 'shipcove:settings:set',
   settingsRememberSelection: 'shipcove:settings:remember-selection',
+  settingsPublishChoices: 'shipcove:settings:publish-choices',
+  settingsRememberPublishChoices: 'shipcove:settings:remember-publish-choices',
   updatesState: 'shipcove:updates:state',
   updatesCheck: 'shipcove:updates:check',
   updatesDownload: 'shipcove:updates:download',
@@ -124,6 +126,10 @@ export interface ShipcoveApi {
   setPreferences(change: Partial<Preferences>): Promise<IpcResult<SettingsView>>;
   /** Remembers the chosen site and target host, when the user has that preference on. */
   rememberSelection(selection: LastSelection): Promise<IpcResult<true>>;
+  /** The choices of the last publish to this target host ("Keep production's user accounts", live data to keep), or null before the first. */
+  publishChoices(targetId: string): Promise<IpcResult<DeployOptions | null>>;
+  /** Saves the switches of a publish that started, so the next publish to this target host starts with them. */
+  rememberPublishChoices(targetId: string, choice: DeployOptions): Promise<IpcResult<true>>;
   updateState(): Promise<IpcResult<UpdateState>>;
   checkForUpdates(): Promise<IpcResult<UpdateState>>;
   /** Downloads the update found by the last check. Only after the user asks. */
