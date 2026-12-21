@@ -282,6 +282,40 @@ describe('chunked upload', () => {
     expect(methods.slice(1)).toEqual(['POST', 'POST', 'POST']);
   });
 
+  it('cancels with DELETE, and as POST with X-HTTP-Method-Override when the host refuses DELETE', async () => {
+    server.setHandler((req, res) => {
+      if (!req.signatureOk) return wpError(res, 401, 'shipcove_bad_signature');
+      json(res, 200, { id: 'job9', status: 'cancelled', route: req.route });
+    });
+    expect(await client().cancel('job9')).toMatchObject({ status: 'cancelled' });
+    expect(server.requests.map((r) => r.method)).toEqual(['DELETE']);
+    server.requests.length = 0;
+
+    // Apache refuses DELETE on a plain-permalink site, where the request goes to the front page.
+    server.setHandler((req, res) => {
+      if (req.method === 'DELETE') {
+        res.writeHead(405, { 'Content-Type': 'text/html', Allow: 'GET,POST,OPTIONS,HEAD' });
+        return res.end('<html>Method Not Allowed</html>');
+      }
+      if (!req.signatureOk) return wpError(res, 401, 'shipcove_bad_signature');
+      json(res, 200, { id: 'job9', status: 'cancelled', route: req.route });
+    });
+    const logs: string[] = [];
+    expect(await client({ log: (_level, line) => logs.push(line) }).cancel('job9')).toMatchObject({ status: 'cancelled', route: '/shipcove/v1/deployments/job9' });
+    expect(server.requests.map((r) => r.method)).toEqual(['DELETE', 'POST']);
+    const fallback = server.requests[1]!;
+    expect(fallback.headers['x-http-method-override']).toBe('DELETE');
+    // Signed as DELETE, which is the method WordPress hands the plugin after the override.
+    expect(fallback.signatureOk).toBe(true);
+    expect(logs.some((l) => l.includes('X-HTTP-Method-Override'))).toBe(true);
+  });
+
+  it('does not retry a cancel the plugin itself refused', async () => {
+    server.setHandler((_req, res) => wpError(res, 409, 'shipcove_bad_state', 'Only a job that has not started applying can be cancelled.'));
+    await expect(client().cancel('job9')).rejects.toMatchObject({ status: 409 });
+    expect(server.requests.map((r) => r.method)).toEqual(['DELETE']);
+  });
+
   it('sends only the chunks asked for when resuming', async () => {
     const file = path.join(tmp, 'resume.bin');
     await writeFile(file, randomBytes(5000));

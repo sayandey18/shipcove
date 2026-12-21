@@ -29,7 +29,7 @@ An error **without** that prefix came from something in front of the plugin
 | HTTP 413 on chunks | A proxy or nginx body limit is lower than the chunk size | Raise `client_max_body_size` (Plesk: *Apache & nginx Settings*; on other hosts ask your host), or lower PHP `post_max_size` so the plugin uses smaller chunks |
 | `shipcove_too_large` | Package above `SHIPCOVE_MAX_PACKAGE_BYTES` (2 GiB) | Remove unused media/plugins in Studio, or raise the constant |
 | `shipcove_disk_full` | Not enough free space for package + staging + backup | Free space or raise the hosting account's disk quota |
-| `shipcove_busy` | Another deploy or rollback is running | Wait for it, or cancel it from the history list. A job idle for 60 minutes is cancelled automatically |
+| `shipcove_busy` | Another deploy or rollback is running, or one was left unfinished (the app closed or lost its connection) | Wait for it, or open **History**: an unfinished job has **Resume** (finishes it from where it stopped) and, if it hasn't started changing the live site, **Cancel job**. A job idle for 60 minutes that hasn't started applying is cancelled automatically; one that has started applying waits for **Resume** |
 | `shipcove_checksum_mismatch` / `shipcove_invalid_package` | The upload was corrupted or altered in transit | Publish again; if it repeats, something on the network is changing the data |
 
 ## Applying
@@ -40,7 +40,7 @@ An error **without** that prefix came from something in front of the plugin
 | Fails at *db_import* | The SQL dump contains something the importer does not accept (see PROTOCOL.md §5), or a statement is above `max_allowed_packet` | Check the log line; production is untouched. Report the statement type |
 | Fails at any step before *swap* | See the log | Production was not touched; fix and publish again |
 | Fails at *swap* with `reverted: true` | A rename failed | Production was restored. Check disk/permissions in the log |
-| Site shows "We are updating this site." | A publish was interrupted during the few seconds of the swap | Open Shipcove and resume. Or log in to WordPress as an administrator (administrators can still use the site and wp-admin) and click **Turn off maintenance mode now** under **Settings → Shipcove**. Or wait: it clears itself after 30 minutes |
+| Site shows "We are updating this site." | A publish was interrupted during the few seconds of the swap | Open Shipcove, go to **History** and click **Resume** on the unfinished job. Or log in to WordPress as an administrator (administrators can still use the site and wp-admin) and click **Turn off maintenance mode now** under **Settings → Shipcove**. Or wait: it clears itself after 30 minutes |
 | Logged out after publishing | Users came from Studio | Log in with the Studio admin account, or publish with *keep production users* |
 | Images or links still point to `localhost` | Data in a format the rewriter does not change (base64, or serialized data that could not be parsed) | The log has a warning with a count; fix those values in wp-admin |
 

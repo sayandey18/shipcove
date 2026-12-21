@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ChevronDown, Clock, Copy, RefreshCw, Server, Undo2, Upload } from 'lucide-react';
+import { ArrowRight, ChevronDown, Clock, Copy, Play, RefreshCw, Server, Undo2, Upload, X } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
 import { copyText } from '../clipboard';
 import { RunPanel } from '../components/RunPanel';
@@ -7,7 +7,7 @@ import { Badge, Button, Callout, Card, EmptyState, ErrorBox, IconButton, KeyValu
 import { formatLongDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
-import type { AppErrorPayload, HistoryEntry, JobStatus, TargetPublic } from '../../shared/types';
+import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type AppErrorPayload, type HistoryEntry, type JobStatus, type TargetPublic } from '../../shared/types';
 
 const STATUS_TONE: Record<JobStatus, Tone> = {
   completed: 'good',
@@ -34,6 +34,13 @@ export function canRollback(e: HistoryEntry): boolean {
   return e.status === 'completed' && e.backupAvailable;
 }
 
+/** A job that has not ended. While one exists the server refuses every new publish and rollback. */
+export function isOpenJob(e: HistoryEntry): boolean {
+  return OPEN_JOB_STATUSES.includes(e.status);
+}
+
+const CANT_RESUME = "This upload didn't finish, so there is nothing to apply yet. Cancel it and publish again.";
+
 export function HistoryScreen() {
   const { info, targets, run, dispatchRun, selectedTargetId, setSelectedTargetId, setScreen } = useStore();
   const [reload, setReload] = useState(0);
@@ -41,12 +48,15 @@ export function HistoryScreen() {
   const [rollingBack, setRollingBack] = useState<HistoryEntry | null>(null);
   const [startError, setStartError] = useState<AppErrorPayload | null>(null);
   const [starting, setStarting] = useState(false);
+  const [finishing, setFinishing] = useState<HistoryEntry | null>(null);
+  const [cancelling, setCancelling] = useState<HistoryEntry | null>(null);
 
   const engineWired = !!info.data?.engine.wired;
   const targetList = targets.data ?? [];
   const target = targetList.find((t) => t.id === selectedTargetId) ?? null;
   const running = isRunActive(run.current);
-  const rollbackRun = run.current && run.current.info.kind === 'rollback' ? run.current : null;
+  // History shows rollbacks, and runs that finish a job left unfinished; a new publish has the Publish screen.
+  const historyRun = run.current && (run.current.info.kind === 'rollback' || run.current.info.resumes) ? run.current : null;
 
   // Reload when the target changes, on Refresh, and when a run on this target ends.
   const runEndedHere = run.current?.outcome && run.current.info.targetId === selectedTargetId ? run.current.outcome.finishedAt : '';
@@ -73,7 +83,8 @@ export function HistoryScreen() {
 
   // The job a just-finished rollback created gets a highlight.
   const fresh =
-    rollbackRun?.outcome?.status === 'succeeded' && rollbackRun.info.targetId === selectedTargetId ? (rollbackRun.outcome.deploymentId ?? null) : null;
+    historyRun?.outcome?.status === 'succeeded' && historyRun.info.targetId === selectedTargetId ? (historyRun.outcome.deploymentId ?? null) : null;
+  const unfinished = !running && entries ? (entries.find(isOpenJob) ?? null) : null;
 
   const startRollback = async () => {
     if (!target || !rollingBack) return;
@@ -95,6 +106,52 @@ export function HistoryScreen() {
     setRollingBack(e);
   };
 
+  const startResume = async () => {
+    if (!target || !finishing) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const started = await call(getApi().resumeJob(target.id, finishing.id, finishing.kind));
+      const rollbackOf = finishing.kind === 'rollback' && finishing.rollbackOf ? rollbackTarget(entries, finishing.rollbackOf) : undefined;
+      dispatchRun({
+        type: 'started',
+        info: started,
+        targetLabel: target.productionUrl,
+        ...(rollbackOf ? { rollbackOf } : {}),
+      });
+      setFinishing(null);
+    } catch (e) {
+      setStartError(errorPayload(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const cancelJob = async () => {
+    if (!target || !cancelling) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      await call(getApi().cancelJob(target.id, cancelling.id));
+      setCancelling(null);
+      load();
+    } catch (e) {
+      setStartError(errorPayload(e));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const openFinish = (e: HistoryEntry) => {
+    setStartError(null);
+    setFinishing(e);
+  };
+
+  const openCancel = (e: HistoryEntry) => {
+    setStartError(null);
+    setCancelling(e);
+  };
+
   const items: PickItem[] = targetList.map((t) => ({ id: t.id, title: t.name, subtitle: t.productionUrl, name: `${t.name} (${t.productionUrl})` }));
 
   return (
@@ -114,15 +171,32 @@ export function HistoryScreen() {
         }
       />
       <div className="space-y-4">
-        {rollbackRun && (
+        {historyRun && (
           <RunPanel
-            run={rollbackRun}
+            run={historyRun}
             layout="inline"
             onAgain={() => {
-              const again = entries?.find((e) => e.id === rollbackRun.rollbackOf?.id);
+              if (historyRun.info.resumes) {
+                const again = entries?.find((e) => e.id === historyRun.info.resumes);
+                if (again && canResumeJob(again.status)) openFinish(again);
+                else load();
+                return;
+              }
+              const again = entries?.find((e) => e.id === historyRun.rollbackOf?.id);
               if (again) openRollback(again);
             }}
           />
+        )}
+
+        {unfinished && (
+          <Callout tone="warning" title={`A ${unfinished.kind === 'deploy' ? 'publish' : 'rollback'} on this site hasn't finished`}>
+            Until it is finished or cancelled, the server turns down every new publish and rollback.{' '}
+            {!canResumeJob(unfinished.status)
+              ? 'Its upload never finished, so cancel it and publish again.'
+              : canCancelJob(unfinished.status)
+                ? 'Resume finishes it, or Cancel job removes it without changing the live site.'
+                : 'Resume finishes it from the step where it stopped.'}
+          </Callout>
         )}
 
         {error && <ErrorBox error={error} title="Couldn't load history" />}
@@ -163,6 +237,8 @@ export function HistoryScreen() {
                   fresh={e.id === fresh}
                   running={running}
                   onRollBack={() => openRollback(e)}
+                  onResume={() => openFinish(e)}
+                  onCancelJob={() => openCancel(e)}
                 />
               ))}
             </ol>
@@ -202,8 +278,81 @@ export function HistoryScreen() {
           </div>
         </Modal>
       )}
+
+      {finishing && target && (
+        <Modal
+          title={finishing.kind === 'deploy' ? 'Finish this publish?' : 'Finish this rollback?'}
+          closeButton
+          onClose={() => !starting && setFinishing(null)}
+          footer={
+            <>
+              <Button onClick={() => setFinishing(null)} disabled={starting} data-close>
+                Not now
+              </Button>
+              <Button variant="primary" icon={Play} onClick={() => void startResume()} busy={starting}>
+                Resume now
+              </Button>
+            </>
+          }
+        >
+          <KeyValue
+            items={[
+              ['Site', <span key="u" className="text-primary">{target.productionUrl}</span>],
+              ['Started', formatLongDateTime(finishing.createdAt).replace(' · ', ', ')],
+              ['Job ID', <span key="b" className="font-mono text-small">{finishing.id}</span>],
+            ]}
+          />
+          <div className="mt-4 space-y-3">
+            <Callout tone="info">
+              {finishing.kind === 'deploy'
+                ? 'The server carries on from the step where it stopped, using the package that was already uploaded. When it finishes, the live site shows that publish. Production is backed up before it is replaced, as always.'
+                : 'The server carries on from the step where it stopped. When it finishes, the live site is back to how it was before the job being rolled back.'}
+            </Callout>
+            {startError && <ErrorBox error={startError} title="Couldn't resume it" />}
+          </div>
+        </Modal>
+      )}
+
+      {cancelling && target && (
+        <Modal
+          title={cancelling.kind === 'deploy' ? 'Cancel this publish?' : 'Cancel this rollback?'}
+          closeButton
+          onClose={() => !starting && setCancelling(null)}
+          footer={
+            <>
+              <Button onClick={() => setCancelling(null)} disabled={starting} data-close>
+                Keep it
+              </Button>
+              <Button variant="danger" icon={X} onClick={() => void cancelJob()} busy={starting}>
+                Cancel job
+              </Button>
+            </>
+          }
+        >
+          <KeyValue
+            items={[
+              ['Site', <span key="u" className="text-primary">{target.productionUrl}</span>],
+              ['Started', formatLongDateTime(cancelling.createdAt).replace(' · ', ', ')],
+              ['Job ID', <span key="b" className="font-mono text-small">{cancelling.id}</span>],
+            ]}
+          />
+          <div className="mt-4 space-y-3">
+            <Callout tone="info">
+              It hasn't started changing the live site, so the live site stays exactly as it is. The server deletes what was uploaded for this job, and you can
+              publish again straight away.
+            </Callout>
+            {startError && <ErrorBox error={startError} title="Couldn't cancel it" />}
+          </div>
+        </Modal>
+      )}
     </div>
   );
+}
+
+/** For the "back to how it was on …" line when a rollback is finished later. */
+function rollbackTarget(entries: HistoryEntry[] | null, id: string): { id: string; createdAt: string } | undefined {
+  const job = entries?.find((e) => e.id === id);
+  return job ? { id: job.id, createdAt: job.createdAt } : undefined;
 }
 
 function TargetPicker({ items, target, onPick, disabled }: { items: PickItem[]; target: TargetPublic | null; onPick: (id: string) => void; disabled: boolean }) {
@@ -267,6 +416,8 @@ function JobRow({
   fresh,
   running,
   onRollBack,
+  onResume,
+  onCancelJob,
 }: {
   entry: HistoryEntry;
   first: boolean;
@@ -274,9 +425,13 @@ function JobRow({
   fresh: boolean;
   running: boolean;
   onRollBack: () => void;
+  onResume: () => void;
+  onCancelJob: () => void;
 }) {
   const tone = STATUS_TONE[e.status];
   const allowed = canRollback(e);
+  const open = isOpenJob(e);
+  const resumable = canResumeJob(e.status);
   const [copied, setCopied] = useState(false);
   return (
     <li className={`group relative flex items-center gap-4 border-line py-3 pr-4 pl-10 ${last ? '' : 'border-b'} ${fresh ? 'bg-success-tint' : ''}`}>
@@ -343,11 +498,26 @@ function JobRow({
         ) : (
           <Badge>No backup</Badge>
         )}
-        <Tooltip tip={allowed ? null : CANT_ROLL_BACK} align="end">
-          <Button onClick={onRollBack} disabled={!allowed || running} className="ml-1" title={allowed ? 'Restore the site as it was just before this job' : undefined}>
-            Roll back
-          </Button>
-        </Tooltip>
+        {open ? (
+          <>
+            <Tooltip tip={resumable ? null : CANT_RESUME} align="end">
+              <Button onClick={onResume} disabled={!resumable || running} className="ml-1" title={resumable ? 'Carry on from where this job stopped' : undefined}>
+                Resume
+              </Button>
+            </Tooltip>
+            {canCancelJob(e.status) && (
+              <Button variant="ghost" onClick={onCancelJob} disabled={running} title="Remove this job without changing the live site">
+                Cancel job
+              </Button>
+            )}
+          </>
+        ) : (
+          <Tooltip tip={allowed ? null : CANT_ROLL_BACK} align="end">
+            <Button onClick={onRollBack} disabled={!allowed || running} className="ml-1" title={allowed ? 'Restore the site as it was just before this job' : undefined}>
+              Roll back
+            </Button>
+          </Tooltip>
+        )}
       </div>
     </li>
   );

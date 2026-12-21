@@ -68,6 +68,15 @@ export const PLANNED_STEPS: { deploy: DeployStepId[]; rollback: RollbackStepId[]
   rollback: ['preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup'],
 };
 
+/**
+ * The steps a run is expected to go through. Finishing a job left unfinished on
+ * the server skips the steps on this computer: the package is already uploaded.
+ */
+export function plannedSteps(info: Pick<RunStarted, 'kind' | 'resumes'>): string[] {
+  const steps: string[] = PLANNED_STEPS[info.kind];
+  return info.resumes ? steps.filter((step) => phaseOf(info.kind, step) === 'server') : steps;
+}
+
 /** Keep the log pane bounded; a long export can emit tens of thousands of lines. */
 export const MAX_LOG_LINES = 5000;
 
@@ -98,7 +107,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
           ...(action.sourceLabel ? { sourceLabel: action.sourceLabel } : {}),
           targetLabel: action.targetLabel,
           ...(action.rollbackOf ? { rollbackOf: action.rollbackOf } : {}),
-          steps: PLANNED_STEPS[action.info.kind].map((id) => ({ id, label: labelFor(id), status: 'pending' })),
+          steps: plannedSteps(action.info).map((id) => ({ id, label: labelFor(id), status: 'pending' })),
           logs: [],
           errors: [],
           cancelRequested: false,
