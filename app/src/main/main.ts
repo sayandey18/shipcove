@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerSaveBlocker, safeStorage, Tray } from 'electron';
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import { createEngine } from './engine';
 import { toErrorPayload } from './errors';
 import { createHandlers } from './handlers';
 import { RunManager } from './run-manager';
+import { quitPrompt, RunGuard } from './run-guard';
 import { migrateLegacyUserData } from './legacy-migration';
 import { hardenApp, isTrustedSender } from './security';
 import { SettingsStore } from './settings-store';
@@ -39,6 +40,8 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 /** Set when Shipcove is really quitting, so closing the window isn't sent to the tray. */
 let quitting = false;
+/** Asks before quitting during a publish or rollback, and keeps the computer awake while one runs. */
+let guard: RunGuard | null = null;
 /** Started at sign-in: open in the background (minimised, or in the tray). */
 const launchedAtLogin = process.argv.includes(LOGIN_ARG);
 
@@ -141,14 +144,23 @@ function createWindow({ background }: { background: boolean }): BrowserWindow {
     if (tray && !quitting) {
       event.preventDefault();
       win.hide();
+      return;
     }
+    // With the tray off, closing the window quits: ask first while a run is going.
+    if (guard && !guard.requestQuit()) event.preventDefault();
   });
   win.loadFile(RENDERER_INDEX).catch((e: unknown) => console.error(`Could not load the app page: ${String(e)}`));
   return win;
 }
 
 app.on('second-instance', () => showWindow());
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  // Quit from the tray menu, the keyboard or the system: ask first while a run is going.
+  if (guard && !guard.requestQuit()) {
+    event.preventDefault();
+    quitting = false;
+    return;
+  }
   quitting = true;
 });
 
@@ -171,7 +183,46 @@ async function start(): Promise<void> {
     // A finished publish or rollback may unblock "Restart to install".
     if (message.kind === 'finished') queueMicrotask(() => updates?.emit());
   };
-  const runs = new RunManager(send);
+  const runs: RunManager = new RunManager(send, {
+    started: () => guard?.runStarted(),
+    ended: () => guard?.runEnded(),
+  });
+  guard = new RunGuard({
+    current: () => runs.current(),
+    cancel: (runId) => runs.cancel(runId),
+    whenIdle: (ms) => runs.whenIdle(ms),
+    confirmQuit: async (kind) => {
+      const words = quitPrompt(kind);
+      const options = {
+        type: 'warning' as const,
+        title: words.title,
+        message: words.message,
+        detail: words.detail,
+        buttons: words.buttons,
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      };
+      // Show the window too, so the question isn't asked over a hidden app.
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        showWindow();
+        return (await dialog.showMessageBox(mainWindow, options)).response === 1;
+      }
+      return (await dialog.showMessageBox(options)).response === 1;
+    },
+    quit: () => {
+      quitting = true;
+      app.quit();
+    },
+    // Keeps the system from sleeping; the screen may still turn off.
+    powerSave: {
+      start: () => powerSaveBlocker.start('prevent-app-suspension'),
+      stop: (id) => {
+        if (powerSaveBlocker.isStarted(id)) powerSaveBlocker.stop(id);
+      },
+    },
+    log: (line) => console.warn(line),
+  });
   const settings = new SettingsStore(path.join(userData, 'settings.json'));
 
   const support = detectUpdateSupport({

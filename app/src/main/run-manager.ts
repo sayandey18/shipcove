@@ -8,6 +8,8 @@ export type RunTask = (onEvent: EventSink, signal: AbortSignal) => Promise<Deplo
 interface ActiveRun {
   info: RunStarted;
   controller: AbortController;
+  /** Settles when the run has ended and its outcome was sent. */
+  done: Promise<void>;
   /** Targets with a run in flight; a second run on the same server would race the restore. */
   targetId: string;
 }
@@ -17,10 +19,34 @@ interface ActiveRun {
  * renderer and reports how they ended. Success is only reported when the
  * engine's promise resolves; anything else is a failure or a cancellation.
  */
+/** Told when a run starts and when it ends (for keeping the computer awake). */
+export interface RunListener {
+  started?: (info: RunStarted) => void;
+  ended?: (info: RunStarted) => void;
+}
+
 export class RunManager {
   private active: ActiveRun | null = null;
 
-  constructor(private readonly send: (message: RunMessage) => void) {}
+  constructor(
+    private readonly send: (message: RunMessage) => void,
+    private readonly listener: RunListener = {},
+  ) {}
+
+  /** Resolves once no run is active, or after `timeoutMs`. True when idle. */
+  async whenIdle(timeoutMs: number): Promise<boolean> {
+    const run = this.active;
+    if (!run) return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs);
+    });
+    try {
+      return await Promise.race([run.done.then(() => true), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   current(): RunStarted | null {
     return this.active?.info ?? null;
@@ -41,7 +67,12 @@ export class RunManager {
       ...(siteId ? { siteId } : {}),
     };
     const controller = new AbortController();
-    this.active = { info, controller, targetId };
+    let markDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      markDone = resolve;
+    });
+    this.active = { info, controller, targetId, done };
+    this.notify('started', info);
 
     const onEvent: EventSink = (event) => {
       this.send({ runId: info.runId, kind: 'event', event: sanitizeEvent(event) });
@@ -49,7 +80,7 @@ export class RunManager {
 
     // Defer so the caller gets RunStarted back before the first event arrives.
     queueMicrotask(() => {
-      void this.execute(info, task, onEvent, controller);
+      void this.execute(info, task, onEvent, controller).finally(markDone);
     });
     return info;
   }
@@ -78,8 +109,17 @@ export class RunManager {
           : { status: 'failed', error: payload, finishedAt: new Date().toISOString() };
     } finally {
       this.active = null;
+      this.notify('ended', info);
     }
     this.send({ runId: info.runId, kind: 'finished', outcome });
+  }
+
+  private notify(event: 'started' | 'ended', info: RunStarted): void {
+    try {
+      this.listener[event]?.(info);
+    } catch {
+      // A listener's problem must never stop or fail a run.
+    }
   }
 }
 
