@@ -381,6 +381,34 @@
 	color: #646970;
 }
 
+/* Your own wording ------------------------------------------------------ */
+
+.shipcove-text-form {
+	padding: 20px 24px 24px;
+}
+
+.shipcove-text-form .shipcove-input {
+	margin-bottom: 16px;
+}
+
+.shipcove-admin textarea.shipcove-textarea {
+	display: block;
+	width: 100%;
+	padding: 8px 10px;
+	border: 1px solid #8c8f94;
+	border-radius: 3px;
+	font-size: 14px;
+	line-height: 20px;
+	resize: vertical;
+}
+
+.shipcove-text-form__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 16px;
+}
+
 /* Server checks --------------------------------------------------------- */
 
 .shipcove-checklist {

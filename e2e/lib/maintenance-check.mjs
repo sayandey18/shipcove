@@ -98,6 +98,36 @@ export async function runMaintenanceChecks({ execIn, targetUrl, caFile, adminLog
       const current = new RegExp(`aria-current="page">\\s*${label}\\s*<`).test(r.body);
       check(`settings page: ${query || 'default'} opens the ${label} tab`, r.status === 200 && current && r.body.includes(text), `HTTP ${r.status}, current tab ${current ? 'right' : 'wrong'}`);
     }
+
+    // The site owner's own maintenance page text, set on the Maintenance tab
+    // while maintenance mode is on: visitors see it at once, and "Use
+    // Shipcove's wording" puts the default back.
+    flagOn();
+    const maintTab = http(`${page}&tab=maintenance`, { cookies: true });
+    const textNonce = (maintTab.body.match(/name="_wpnonce" value="([0-9a-f]+)"/) || [])[1];
+    check('maintenance text: the Maintenance tab has the wording form', maintTab.status === 200 && maintTab.body.includes('Your own wording') && !!textNonce, `HTTP ${maintTab.status}`);
+    if (textNonce) {
+      const form = { _wpnonce: textNonce, _wp_http_referer: `${page}&tab=maintenance`, shipcove_action: 'maintenance_text' };
+      const saved = http(`${page}&tab=maintenance`, {
+        cookies: true,
+        form: { ...form, shipcove_maint_title: 'Back in a moment <b>soon</b>', shipcove_maint_message: 'New menu coming.', submit: 'Save text' },
+      });
+      check('maintenance text: saving it says so', saved.status === 200 && saved.body.includes('Maintenance page text saved.'), `HTTP ${saved.status}`);
+      const own = http('/');
+      check(
+        'maintenance text: visitors see the site owner\'s heading and message, as plain text',
+        own.status === 503 && own.body.includes('<h1>Back in a moment soon</h1>') && own.body.includes('New menu coming.') && !own.body.includes('We are updating this site.'),
+        `HTTP ${own.status}`,
+      );
+      const reset = http(`${page}&tab=maintenance`, { cookies: true, form: { ...form, shipcove_reset: '1' } });
+      const back = http('/');
+      check(
+        'maintenance text: "Use Shipcove\'s wording" puts the default back',
+        reset.status === 200 && back.status === 503 && back.body.includes('We are updating this site.'),
+        `HTTP ${reset.status} then ${back.status}`,
+      );
+    }
+    sh(`rm -f ${FLAG}`);
   } catch (err) {
     check('maintenance mode checks ran', false, String(err && err.message ? err.message : err));
   } finally {

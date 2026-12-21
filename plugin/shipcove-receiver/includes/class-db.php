@@ -41,7 +41,7 @@ class Shipcove_DB {
 	const OWN_TABLES = array( 'shipcove_jobs', 'shipcove_log', 'shipcove_nonces', 'shipcove_hits', 'wpship_jobs', 'wpship_log', 'wpship_nonces', 'wpship_hits' );
 
 	/** The plugin's own options, kept from production on every deployment (the wpship_* ones are from WPShip Receiver). */
-	const OWN_OPTIONS = array( 'shipcove_keys', 'shipcove_data_dir', 'shipcove_db_version', 'shipcove_legacy_migration', 'wpship_keys', 'wpship_data_dir', 'wpship_db_version' );
+	const OWN_OPTIONS = array( 'shipcove_keys', 'shipcove_data_dir', 'shipcove_db_version', 'shipcove_legacy_migration', 'shipcove_maintenance_text', 'wpship_keys', 'wpship_data_dir', 'wpship_db_version' );
 
 	/**
 	 * The full name of one of the plugin's own tables.

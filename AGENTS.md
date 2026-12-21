@@ -108,6 +108,12 @@ expires after 30 minutes). A must-use guard (`mu/shipcove-guard.php`, installed 
 Shipcove API and `wp-login.php` through, lets logged-in admins into wp-admin, and
 sends logged-out wp-admin visitors to the login page.
 
+The flag's first line is the Unix time maintenance mode was turned on. When the
+site owner set their own heading or message (Settings › Shipcove › Maintenance,
+saved in the `shipcove_maintenance_text` option, one of `OWN_OPTIONS`), a
+second line holds it as JSON, so the guard shows it without WordPress or the
+database (`Shipcove_Maintenance::flag_contents()`, `shipcove_guard_page_text()`).
+
 ## Repository map
 
 ```

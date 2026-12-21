@@ -308,6 +308,13 @@ class Shipcove_Admin {
 			$done   = Shipcove_Keys::revoke( sanitize_text_field( wp_unslash( $_POST['shipcove_key'] ) ) );
 			$notice = array( 'plain', $done ? __( 'Key revoked.', 'shipcove-receiver' ) : __( 'That key was already revoked.', 'shipcove-receiver' ) );
 			$tab    = 'keys';
+		} elseif ( 'maintenance_text' === $action ) {
+			$reset   = isset( $_POST['shipcove_reset'] );
+			$title   = ! $reset && isset( $_POST['shipcove_maint_title'] ) ? sanitize_text_field( wp_unslash( $_POST['shipcove_maint_title'] ) ) : '';
+			$message = ! $reset && isset( $_POST['shipcove_maint_message'] ) ? sanitize_textarea_field( wp_unslash( $_POST['shipcove_maint_message'] ) ) : '';
+			$saved   = Shipcove_Maintenance::save_text( $title, $message );
+			$notice  = array( 'success', '' === $saved['title'] && '' === $saved['message'] ? __( 'The maintenance page uses Shipcove’s wording again.', 'shipcove-receiver' ) : __( 'Maintenance page text saved.', 'shipcove-receiver' ) );
+			$tab     = 'maintenance';
 		} elseif ( 'maintenance_off' === $action ) {
 			Shipcove_Maintenance::disable();
 			$notice = array( 'success', __( 'Maintenance mode turned off.', 'shipcove-receiver' ) );
@@ -579,6 +586,9 @@ class Shipcove_Admin {
 	 * @param bool $on Whether maintenance mode is on.
 	 */
 	private static function render_maintenance_tab( $on ) {
+		$page    = Shipcove_Maintenance::page_text();
+		$saved   = Shipcove_Maintenance::saved_text();
+		$default = Shipcove_Maintenance::default_text();
 		?>
 		<section class="shipcove-section" aria-labelledby="shipcove-maint-title">
 			<div class="shipcove-section__head">
@@ -609,9 +619,30 @@ class Shipcove_Admin {
 			</div>
 			<div class="shipcove-panel shipcove-preview" aria-hidden="true">
 				<?php echo self::mark( 36 ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
-				<p class="shipcove-preview__title"><?php esc_html_e( 'We are updating this site.', 'shipcove-receiver' ); ?></p>
-				<p class="shipcove-preview__text"><?php esc_html_e( 'It will be back in a few minutes. Thank you for your patience.', 'shipcove-receiver' ); ?></p>
+				<p class="shipcove-preview__title"><?php echo esc_html( $page['title'] ); ?></p>
+				<p class="shipcove-preview__text"><?php echo nl2br( esc_html( $page['message'] ), false ); // phpcs:ignore WordPress.Security.EscapeOutput ?></p>
 			</div>
+		</section>
+
+		<section class="shipcove-section" aria-labelledby="shipcove-text-title">
+			<div class="shipcove-section__head">
+				<h2 id="shipcove-text-title" class="shipcove-section__title"><?php esc_html_e( 'Your own wording', 'shipcove-receiver' ); ?></h2>
+				<p class="shipcove-section__lead"><?php esc_html_e( 'Change the heading and message, for example to match your brand or your site’s language. Plain text only. Leave a field empty to use Shipcove’s wording.', 'shipcove-receiver' ); ?></p>
+			</div>
+			<form method="post" class="shipcove-panel shipcove-text-form">
+				<?php wp_nonce_field( 'shipcove_admin' ); ?>
+				<input type="hidden" name="shipcove_action" value="maintenance_text">
+				<label class="shipcove-field-label" for="shipcove-maint-title"><?php esc_html_e( 'Heading', 'shipcove-receiver' ); ?></label>
+				<input type="text" id="shipcove-maint-title" name="shipcove_maint_title" class="shipcove-input shipcove-input--full" maxlength="<?php echo (int) Shipcove_Maintenance::TITLE_MAX; ?>" value="<?php echo esc_attr( $saved['title'] ); ?>" placeholder="<?php echo esc_attr( $default['title'] ); ?>">
+				<label class="shipcove-field-label" for="shipcove-maint-message"><?php esc_html_e( 'Message', 'shipcove-receiver' ); ?></label>
+				<textarea id="shipcove-maint-message" name="shipcove_maint_message" class="shipcove-textarea" rows="3" maxlength="<?php echo (int) Shipcove_Maintenance::MESSAGE_MAX; ?>" placeholder="<?php echo esc_attr( $default['message'] ); ?>"><?php echo esc_textarea( $saved['message'] ); ?></textarea>
+				<div class="shipcove-text-form__actions">
+					<button type="submit" name="submit" class="button button-primary shipcove-button"><?php esc_html_e( 'Save text', 'shipcove-receiver' ); ?></button>
+					<?php if ( '' !== $saved['title'] || '' !== $saved['message'] ) : ?>
+						<button type="submit" name="shipcove_reset" value="1" class="button shipcove-button"><?php esc_html_e( 'Use Shipcove’s wording', 'shipcove-receiver' ); ?></button>
+					<?php endif; ?>
+				</div>
+			</form>
 		</section>
 		<?php
 	}

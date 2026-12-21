@@ -135,23 +135,55 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 	}
 
 	/**
-	 * Sends the maintenance page with a 503 status and stops.
+	 * The words on the maintenance page. The flag holds the time maintenance
+	 * mode was turned on and, when the site owner set their own text under
+	 * Settings > Shipcove > Maintenance, a second line of JSON with it (see
+	 * Shipcove_Maintenance::flag_contents()). Anything missing or malformed
+	 * falls back to Shipcove's wording.
+	 *
+	 * @param string $flag What the maintenance flag file holds.
+	 * @return array array( 'title' => string, 'message' => string, 'lang' => string ).
 	 */
-	function shipcove_guard_block() {
-		if ( ! headers_sent() ) {
-			header( 'HTTP/1.1 503 Service Unavailable' );
-			header( 'Retry-After: 30' );
-			header( 'Content-Type: text/html; charset=utf-8' );
-			header( 'Cache-Control: no-store' );
+	function shipcove_guard_page_text( $flag ) {
+		$text = array(
+			'title'   => 'We are updating this site.',
+			'message' => 'It will be back in a few minutes. Thank you for your patience.',
+			'lang'    => 'en',
+		);
+		$nl   = strpos( (string) $flag, "\n" );
+		$data = false === $nl ? null : json_decode( substr( (string) $flag, $nl + 1 ), true );
+		if ( ! is_array( $data ) ) {
+			return $text;
 		}
+		foreach ( array( 'title' => 200, 'message' => 1000 ) as $key => $max ) {
+			if ( isset( $data[ $key ] ) && is_string( $data[ $key ] ) && '' !== trim( $data[ $key ] ) ) {
+				$text[ $key ] = substr( trim( $data[ $key ] ), 0, $max * 4 );
+			}
+		}
+		if ( isset( $data['lang'] ) && is_string( $data['lang'] ) && preg_match( '/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/', $data['lang'] ) ) {
+			$text['lang'] = $data['lang'];
+		}
+		return $text;
+	}
+
+	/**
+	 * The maintenance page itself. Everything the site owner typed is escaped.
+	 *
+	 * @param array $text From shipcove_guard_page_text().
+	 * @return string
+	 */
+	function shipcove_guard_page( $text ) {
+		$esc = function ( $s ) {
+			return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+		};
 		// Self-contained: no WordPress functions, fonts or files from the site,
 		// because files are being swapped while this page is shown.
 		// The boat is the Shipcove mark (brand/shipcove-mark.svg), drawn inline.
-		echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Updating</title>'
+		return '<!DOCTYPE html><html lang="' . $esc( $text['lang'] ) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . $esc( $text['title'] ) . '</title>'
 			. '<style>'
 			. '*{box-sizing:border-box}'
 			. 'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;color:#1e1e1e;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}'
-			. 'main{width:100%;max-width:440px;text-align:center}'
+			. 'main{width:100%;max-width:440px;text-align:center;overflow-wrap:anywhere}'
 			. '.mark{display:block;width:40px;height:40px;margin:0 auto 28px;color:#4f46e5}'
 			. 'h1{margin:0;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.01em}'
 			. 'p{margin:12px 0 0;font-size:16px;line-height:24px;color:#50575e}'
@@ -161,8 +193,22 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 			. '</style>'
 			. '</head><body><main>'
 			. '<svg class="mark" viewBox="80 70 352 360" aria-hidden="true" focusable="false"><path fill="currentColor" opacity=".78" d="M242 84Q156 170 132 292H242Z"/><path fill="currentColor" d="M270 84Q356 170 380 292H270Z"/><path fill="currentColor" d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z"/></svg>'
-			. '<h1>We are updating this site.</h1><p>It will be back in a few minutes. Thank you for your patience.</p><footer>Powered by Shipcove</footer>'
+			. '<h1>' . $esc( $text['title'] ) . '</h1><p>' . nl2br( $esc( $text['message'] ), false ) . '</p><footer>Powered by Shipcove</footer>'
 			. '</main></body></html>';
+	}
+
+	/**
+	 * Sends the maintenance page with a 503 status and stops.
+	 */
+	function shipcove_guard_block() {
+		if ( ! headers_sent() ) {
+			header( 'HTTP/1.1 503 Service Unavailable' );
+			header( 'Retry-After: 30' );
+			header( 'Content-Type: text/html; charset=utf-8' );
+			header( 'Cache-Control: no-store' );
+		}
+		$flag = @file_get_contents( WP_CONTENT_DIR . '/shipcove-maintenance.flag' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local flag file.
+		echo shipcove_guard_page( shipcove_guard_page_text( is_string( $flag ) ? $flag : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- Escaped in shipcove_guard_page().
 		exit;
 	}
 

@@ -465,4 +465,8 @@ The page visitors see during a deployment (`mu/shipcove-guard.php`) is a plain
 white page (`#1e1e1e` in dark mode) with the boat mark in indigo, "We are
 updating this site.", one line under it, and "Powered by Shipcove". It is
 self-contained: no WordPress functions, fonts or files. Tests look for the
-exact sentence "We are updating this site."
+exact sentence "We are updating this site." Site owners can replace the
+heading and the line under it on the Maintenance tab ("Your own wording":
+Heading, Message, "Save text", "Use Shipcove’s wording"); the e2e suite posts
+that form and checks the page, so keep those names. Their text is plain,
+escaped, and the page's `lang` follows the site's language.

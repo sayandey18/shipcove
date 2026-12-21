@@ -107,7 +107,8 @@ over a signed HTTPS API:
   in a package is checked against its checksum, and only plain `CREATE TABLE`
   and `INSERT` statements are accepted from a package.
 - **Maintenance page for visitors** during the few seconds of the swap, while
-  administrators keep access to wp-admin.
+  administrators keep access to wp-admin. Its heading and message can be
+  changed under Settings › Shipcove › Maintenance.
 - **Permalinks keep working** after a publish: rewrite rules are rebuilt
   automatically, including for sites in a subfolder of their domain.
 - **Secrets stay on your computer,** encrypted with the operating system's own

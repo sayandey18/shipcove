@@ -3,7 +3,7 @@ Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,7 +29,7 @@ Shipcove is an independent project and is not affiliated with, endorsed by or sp
 
 == Installation ==
 
-1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload shipcove-receiver-1.2.0.zip. Activate it.
+1. In WordPress admin go to Plugins, Add New, Upload Plugin, and upload shipcove-receiver-1.3.0.zip. Activate it.
 2. Go to Settings, Shipcove. Check that "Server checks" shows no problems.
 3. Click "Create access key", give the key a name and click Create access key again. Copy the connection string that starts with shipcove1. It is shown only once.
 4. Paste the connection string into the Shipcove desktop app when you add this site.
@@ -40,7 +40,7 @@ The site must use HTTPS. Backups are stored outside the web root when the hostin
 
 WordPress sees Shipcove Receiver as a new plugin, so it is installed next to WPShip Receiver rather than over it:
 
-1. Upload and activate shipcove-receiver-1.2.0.zip as above.
+1. Upload and activate shipcove-receiver-1.3.0.zip as above.
 2. On activation it deactivates WPShip Receiver and copies its access keys, deployment history and backups. Large backups are copied a little at a time; Settings, Shipcove shows how far it has got. Your existing connection strings keep working.
 3. WPShip Receiver's own data is not changed or deleted. Delete WPShip Receiver from the Plugins screen once you no longer need it: that removes only its own copy.
 
@@ -57,6 +57,10 @@ WordPress Studio uses SQLite. The desktop app converts the database to MySQL sta
 wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server configuration files inside the uploads folder.
 
 == Changelog ==
+
+= 1.3.0 =
+* Settings > Shipcove > Maintenance has a new "Your own wording" form: change the heading and message visitors see while a publish switches the site over, for example to match your brand or your site's language. Plain text only; leave a field empty to keep Shipcove's wording. The page also takes your site's language.
+* Your text is kept when you publish, like your access keys, and a change shows at once if maintenance mode is on.
 
 = 1.2.0 =
 * A publish can keep chosen tables from the live site, such as comments, WooCommerce orders and form entries, instead of replacing them with the Studio site's. The live rows are kept whole, with their IDs. Posts, pages and settings still always come from the Studio site.
@@ -105,6 +109,9 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 * First release.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Lets you set your own heading and message for the maintenance page. Nothing changes until you do.
 
 = 1.2.0 =
 Adds keeping comments, orders and form entries from the live site when you publish. Nothing changes for a publish that doesn't use it.

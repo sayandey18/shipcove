@@ -32,7 +32,7 @@ if ( defined( 'WPSHIP_DATA_DIR' ) && WPSHIP_DATA_DIR ) {
 foreach ( array( 'jobs', 'log', 'nonces', 'hits' ) as $shipcove_t ) {
 	$wpdb->query( 'DROP TABLE IF EXISTS `' . $wpdb->base_prefix . 'shipcove_' . $shipcove_t . '`' ); // phpcs:ignore WordPress.DB
 }
-foreach ( array( 'shipcove_keys', 'shipcove_data_dir', 'shipcove_db_version', 'shipcove_flush_rewrite', 'shipcove_legacy_migration' ) as $shipcove_o ) {
+foreach ( array( 'shipcove_keys', 'shipcove_data_dir', 'shipcove_db_version', 'shipcove_flush_rewrite', 'shipcove_legacy_migration', 'shipcove_maintenance_text' ) as $shipcove_o ) {
 	delete_option( $shipcove_o );
 }
 
