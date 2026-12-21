@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Shipcove_Jobs {
 
-	const OPEN_STATUSES = array( 'uploading', 'uploaded', 'ready', 'applying' );
+	const OPEN_STATUSES = array( 'uploading', 'uploaded', 'ready', 'applying', 'exporting' );
 	const STALE_SECONDS = 3600;
 
 	/**
@@ -190,19 +190,24 @@ class Shipcove_Jobs {
 	/**
 	 * One page of jobs, newest first.
 	 *
-	 * @param int $page     The page number, from 1.
-	 * @param int $per_page Jobs per page, up to 100.
+	 * @param int      $page          The page number, from 1.
+	 * @param int      $per_page      Jobs per page, up to 100.
+	 * @param string[] $without_kinds Kinds of job to leave out.
 	 * @return array[]
 	 */
-	public static function page( $page, $per_page ) {
+	public static function page( $page, $per_page, array $without_kinds = array() ) {
 		global $wpdb;
 		$per_page = max( 1, min( 100, (int) $per_page ) );
 		$page     = max( 1, (int) $page );
+		$where    = '';
+		foreach ( $without_kinds as $kind ) {
+			$where .= ( '' === $where ? ' WHERE ' : ' AND ' ) . $wpdb->prepare( 'kind <> %s', $kind );
+		}
 		$rows     = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT * FROM ' . self::t() . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d', $per_page, ( $page - 1 ) * $per_page ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$wpdb->prepare( 'SELECT * FROM ' . self::t() . $where . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d', $per_page, ( $page - 1 ) * $per_page ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			ARRAY_A
 		);
-		$total    = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::t() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$total    = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::t() . $where ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		return array( array_map( array( __CLASS__, 'decode' ), (array) $rows ), $total );
 	}
 

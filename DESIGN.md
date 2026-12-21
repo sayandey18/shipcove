@@ -308,6 +308,19 @@ why under the box and disables "Save list". The confirm dialog's **What will
 be published** then says how many items the list leaves out and which whole
 folders the live site keeps (`keptLiveFolders`).
 
+**Pull from live…** (ghost, before "Don't publish…") opens `PullDialog`, "Pull
+the live site into <site>" with the `Download` icon: a **From** select labelled
+"Live site to pull from", the switch "Bring the live site's media" (on by
+default), a warning callout that says what is replaced and that a copy is kept,
+and a danger button **Replace the Studio site**. When an earlier pull can be
+undone, a line names it with an "Undo that pull" text button. While the pull
+runs the same dialog lists its six steps (check, export, download, unpack, keep
+a copy, import) with a spinner on the running one and bytes for the download,
+and a **Stop** button; at the end a success callout, **Undo pull** and
+**Close**. The button is disabled with a reason (`title`) on non-SQLite sites
+and while another run is going. A pull never shows in History or the Publish
+screen's run panel.
+
 ### Target hosts
 
 List of targets with connection badge and last check, "Test", and a menu with
@@ -433,6 +446,10 @@ accessible name. If you change any of these, update both files in the same PR:
   "Cancel job" (row button and dialog button).
 - On Studio sites, "Don't publish…" (row button), the dialog's box "Don't
   publish" and "Save list".
+- On Studio sites, "Pull from live…" (row button); in its dialog the select
+  "Live site to pull from", the switch "Bring the live site's media",
+  "Replace the Studio site", "Undo pull", "Undo that pull", "Close", and the
+  text "The Studio site is back as it was before the pull."
 - `/^Add (your first )?target$/`, group "Paste the connection string",
   "Filled from connection string", labels "Name", "Production URL", "Key ID",
   "Shared secret", "Save target", "Give this target a name."

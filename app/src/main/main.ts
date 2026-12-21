@@ -315,6 +315,7 @@ async function start(): Promise<void> {
     platform: process.platform,
     workDir: path.join(app.getPath('temp'), 'shipcove-work'),
     liveTrees: new LiveTreeStore(path.join(userData, 'live-trees')),
+    pullBackupRoot: path.join(userData, 'pull-backups'),
     receiverZip: app.isPackaged ? path.join(process.resourcesPath, 'shipcove-receiver.zip') : (process.env.SHIPCOVE_RECEIVER_ZIP ?? process.env.WPSHIP_RECEIVER_ZIP ?? null),
     pickSaveFile: async (defaultName) => {
       const options = { title: 'Save the Shipcove receiver plugin', defaultPath: defaultName, filters: [{ name: 'ZIP', extensions: ['zip'] }] };

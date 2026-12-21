@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { logFileName, logFileText } from '../src/main/log-file';
 import { createHandlers, type HandlerDeps } from '../src/main/handlers';
 import { LiveTreeStore } from '../src/main/live-tree-store';
 import { RunManager } from '../src/main/run-manager';
-import { MAX_PUBLISH_CHOICES, sanitizePublishChoices, SettingsStore, withPublishChoice } from '../src/main/settings-store';
+import { MAX_PUBLISH_CHOICES, sanitizePublishChoices, sanitizePulls, SettingsStore, withPublishChoice } from '../src/main/settings-store';
 import { TargetsStore } from '../src/main/targets-store';
 import { IPC } from '../src/shared/ipc';
 import type { RunMessage, StudioSite } from '../src/shared/types';
@@ -65,6 +65,8 @@ function fakeEngine(over: Partial<EngineAdapter> = {}): EngineAdapter {
     rollback: async () => ({ deploymentId: 'rb1' }),
     previewPublish: async () => ({ files: { count: 0, bytes: 0, byFolder: [], largest: [] }, skipped: [], skippedTotal: 0, database: { tables: 0, sqliteBytes: 0 }, keepGroups: [] }),
     resume: async () => ({ deploymentId: 'dep1' }),
+    pull: async () => ({ exportId: 'exp1', sourceUrl: 'https://example.com', backupDir: '/nowhere/site-1', files: 1, tables: 1 }),
+    restorePull: async () => undefined,
     cancelJob: async (_target, id) => ({ id, kind: 'deploy', status: 'cancelled', createdAt: 'now', backupAvailable: false }),
     ...over,
   };
@@ -526,5 +528,103 @@ describe('sending only the files that changed', () => {
     expect(files[0]).toMatch(/^[0-9a-f]{32}\.json$/);
     await writeFile(path.join(dir, 'live-trees', files[0]!), '{not json');
     expect(await liveTrees.get('target-1', 'site-1')).toBeUndefined();
+  });
+});
+
+describe('pulling a live site into a Studio site', () => {
+  const backupRoot = () => path.join(dir, 'pull-backups');
+
+  it('pulls, remembers the copy for Undo, and keeps only the newest copy', async () => {
+    let n = 0;
+    const pull = vi.fn<EngineAdapter['pull']>(async (req) => {
+      const backupDir = path.join(req.backupRoot, `site-1-${++n}`);
+      await mkdir(backupDir, { recursive: true });
+      return { exportId: 'exp1', sourceUrl: 'https://example.com', backupDir, files: 3, tables: 12 };
+    });
+    const { call, finished, messages } = setup(fakeEngine({ pull }), undefined, { pullBackupRoot: backupRoot() });
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    expect(await call(IPC.pullUndoInfo, site.id)).toBeNull();
+
+    const started = (await call(IPC.pullStart, site.id, t.id, { uploads: false })) as { kind: string; siteId: string };
+    expect(started).toMatchObject({ kind: 'pull', siteId: site.id });
+    expect(await finished()).toMatchObject({ outcome: { status: 'succeeded', deploymentId: 'exp1' } });
+    expect(pull.mock.calls[0]![0]).toMatchObject({ uploads: false, backupRoot: backupRoot(), site: { id: site.id } });
+    expect(pull.mock.calls[0]![0].target.secret).toBe(SECRET);
+    expect(await call(IPC.pullUndoInfo, site.id)).toMatchObject({ sourceUrl: 'https://example.com' });
+
+    messages.length = 0;
+    await call(IPC.pullStart, site.id, t.id, { uploads: true });
+    await finished();
+    expect(await readdir(backupRoot())).toEqual(['site-1-2']);
+  });
+
+  it('undoes the last pull with the kept copy, then has nothing left to undo', async () => {
+    const restorePull = vi.fn<EngineAdapter['restorePull']>(async () => undefined);
+    const pull = vi.fn<EngineAdapter['pull']>(async (req) => {
+      const backupDir = path.join(req.backupRoot, 'site-1-a');
+      await mkdir(backupDir, { recursive: true });
+      return { exportId: 'exp1', sourceUrl: 'https://example.com', backupDir, files: 1, tables: 1 };
+    });
+    const { call, finished } = setup(fakeEngine({ pull, restorePull }), undefined, { pullBackupRoot: backupRoot() });
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.pullStart, site.id, t.id, { uploads: true });
+    await finished();
+    expect(await call(IPC.pullUndo, site.id)).toBe(true);
+    expect(restorePull).toHaveBeenCalledWith(path.join(backupRoot(), 'site-1-a'));
+    expect(await call(IPC.pullUndoInfo, site.id)).toBeNull();
+    expect(await readdir(backupRoot())).toEqual([]);
+    await expect(call(IPC.pullUndo, site.id)).rejects.toMatchObject({ code: 'BACKUP_GONE' });
+  });
+
+  it('keeps no Undo record when the pull fails', async () => {
+    const pull = vi.fn<EngineAdapter['pull']>(async () => {
+      throw new AppError('IMPORT_FAILED', 'Studio could not import the database.');
+    });
+    const { call, finished } = setup(fakeEngine({ pull }), undefined, { pullBackupRoot: backupRoot() });
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.pullStart, site.id, t.id, { uploads: true });
+    expect(await finished()).toMatchObject({ outcome: { status: 'failed' } });
+    expect(await call(IPC.pullUndoInfo, site.id)).toBeNull();
+  });
+
+  it('refuses bad options, a MySQL site, and a copy kept outside its folder', async () => {
+    const mysql: StudioSite = { ...site, id: 'site-2', database: 'mysql' };
+    const elsewhere = vi.fn<EngineAdapter['pull']>(async () => ({ exportId: 'exp1', sourceUrl: 'https://example.com', backupDir: '/somewhere/else', files: 1, tables: 1 }));
+    const { call, finished } = setup(
+      fakeEngine({ pull: elsewhere, detectSites: async () => ({ sites: [site, mysql], searched: [], warnings: [] }) }),
+      undefined,
+      { pullBackupRoot: backupRoot() },
+    );
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(call(IPC.pullStart, site.id, t.id, { uploads: 'yes' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.pullStart, site.id, t.id, { uploads: true, extra: 1 })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.pullStart, mysql.id, t.id, { uploads: true })).rejects.toMatchObject({ code: 'NOT_SUPPORTED' });
+    await call(IPC.pullStart, site.id, t.id, { uploads: true });
+    expect(await finished()).toMatchObject({ outcome: { status: 'failed' } });
+    expect(await call(IPC.pullUndoInfo, site.id)).toBeNull();
+  });
+
+  it('is turned off without a folder for the copies', async () => {
+    const bare = setup(fakeEngine());
+    await bare.call(IPC.sitesDetect);
+    const t2 = (await bare.call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(bare.call(IPC.pullStart, site.id, t2.id, { uploads: true })).rejects.toMatchObject({ code: 'NOT_SUPPORTED' });
+  });
+
+  it('reads only safe pull records from disk', () => {
+    expect(
+      sanitizePulls({
+        'site-1': { folder: 'site-1-2026', at: '2026-12-22T00:00:00Z', sourceUrl: 'https://example.com' },
+        'site-2': { folder: '../escape', at: 'x', sourceUrl: 'https://example.com' },
+        'site-3': { folder: '.hidden', at: 'x', sourceUrl: 'https://example.com' },
+        'site-4': { folder: 'ok', at: 5, sourceUrl: 'https://example.com' },
+        '../bad': { folder: 'ok', at: 'x', sourceUrl: 'https://example.com' },
+      }),
+    ).toEqual({ 'site-1': { folder: 'site-1-2026', at: '2026-12-22T00:00:00Z', sourceUrl: 'https://example.com' } });
+    expect(sanitizePulls('nope')).toEqual({});
   });
 });

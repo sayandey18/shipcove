@@ -266,6 +266,64 @@ export async function runChecks(ctx, checks) {
 
   // --------------------------------- sending only the files that changed
   await changedFilesScenario(ctx, check);
+
+  // ------------------------------------ pulling the live site into Studio
+  await pullScenario(ctx, check);
+}
+
+// Pulling replaces a Studio site with the live site: its database (now at the
+// Studio address), its themes, plugins and uploads, with Studio's own files
+// kept and a copy of the Studio site from before. Runs on a copy of the
+// source site, so the other scenarios keep theirs. The live site must not
+// change at all.
+async function pullScenario(ctx, check) {
+  const { engine, credentials, sourceUrl, caFile } = ctx;
+  if (typeof engine.pull !== 'function') {
+    check('pull: the driver can pull', false, 'no pull() in this driver');
+    return;
+  }
+  const client = new ShipcoveClient({ ...credentials, caFile });
+  const site = path.join(ctx.work, 'pull-site');
+  const root = '/e2e-work/pull-site';
+  fs.rmSync(site, { recursive: true, force: true });
+  fs.cpSync(ctx.sitePath, site, { recursive: true });
+  // A helper Studio writes into mu-plugins; a pull must keep it.
+  const helper = path.join(site, 'wp-content', 'mu-plugins', '0-sqlite.php');
+  fs.writeFileSync(helper, '<?php // a Studio helper\n');
+  const studioBefore = ctx.snapshotSourceSite('pull-site-before', root);
+  const live = ctx.snapshot('target-before-pull');
+  let res;
+  try {
+    res = await engine.pull({ sitePath: site, sourceUrl, credentials, backupRoot: path.join(ctx.work, 'pull-backups') });
+    check('pull: reports success', res.ok !== false && !!res.backupDir, res.summary || '');
+  } catch (err) {
+    check('pull: reports success', false, String(err.message || err));
+    return;
+  }
+  const pulled = ctx.snapshotSourceSite('pull-site-after', root);
+  const plugins = (snap) => snap.files.plugins.filter((p) => p !== credentials.pluginFolder);
+  check('pull: posts and pages are the live site\'s', sameJson(postSet(pulled), postSet(live)), `${pulled.posts.length} posts`);
+  check('pull: the Studio site keeps its own address', pulled.options.siteurl === sourceUrl && pulled.options.home === sourceUrl, `${pulled.options.siteurl} | ${pulled.options.home}`);
+  check('pull: no live address is left in the Studio database', pulled.needles['localhost:8443'].rows === 0, JSON.stringify(pulled.needles['localhost:8443']));
+  check('pull: users and passwords are the live site\'s', sameJson(pulled.users.map(userKey).sort(), live.users.map(userKey).sort()));
+  check('pull: settings are the live site\'s', pulled.options.blogname === live.options.blogname && pulled.options.stylesheet === live.options.stylesheet, pulled.options.blogname);
+  check('pull: themes and plugins are the live site\'s, without the receiver plugin', sameJson(pulled.files.themes, live.files.themes) && sameJson(plugins(pulled), plugins(live)) && !fs.existsSync(path.join(site, 'wp-content', 'plugins', credentials.pluginFolder)), `${pulled.files.themes.join(',')} | ${pulled.files.plugins.join(',')}`);
+  check('pull: the receiver plugin is not switched on in Studio', !pulled.options.active_plugins.includes(credentials.pluginBasename), pulled.options.active_plugins.join(','));
+  check('pull: media files arrived', pulled.media.length === live.media.length && pulled.media.every((m) => m.exists), `${pulled.media.filter((m) => m.exists).length}/${pulled.media.length}`);
+  check("pull: Studio's own files stay (SQLite drop-in, its integration, its helpers)", fs.existsSync(helper) && fs.existsSync(path.join(site, 'wp-content', 'db.php')) && fs.existsSync(path.join(site, 'wp-content', 'mu-plugins', 'sqlite-database-integration')));
+  const after = ctx.snapshot('target-after-pull');
+  check('pull: the live site is unchanged', sameJson(postSet(after), postSet(live)) && sameJson(after.files.themes, live.files.themes) && after.options.siteurl === live.options.siteurl);
+  const job = await client.request('GET', `/exports/${res.exportId}`);
+  check('pull: the export is deleted from the live server', job.data?.status === 'completed', `export ${job.data?.status}`);
+  const history = await client.request('GET', '/deployments', { query: '?page=1&perPage=5' });
+  check('pull: the export is not listed as a publish', !(history.data?.items || []).some((j) => j.kind === 'export'));
+  try {
+    await engine.restorePull({ backupDir: res.backupDir });
+    const restored = ctx.snapshotSourceSite('pull-site-restored', root);
+    check('pull: the kept copy puts the Studio site back', sameJson(postSet(restored), postSet(studioBefore)) && sameJson(restored.files.themes, studioBefore.files.themes) && restored.options.blogname === studioBefore.options.blogname);
+  } catch (err) {
+    check('pull: the kept copy puts the Studio site back', false, String(err.message || err));
+  }
 }
 
 // A publish after a publish sends only the files that changed; the live site

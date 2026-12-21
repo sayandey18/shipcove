@@ -32,7 +32,7 @@ const SERVER_CONFIG = new Set(['.htaccess', '.user.ini', 'web.config']);
 const ALWAYS_SKIP_DIRS = new Set(['.git', 'node_modules', '.svn', '.hg']);
 const ALWAYS_SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', 'debug.log', 'studio-error.log']);
 
-const STUDIO_MU_PLUGINS = new Set([
+export const STUDIO_MU_PLUGINS: ReadonlySet<string> = new Set([
   '99-studio-loader.php',
   // Written straight into mu-plugins/ by older Studio versions.
   '0-allowed-redirect-hosts.php',

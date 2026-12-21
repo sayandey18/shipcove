@@ -1548,9 +1548,11 @@ class Shipcove_Runner {
 				}
 				$job = Shipcove_Jobs::get( $item );
 				if ( ! $job || in_array( $job['status'], array( 'completed', 'failed', 'cancelled' ), true )
-					|| ( 'uploading' === $job['status'] && time() - $job['updated_at'] > DAY_IN_SECONDS ) ) {
+					|| ( in_array( $job['status'], array( 'uploading', 'exported' ), true ) && time() - $job['updated_at'] > DAY_IN_SECONDS ) ) {
 					if ( $job && 'uploading' === $job['status'] ) {
 						Shipcove_Jobs::cancel( $job, 'Upload abandoned for 24 hours; files deleted.' );
+					} elseif ( $job && 'exported' === $job['status'] ) {
+						Shipcove_Jobs::cancel( $job, 'Export not downloaded for 24 hours; files deleted.' );
 					}
 					Shipcove_Storage::rrmdir( $root . '/' . $item );
 				}

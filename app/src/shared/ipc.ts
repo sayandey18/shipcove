@@ -5,6 +5,8 @@ import type {
   HistoryEntry,
   IpcResult,
   PublishPreview,
+  PullOptions,
+  PullUndoInfo,
   RunKind,
   RunMessage,
   RunStarted,
@@ -35,6 +37,9 @@ export const IPC = {
   runCancel: 'shipcove:run:cancel',
   historyList: 'shipcove:history:list',
   rollbackStart: 'shipcove:rollback:start',
+  pullStart: 'shipcove:pull:start',
+  pullUndoInfo: 'shipcove:pull:undo-info',
+  pullUndo: 'shipcove:pull:undo',
   jobResume: 'shipcove:job:resume',
   jobCancel: 'shipcove:job:cancel',
   pluginSaveZip: 'shipcove:plugin:save-zip',
@@ -118,6 +123,12 @@ export interface ShipcoveApi {
   cancelRun(runId: string): Promise<IpcResult<true>>;
   listHistory(targetId: string): Promise<IpcResult<HistoryEntry[]>>;
   startRollback(targetId: string, deploymentId: string): Promise<IpcResult<RunStarted>>;
+  /** Replaces a Studio site with the live site of a target host, as a run. A copy of the Studio site is kept first. */
+  startPull(siteId: string, targetId: string, options: PullOptions): Promise<IpcResult<RunStarted>>;
+  /** The last pull into this Studio site that Undo can take back, or null. */
+  pullUndoInfo(siteId: string): Promise<IpcResult<PullUndoInfo | null>>;
+  /** Puts the Studio site back as it was before its last pull. */
+  undoPull(siteId: string): Promise<IpcResult<true>>;
   /** Finishes a publish or rollback left unfinished on the server, as a run like any other. */
   resumeJob(targetId: string, jobId: string, kind: RunKind): Promise<IpcResult<RunStarted>>;
   /** Cancels a job on the server that has not started applying. Returns the job as it is now. */

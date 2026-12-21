@@ -59,6 +59,26 @@ export interface RollbackRequest {
   workDir: string;
 }
 
+export interface PullRequest {
+  site: StudioSite;
+  target: TargetCredentials;
+  uploads: boolean;
+  /** Where the copy of the Studio site from before the pull goes (a dated folder inside). */
+  backupRoot: string;
+  /** Where the export is downloaded and unpacked. */
+  workDir: string;
+}
+
+export interface PullOutcome {
+  /** The live server's export job. */
+  exportId: string;
+  sourceUrl: string;
+  /** The copy of the Studio site from before the pull; restorePull() puts it back. */
+  backupDir: string;
+  files: number;
+  tables: number;
+}
+
 export interface ResumeRequest {
   target: TargetCredentials;
   /** The unfinished job on the server. */
@@ -99,6 +119,14 @@ export interface EngineAdapter {
    * only jobs whose upload is complete can be resumed.
    */
   resume(request: ResumeRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome>;
+  /**
+   * Replaces a Studio site with the live site (PROTOCOL.md §9): its database,
+   * now at the Studio site's address, and its wp-content folders. Keeps a copy
+   * of the Studio site first and puts it back if a local step fails.
+   */
+  pull(request: PullRequest, onEvent: EventSink, signal: AbortSignal): Promise<PullOutcome>;
+  /** Puts a Studio site back from the copy a pull kept. */
+  restorePull(backupDir: string): Promise<void>;
   /** Cancels a job that has not started applying. Returns the job as the server now reports it. */
   cancelJob(target: TargetCredentials, deploymentId: string, signal?: AbortSignal): Promise<HistoryEntry>;
 }

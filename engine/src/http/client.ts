@@ -8,6 +8,8 @@ import type {
   ApplyResponse,
   ChunkResponse,
   CreateDeploymentResponse,
+  ExportChunk,
+  ExportJob,
   FinalizeResponse,
   Job,
   JobList,
@@ -193,6 +195,47 @@ export class ShipcoveClient {
       if (!isMethodBlocked(error)) throw error;
       this.logFn('info', 'The server does not accept DELETE requests; sending the cancel as POST with X-HTTP-Method-Override.');
       return (await this.request<Job>('DELETE', route, { signal, sendAs: 'POST' })).data;
+    }
+  }
+
+  // ---- Exports for a Studio site to pull (PROTOCOL.md §9) --------------
+
+  async createExport(body: { targetUrl: string; tablePrefix: string; uploads: boolean }, signal?: AbortSignal): Promise<ExportJob> {
+    return (await this.request<ExportJob>('POST', '/exports', { json: body, signal, retry: 'never' })).data;
+  }
+
+  /** One time slice of the export. Returns `busy: true` (HTTP 202) if another slice is running. */
+  async runExport(id: string, signal?: AbortSignal): Promise<ExportJob> {
+    const result = await this.request<ExportJob>('POST', `/exports/${encodeId(id)}/run`, {
+      json: {},
+      signal,
+      timeoutMs: Math.max(this.timeoutMs, 180_000),
+    });
+    return result.status === 202 ? { ...result.data, busy: true } : result.data;
+  }
+
+  async getExport(id: string, logsAfter = 0, logLimit = 200, signal?: AbortSignal): Promise<ExportJob> {
+    return (await this.request<ExportJob>('GET', `/exports/${encodeId(id)}`, { query: { logsAfter, logLimit }, signal })).data;
+  }
+
+  async downloadExport(id: string, offset: number, length: number, signal?: AbortSignal): Promise<ExportChunk> {
+    return (
+      await this.request<ExportChunk>('GET', `/exports/${encodeId(id)}/download`, {
+        query: { offset, length },
+        signal,
+        timeoutMs: Math.max(this.timeoutMs, 300_000),
+      })
+    ).data;
+  }
+
+  /** Deletes the export's files on the server (and stops it if it is still running). */
+  async deleteExport(id: string, signal?: AbortSignal): Promise<ExportJob> {
+    const route = `/exports/${encodeId(id)}`;
+    try {
+      return (await this.request<ExportJob>('DELETE', route, { signal })).data;
+    } catch (error) {
+      if (!isMethodBlocked(error)) throw error;
+      return (await this.request<ExportJob>('DELETE', route, { signal, sendAs: 'POST' })).data;
     }
   }
 

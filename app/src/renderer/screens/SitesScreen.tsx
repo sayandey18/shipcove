@@ -3,9 +3,10 @@ import { ChevronDown, CircleAlert, Download, ExternalLink, Folder, FolderMinus, 
 import { call, errorPayload, getApi } from '../api';
 import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, LoadingStatus, Modal, PageHeader, Skeleton } from '../components/ui';
 import { useStore } from '../state/store';
-import { siteLockReason } from '../state/run';
+import { pullBlockedReason, siteLockReason } from '../state/run';
 import { SiteAvatar } from '../components/SiteAvatar';
 import { ExcludeRulesDialog } from '../components/ExcludeRulesDialog';
+import { PullDialog } from '../components/PullDialog';
 import type { AppErrorPayload, StudioSite } from '../../shared/types';
 
 const STUDIO_URL = 'https://developer.wordpress.com/studio/';
@@ -14,6 +15,7 @@ export function SitesScreen() {
   const { sites, refreshSites, setSites, selectedSiteId, setSelectedSiteId, setScreen, run, preferences } = useStore();
   const [removing, setRemoving] = useState<StudioSite | null>(null);
   const [excluding, setExcluding] = useState<StudioSite | null>(null);
+  const [pulling, setPulling] = useState<StudioSite | null>(null);
   // While a publish or rollback runs, only the site being worked on can be opened, and it can't be removed.
   const lockReason = siteLockReason(run.current);
   const [manualPath, setManualPath] = useState('');
@@ -110,6 +112,8 @@ export function SitesScreen() {
                     setScreen('publish');
                   }}
                   onExclude={() => setExcluding(site)}
+                  onPull={() => setPulling(site)}
+                  pullBlocked={pullBlockedReason(site, run.current)}
                   onRemove={site.source === 'manual' ? () => (preferences.confirmRemovals ? setRemoving(site) : void removePath(site.path)) : undefined}
                   busy={busy}
                   locked={lockReason ? (site.id === selectedSiteId ? { publish: null, remove: lockReason } : { publish: lockReason, remove: lockReason }) : undefined}
@@ -141,6 +145,7 @@ export function SitesScreen() {
         )}
       </div>
       {excluding && <ExcludeRulesDialog site={excluding} onClose={() => setExcluding(null)} />}
+      {pulling && <PullDialog site={pulling} onClose={() => setPulling(null)} />}
       {removing && (
         <Modal
           title={`Remove ${removing.name} from Shipcove?`}
@@ -176,10 +181,13 @@ export function SitesScreen() {
 
 /* ------------------------------------------------------------------ rows */
 
+
 function SiteRow({
   site,
   onPublish,
   onExclude,
+  onPull,
+  pullBlocked,
   onRemove,
   busy,
   locked,
@@ -187,6 +195,9 @@ function SiteRow({
   site: StudioSite;
   onPublish: () => void;
   onExclude: () => void;
+  onPull: () => void;
+  /** Why this site can't be pulled into right now, if it can't. */
+  pullBlocked: string | null;
   onRemove?: () => void;
   busy: boolean;
   /** Why the row's buttons can't be used while a run is going. */
@@ -208,6 +219,9 @@ function SiteRow({
         {meta && <p className="truncate text-caption text-ink-3">{meta}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <Button variant="ghost" onClick={onPull} disabled={!!pullBlocked} title={pullBlocked ?? 'Replace this Studio site with a copy of a live site'}>
+          Pull from live…
+        </Button>
         <Button variant="ghost" onClick={onExclude}>
           Don't publish…
         </Button>

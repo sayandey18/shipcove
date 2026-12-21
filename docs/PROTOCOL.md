@@ -137,6 +137,11 @@ All paths below are relative to the namespace root `/shipcove/v1`.
 | GET | `/deployments` | History |
 | POST | `/deployments/{id}/rollback` | Create a rollback job for a completed deployment |
 | DELETE | `/deployments/{id}` | Cancel a job that has not started applying |
+| POST | `/exports` | Start exporting the live site for a Studio site (§9) |
+| GET | `/exports/{id}` | Export status, progress, log lines (§9) |
+| POST | `/exports/{id}/run` | Run (or continue) the export; call repeatedly (§9) |
+| GET | `/exports/{id}/download` | Part of the finished export (§9) |
+| DELETE | `/exports/{id}` | End an export and delete its file (§9) |
 
 `{id}` is 26 chars of `[0-9a-z]`.
 
@@ -157,7 +162,7 @@ All paths below are relative to the namespace root `/shipcove/v1`.
   "diskFreeBytes": 123456789,
   "activeJob": null,
   "maintenance": false,
-  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables", "files-only", "delta-upload"],
+  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables", "files-only", "delta-upload", "export"],
   "problems": []
 }
 ```
@@ -743,9 +748,114 @@ plugin's own (`Shipcove_DB::OWN_TABLES`, `OWN_OPTIONS`), so a publish never
 replaces them, and a package's `plugins/wpship-receiver/` and
 `mu-plugins/wpship-*.php` are skipped like the receiver's own (§4.3).
 
+## 9. Exports: pulling the live site into Studio
+
+Plugin 1.3.0, capability `export`. The app can replace a WordPress Studio site
+with a copy of the live site. The live site builds one archive of its database
+and `wp-content`, made ready for that Studio site, and the app downloads it in
+parts. Nothing on the live site changes, and an export is not a deployment: it
+is never listed by `GET /deployments`, `GET /deployments/{id}` answers `404` for
+it, and it can't be rolled back. While an export is open (`exporting` or
+`exported`), the server refuses other jobs with `409 shipcove_busy`, as for any
+open job.
+
+### 9.1 `POST /exports`
+
+```json
+{ "targetUrl": "http://localhost:8881", "tablePrefix": "wp_", "uploads": true }
+```
+
+- `targetUrl`: the Studio site's address. Every copy of the live address in the
+  database becomes this one (the same replacement as §6.2, in the other
+  direction), and `siteurl` and `home` are set to it.
+- `tablePrefix`: the Studio site's table prefix (`^[A-Za-z0-9_]{1,20}$`). Tables,
+  the `<prefix>user_roles` option and `<prefix>…` user meta keys are renamed
+  to it.
+- `uploads` (default `true`): `false` leaves `wp-content/uploads` out.
+
+`201` with the export (§9.2). `400 shipcove_unsupported` on Multisite;
+`409 shipcove_busy` while another job is open.
+
+### 9.2 `POST /exports/{id}/run` and `GET /exports/{id}`
+
+`run` works for one time slice (like `apply`, §3.5) and answers the export;
+call it until `done` is `true`. `202` with `"busy": true` means another request
+holds the lock; wait and call again. `GET` answers the same object with
+`logs` (`?logsAfter=&logLimit=`, as in §3.6).
+
+```json
+{
+  "id": "…", "kind": "export", "status": "exporting", "step": "dump",
+  "progress": 0.42, "done": false, "message": "Exporting the database (1200 rows so far).",
+  "lastLogId": 17, "error": null, "createdAt": "…",
+  "sourceUrl": "https://example.com", "targetUrl": "http://localhost:8881", "warnings": []
+}
+```
+
+Steps: `preflight` (free disk space for the archive), `scan` (the files a
+publish would deploy, §4.3, from `wp-content`), `dump`, `pack`, `finish`.
+Statuses: `exporting` → `exported` (the archive is ready) → `completed` (the
+app ended it with `DELETE`), or `failed` or `cancelled`. When `exported`, the
+object has `archive`:
+
+```json
+{ "bytes": 52428800, "checksumsSha256": "…", "files": 812, "filesBytes": 48000000,
+  "tables": 14, "dbBytes": 3900000, "dirs": ["plugins", "themes", "uploads"] }
+```
+
+An export left `exported` for a day is cancelled by the daily cleanup and its
+file deleted.
+
+### 9.3 `GET /exports/{id}/download?offset=&length=`
+
+Part of the archive, at most 4 MiB (`length` is capped). `409 shipcove_bad_state`
+before `exported`; `410 shipcove_export_gone` when the file is no longer there.
+
+```json
+{ "offset": 0, "length": 4194304, "total": 52428800, "sha256": "…", "data": "<base64>" }
+```
+
+`sha256` is of the bytes in this part. A client checks it, and asks again for
+a part that doesn't match.
+
+### 9.4 `DELETE /exports/{id}`
+
+Ends the export and deletes its archive: `exported` becomes `completed`,
+`exporting` becomes `cancelled`. Answers the export.
+
+### 9.5 The archive
+
+A POSIX tar file (ustar, with pax headers for long or non-ASCII names and
+files over 8 GiB), in this order:
+
+- `database.sql`: the §5 dialect, with every table of the live site except
+  Shipcove's own (`Shipcove_DB::OWN_TABLES`), renamed to `tablePrefix`. Left out:
+  `shipcove_*` and `wpship_*` options and `rewrite_rules` (WordPress rebuilds
+  it). The receiver plugin is taken out of `active_plugins`.
+- `wp-content/…`: the files a publish of the live site would deploy (§4.3),
+  without `uploads/` when `uploads` is `false`. The receiver plugin's folder is
+  not included.
+- `checksums.sha256`: `<sha256>  <path>` for `database.sql` and every file.
+- `manifest.json`: `schemaVersion` 1, `kind` `"export"`, `sourceUrl`,
+  `targetUrl`, `tablePrefix`, `sourcePrefix`, `wpVersion`, `phpVersion`,
+  `dirs`, `files` (`count`, `bytes`), `db` (`file`, `tables`, `bytes`),
+  `checksums` and `checksumsSha256` (the hash of `checksums.sha256`, also given
+  in `archive`).
+
+Before it changes the Studio site, the app checks `checksums.sha256` against
+`checksumsSha256` and every file against `checksums.sha256`. It refuses any
+path that is absolute, has `..`, or is not `database.sql`, `checksums.sha256`,
+`manifest.json` or a file inside one of the `wp-content` folders a package may
+hold (§4.3).
+
 ---
 
 ## Changelog
+
+- **v1, revision 7** (2026-12-22), additive: exports, for pulling the live site
+  into a WordPress Studio site (§9); capability `export`; new job kind
+  `export` with statuses `exporting` and `exported`, never listed with
+  deployments. Plugin 1.3.0.
 
 - **v1, revision 6** (2026-12-22), additive: a package may leave out files the
   live site already has and list them in `reuse.sha256` (§4.5); capability

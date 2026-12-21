@@ -145,6 +145,50 @@ class Shipcove_REST {
 				'permission_callback' => $auth,
 			)
 		);
+		// Exporting the live site for a Studio site to pull (PROTOCOL.md §9).
+		register_rest_route(
+			$ns,
+			'/exports',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'export_create' ),
+				'permission_callback' => $auth,
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/exports/' . $id,
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'export_show' ),
+					'permission_callback' => $auth,
+				),
+				array(
+					'methods'             => 'DELETE',
+					'callback'            => array( __CLASS__, 'export_delete' ),
+					'permission_callback' => $auth,
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/exports/' . $id . '/run',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'export_run' ),
+				'permission_callback' => $auth,
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/exports/' . $id . '/download',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'export_download' ),
+				'permission_callback' => $auth,
+			)
+		);
 		foreach ( array( 'finalize', 'apply', 'rollback' ) as $action ) {
 			register_rest_route(
 				$ns,
@@ -200,7 +244,145 @@ class Shipcove_REST {
 	 */
 	private static function job_or_error( WP_REST_Request $request ) {
 		$job = Shipcove_Jobs::get( $request['id'] );
-		return $job ? $job : self::error( 'shipcove_not_found', 'No such deployment.', 404 );
+		return $job && 'export' !== $job['kind'] ? $job : self::error( 'shipcove_not_found', 'No such deployment.', 404 );
+	}
+
+	/**
+	 * The export job a request names, or an error.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return array|WP_Error
+	 */
+	private static function export_or_error( WP_REST_Request $request ) {
+		$job = Shipcove_Jobs::get( $request['id'] );
+		return $job && 'export' === $job['kind'] ? $job : self::error( 'shipcove_not_found', 'No such export.', 404 );
+	}
+
+	/**
+	 * POST /exports: starts exporting the live site for a Studio site to pull.
+	 * Body: targetUrl (the Studio site's address), tablePrefix (its table
+	 * prefix), uploads (false leaves wp-content/uploads out).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function export_create( WP_REST_Request $request ) {
+		$body = self::json_body( $request );
+		if ( is_wp_error( $body ) ) {
+			return $body;
+		}
+		if ( is_multisite() ) {
+			return self::error( 'shipcove_unsupported', 'WordPress Multisite is not supported.', 400 );
+		}
+		$target = isset( $body['targetUrl'] ) && is_string( $body['targetUrl'] ) ? Shipcove_Util::normalize_url( $body['targetUrl'] ) : null;
+		if ( ! $target ) {
+			return self::error( 'shipcove_bad_request', 'targetUrl must be an absolute http(s) URL without query or fragment.', 400 );
+		}
+		$prefix = isset( $body['tablePrefix'] ) ? $body['tablePrefix'] : null;
+		if ( ! is_string( $prefix ) || ! preg_match( '/^[A-Za-z0-9_]{1,20}$/', $prefix ) ) {
+			return self::error( 'shipcove_bad_request', 'tablePrefix must match ^[A-Za-z0-9_]{1,20}$.', 400 );
+		}
+		if ( isset( $body['uploads'] ) && ! is_bool( $body['uploads'] ) ) {
+			return self::error( 'shipcove_bad_request', 'uploads must be true or false.', 400 );
+		}
+		$active = Shipcove_Jobs::active();
+		if ( $active ) {
+			return self::error( 'shipcove_busy', 'Another job is in progress (' . $active['status'] . ').', 409, array( 'activeJob' => $active['id'] ) );
+		}
+		$job = Shipcove_Jobs::create(
+			array(
+				'kind'       => 'export',
+				'status'     => 'exporting',
+				'key_id'     => (string) Shipcove_Auth::$key_id,
+				'source_url' => (string) Shipcove_Util::normalize_url( home_url() ),
+				'target_url' => $target,
+				'state'      => array(
+					'localPrefix' => $prefix,
+					'uploads'     => ! isset( $body['uploads'] ) || $body['uploads'],
+				),
+				'message'    => 'Export created.',
+			)
+		);
+		Shipcove_Jobs::log( $job['id'], 'info', 'Export created for a WordPress Studio site at ' . $target . ( isset( $body['uploads'] ) && ! $body['uploads'] ? ' (without uploads)' : '' ) . '.' );
+		$res = rest_ensure_response( Shipcove_Exporter::response( $job ) );
+		$res->set_status( 201 );
+		return $res;
+	}
+
+	/**
+	 * GET /exports/{id}: an export, with its log.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function export_show( WP_REST_Request $request ) {
+		$job = self::export_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		$out         = Shipcove_Exporter::response( $job );
+		$out['logs'] = Shipcove_Jobs::logs( $job['id'], (int) $request->get_param( 'logsAfter' ), $request->get_param( 'logLimit' ) ? (int) $request->get_param( 'logLimit' ) : 200 );
+		return rest_ensure_response( $out );
+	}
+
+	/**
+	 * POST /exports/{id}/run: one time slice of an export.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function export_run( WP_REST_Request $request ) {
+		list( $status, $body ) = Shipcove_Exporter::drive( $request['id'] );
+		if ( is_wp_error( $body ) ) {
+			return $body;
+		}
+		$res = rest_ensure_response( $body );
+		$res->set_status( $status );
+		return $res;
+	}
+
+	/**
+	 * GET /exports/{id}/download?offset=&length=: part of a finished export,
+	 * base64 in JSON with its SHA-256.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function export_download( WP_REST_Request $request ) {
+		$job = self::export_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		$out = Shipcove_Exporter::read_chunk( $job, (int) $request->get_param( 'offset' ), $request->get_param( 'length' ) ? (int) $request->get_param( 'length' ) : Shipcove_Exporter::MAX_CHUNK );
+		return is_wp_error( $out ) ? $out : rest_ensure_response( $out );
+	}
+
+	/**
+	 * DELETE /exports/{id}: deletes the export's files, after the download or
+	 * to stop it.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function export_delete( WP_REST_Request $request ) {
+		$job = self::export_or_error( $request );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		Shipcove_Storage::rrmdir( Shipcove_Storage::job_dir( $job['id'], false ) );
+		if ( in_array( $job['status'], array( 'exporting', 'exported' ), true ) ) {
+			$done = 'exported' === $job['status'];
+			Shipcove_Jobs::update(
+				$job['id'],
+				array(
+					'status'      => $done ? 'completed' : 'cancelled',
+					'message'     => $done ? 'Downloaded to WordPress Studio.' : 'Export stopped.',
+					'finished_at' => time(),
+				)
+			);
+			Shipcove_Jobs::log( $job['id'], 'info', $done ? 'Export downloaded; its files were deleted from the server.' : 'Export stopped; its files were deleted.' );
+		}
+		return rest_ensure_response( Shipcove_Exporter::response( Shipcove_Jobs::get( $job['id'] ) ) );
 	}
 
 	/**
@@ -250,7 +432,7 @@ class Shipcove_REST {
 		global $wp_version;
 		$active = Shipcove_Jobs::active();
 		$db     = Shipcove_DB::server_info();
-		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables', 'files-only', 'delta-upload' );
+		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables', 'files-only', 'delta-upload', 'export' );
 		$prob   = array();
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$prob[] = 'The PHP zip extension is missing.';
@@ -623,7 +805,8 @@ class Shipcove_REST {
 	public static function index( WP_REST_Request $request ) {
 		$page                 = max( 1, (int) $request->get_param( 'page' ) );
 		$per_page             = $request->get_param( 'perPage' ) ? (int) $request->get_param( 'perPage' ) : 20;
-		list( $jobs, $total ) = Shipcove_Jobs::page( $page, $per_page );
+		// Exports have their own endpoints; older apps only know deployments and rollbacks.
+		list( $jobs, $total ) = Shipcove_Jobs::page( $page, $per_page, array( 'export' ) );
 		$items                = array();
 		foreach ( $jobs as $job ) {
 			$items[] = Shipcove_Jobs::to_api( $job );

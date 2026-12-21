@@ -131,6 +131,42 @@ export interface JobList {
   perPage: number;
 }
 
+/** An export of the live site for a Studio site to pull (PROTOCOL.md §9, plugin 1.3.0). */
+export interface ExportJob {
+  id: string;
+  kind: 'export';
+  status: 'exporting' | 'exported' | 'completed' | 'failed' | 'cancelled';
+  step: string | null;
+  progress: number;
+  done: boolean;
+  message?: string;
+  lastLogId?: number;
+  error?: string | null;
+  sourceUrl?: string;
+  targetUrl?: string;
+  warnings?: string[];
+  busy?: boolean;
+  logs?: JobLog[];
+  /** Once exported: the archive's size and what it holds. */
+  archive?: {
+    bytes: number;
+    checksumsSha256: string;
+    files: number;
+    filesBytes: number;
+    tables: number;
+    dbBytes: number;
+    dirs: string[];
+  };
+}
+
+export interface ExportChunk {
+  offset: number;
+  length: number;
+  total: number;
+  sha256: string;
+  data: string;
+}
+
 /**
  * The job's errorCode when a file the package reused had changed on the live
  * site (PROTOCOL.md §4.5). Nothing on the live site was changed.

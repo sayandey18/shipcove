@@ -61,11 +61,18 @@ export const STEP_LABELS: Record<string, string> = {
   backup_db: 'Back up production',
   swap: 'Switch production over',
   cleanup: 'Clean up',
+  pull_check: 'Check the Studio site and the live site',
+  pull_export: 'The live site exports its database and files',
+  pull_download: 'Download the export',
+  pull_unpack: 'Unpack and check every file',
+  pull_backup: 'Keep a copy of the Studio site',
+  pull_import: 'Import the database into Studio',
 };
 
-export const PLANNED_STEPS: { deploy: DeployStepId[]; rollback: RollbackStepId[] } = {
+export const PLANNED_STEPS: { deploy: DeployStepId[]; rollback: RollbackStepId[]; pull: string[] } = {
   deploy: ['export', 'package', 'upload', 'preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup'],
   rollback: ['preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup'],
+  pull: ['pull_check', 'pull_export', 'pull_download', 'pull_unpack', 'pull_backup', 'pull_import'],
 };
 
 /**
@@ -196,6 +203,7 @@ function finish(state: RunState, run: RunView, outcome: RunOutcome): RunState {
 /** Where each step runs, for the stepper's group headings. */
 export function phaseOf(kind: RunKind, step: string): 'local' | 'transfer' | 'server' {
   if (kind === 'rollback') return 'server';
+  if (kind === 'pull') return step === 'pull_export' ? 'server' : step === 'pull_download' ? 'transfer' : 'local';
   if (step === 'export' || step === 'package') return 'local';
   if (step === 'upload') return 'transfer';
   return 'server';
@@ -236,5 +244,14 @@ export function canChooseSite(run: RunView | null, current: string | null, next:
 /** The line shown beside a site the user cannot switch to while a run is going. */
 export function siteLockReason(run: RunView | null): string | null {
   if (!run || !isRunActive(run)) return null;
+  if (run.info.kind === 'pull') return 'You can switch sites when the pull finishes';
   return run.info.kind === 'rollback' ? 'You can switch sites when the rollback finishes' : 'You can switch sites when the publish finishes';
+}
+
+/** Why a Studio site can't be pulled into right now: pulling needs SQLite and no other run going (a running pull into this site can be reopened). */
+export function pullBlockedReason(site: { id: string; database: string }, run: RunView | null): string | null {
+  if (site.database !== 'sqlite') return 'Pulling works with Studio sites that use SQLite.';
+  if (run && run.info.kind === 'pull' && run.info.siteId === site.id) return null;
+  if (isRunActive(run)) return 'Wait for the running publish, rollback or pull to finish.';
+  return null;
 }

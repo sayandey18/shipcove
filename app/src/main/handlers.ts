@@ -26,6 +26,8 @@ export interface HandlerDeps {
   workDir: string;
   /** What the last publish put on each target, so the next one sends only changed files. */
   liveTrees?: LiveTreeStore;
+  /** Where a pull keeps its copy of the Studio site from before; pulling is off without it. */
+  pullBackupRoot?: string;
   /** Opens a native folder picker; null when cancelled. */
   pickFolder: () => Promise<string | null>;
   /** The receiver plugin ZIP the installer ships, if this build has one. */
@@ -375,6 +377,51 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       );
     },
 
+    [IPC.pullStart]: async (siteId, targetId, options) => {
+      const sid = idArg(siteId);
+      const tid = idArg(targetId);
+      const opts = pullOptionsArg(options);
+      const site = knownSite(sid);
+      if (site.database !== 'sqlite') throw new AppError('NOT_SUPPORTED', 'Pulling works with Studio sites that use SQLite.');
+      await deps.targets.get(tid);
+      const root = deps.pullBackupRoot;
+      if (!root) throw new AppError('NOT_SUPPORTED', 'Pulling a live site isn’t available in this copy of Shipcove.');
+      return deps.runs.start('pull', tid, sid, async (onEvent, signal) => {
+        const outcome = await withCredentials(tid, (target) =>
+          deps.engine.pull({ site, target, uploads: opts.uploads, backupRoot: root, workDir: deps.workDir }, onEvent, signal),
+        );
+        // Keep only the newest copy of each site: copies are whole sites, and Undo puts back the last one.
+        const previous = (await deps.settings.get()).pulls[sid];
+        const folder = path.basename(outcome.backupDir);
+        if (path.join(root, folder) !== path.resolve(outcome.backupDir)) throw new AppError('PULL_FAILED', 'The copy of the Studio site was not kept where expected.');
+        await deps.settings.update((s) => ({ ...s, pulls: { ...s.pulls, [sid]: { folder, at: new Date().toISOString(), sourceUrl: outcome.sourceUrl } } }));
+        if (previous && previous.folder !== folder) await fs.rm(path.join(root, previous.folder), { recursive: true, force: true }).catch(() => undefined);
+        // The run's server job is the export, as a publish's is its deployment.
+        return { deploymentId: outcome.exportId };
+      });
+    },
+
+    [IPC.pullUndoInfo]: async (siteId) => {
+      const record = (await deps.settings.get()).pulls[idArg(siteId)];
+      return record ? { at: record.at, sourceUrl: record.sourceUrl } : null;
+    },
+
+    [IPC.pullUndo]: async (siteId) => {
+      const sid = idArg(siteId);
+      if (deps.runs.current()) throw new AppError('RUN_IN_PROGRESS', 'Wait for the running publish, rollback or pull to finish first.');
+      const record = (await deps.settings.get()).pulls[sid];
+      if (!record || !deps.pullBackupRoot) throw new AppError('BACKUP_GONE', 'There is no pull to undo for this site.');
+      await deps.engine.restorePull(path.join(deps.pullBackupRoot, record.folder));
+      // The copy stays on disk until the next pull replaces it, but Undo is done.
+      await deps.settings.update((s) => {
+        const pulls = { ...s.pulls };
+        delete pulls[sid];
+        return { ...s, pulls };
+      });
+      await fs.rm(path.join(deps.pullBackupRoot, record.folder), { recursive: true, force: true }).catch(() => undefined);
+      return true;
+    },
+
     [IPC.jobResume]: async (targetId, jobId, kind) => {
       const tid = idArg(targetId);
       const jid = idArg(jobId);
@@ -401,6 +448,11 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       return withCredentials(tid, (c) => deps.engine.cancelJob(c, jid, AbortSignal.timeout(30_000)));
     },
   };
+}
+
+function pullOptionsArg(value: unknown): { uploads: boolean } {
+  if (!isPlainObject(value) || typeof value.uploads !== 'boolean' || Object.keys(value).length !== 1) throw new AppError('INVALID_INPUT', 'Invalid pull options.');
+  return { uploads: value.uploads };
 }
 
 function runKindArg(value: unknown): RunKind {

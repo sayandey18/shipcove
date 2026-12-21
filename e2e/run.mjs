@@ -249,6 +249,13 @@ async function main() {
       const res = execIn('target', ['bash', '-c', 'f="/var/www/html/wp-content/$1"; [ -f "$f" ] && sha256sum "$f" | cut -d" " -f1 || true', 'sha', rel], { quiet: true });
       return res.stdout.trim() || null;
     },
+    // A snapshot of another WordPress site served by the source container (a pulled copy under e2e/work).
+    snapshotSourceSite: (name, wpRoot) => {
+      const res = execIn('source', ['php', '/e2e/php/snapshot.php', 'localhost:8881', 'http://localhost:8881', 'localhost:8443'], { quiet: true, host: 'localhost:8881', wpRoot });
+      const data = JSON.parse(res.stdout);
+      fs.writeFileSync(path.join(SNAP, `${name}.json`), JSON.stringify(data, null, 2));
+      return data;
+    },
     work: WORK,
     log,
     readHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'read'], { quiet: true }).stdout,

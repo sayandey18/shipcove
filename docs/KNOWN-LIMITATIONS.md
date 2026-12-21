@@ -30,6 +30,15 @@ should work in theory. It is updated with each release.
   working, a Studio site in `~/Studio` found) and the `.deb` installed and
   removed in CI on Ubuntu 24.04. The app-driven publish runs from the app's
   development build on Linux, not from the packaged `.deb` or AppImage.
+- **Pulling into Studio is tested without Studio's own import.** A pull ends
+  with WordPress Studio's command-line tool importing the live database
+  (`studio wp sqlite import`). CI can't run Studio, so the end-to-end suite
+  imports the same file through the same SQLite Database Integration plugin
+  with a small stand-in for that one command. Everything before the import
+  (the export on the live server, the download, the checks, the copy kept for
+  Undo, the file swap) and Undo itself run for real, through the engine and by
+  pressing the app's buttons. Pull into a real Studio site by hand before
+  relying on it.
 - **Linux packages are tested on Ubuntu 24.04 only.** Other distributions
   (Fedora, Arch, Debian) have not been tried. WordPress Studio's own Linux
   build (a `.deb` only, since mid-2026) has not been run in tests either; the
@@ -81,6 +90,14 @@ should work in theory. It is updated with each release.
   second computer, or after a rollback, sends every file once. The server still
   needs room for a full copy of each folder it replaces, because unchanged
   files are copied, not linked, so the backup stays exactly what was live.
+- **Pulling replaces the whole Studio site's content.** Its database, themes and
+  plugins (and uploads, when chosen) become the live site's; there is no
+  merge, and only the last pull can be undone. It works only with Studio's
+  SQLite sites, and the live site needs free disk space for one archive of
+  its database and `wp-content` (without uploads, if they are left out).
+  Content that the live site keeps outside the database and the deployed
+  `wp-content` folders (for example files in other `wp-content` folders) is not
+  copied.
 
 - **Multisite is not supported.**
 - WordPress core files and `wp-config.php` on production are not updated;

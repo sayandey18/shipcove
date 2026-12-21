@@ -31,12 +31,16 @@ class Shipcove_SQL_Dumper {
 	 * @param string   $file    The dump file.
 	 * @param string[] $tables  The tables to dump.
 	 * @param string   $charset The connection character set.
+	 * @param array    $options names: table name to the name to write it
+	 *                          under; plain: true for a .sql file without the
+	 *                          PHP guard line (an export, not a backup).
 	 * @return array State to pass to step().
 	 * @throws RuntimeException When the file cannot be written.
 	 */
-	public static function start( $file, array $tables, $charset ) {
-		$head = self::HEADER
-			. '-- Shipcove backup dump' . "\n"
+	public static function start( $file, array $tables, $charset, array $options = array() ) {
+		$plain = ! empty( $options['plain'] );
+		$head  = ( $plain ? '' : self::HEADER )
+			. ( $plain ? '-- Shipcove export' : '-- Shipcove backup dump' ) . "\n"
 			. '-- Created: ' . gmdate( 'c' ) . "\n"
 			. '-- Tables: ' . count( $tables ) . "\n"
 			. "SET NAMES {$charset};\n";
@@ -51,19 +55,34 @@ class Shipcove_SQL_Dumper {
 			'offset' => 0,
 			'bytes'  => strlen( $head ),
 			'rows'   => 0,
+			'names'  => isset( $options['names'] ) && is_array( $options['names'] ) ? $options['names'] : array(),
 		);
+	}
+
+	/**
+	 * The name a table is written under.
+	 *
+	 * @param array  $state Dump state.
+	 * @param string $table The table.
+	 * @return string
+	 */
+	private static function out_name( array $state, $table ) {
+		return isset( $state['names'][ $table ] ) ? (string) $state['names'][ $table ] : $table;
 	}
 
 	/**
 	 * Dump until $has_time() returns false. Returns true when the dump is complete.
 	 *
-	 * @param string   $file     The dump file.
-	 * @param array    $state    State from start(), updated as the dump goes on.
-	 * @param callable $has_time Returns false when the slice is over.
+	 * @param string        $file      The dump file.
+	 * @param array         $state     State from start(), updated as the dump goes on.
+	 * @param callable      $has_time  Returns false when the slice is over.
+	 * @param callable|null $transform Called with the table, the column names
+	 *                                 and one row (a list of values); returns the
+	 *                                 row to write, or null to leave it out.
 	 * @return bool
 	 * @throws RuntimeException When the file cannot be written or a table cannot be read.
 	 */
-	public static function step( $file, array &$state, callable $has_time ) {
+	public static function step( $file, array &$state, callable $has_time, $transform = null ) {
 		// Discard anything a crashed slice wrote after the last saved point.
 		clearstatcache( true, $file );
 		if ( filesize( $file ) > $state['bytes'] ) {
@@ -89,7 +108,16 @@ class Shipcove_SQL_Dumper {
 					if ( ! $create ) {
 						throw new RuntimeException( 'Cannot read the structure of ' . $table . '.' );
 					}
-					self::write( $fh, $state, "\nDROP TABLE IF EXISTS {$qt};\n{$create};\n" );
+					$out = self::out_name( $state, $table );
+					$lead = 'CREATE TABLE ' . $qt;
+					if ( $out !== $table ) {
+						if ( 0 !== strpos( $create, $lead ) ) {
+							throw new RuntimeException( 'Unexpected structure for ' . $table . '.' );
+						}
+						$create = 'CREATE TABLE ' . Shipcove_DB::ident( $out ) . substr( $create, strlen( $lead ) );
+					}
+					$qo = Shipcove_DB::ident( $out );
+					self::write( $fh, $state, "\nDROP TABLE IF EXISTS {$qo};\n{$create};\n" );
 					$state['phase']  = 'rows';
 					$state['last']   = null;
 					$state['offset'] = 0;
@@ -97,7 +125,7 @@ class Shipcove_SQL_Dumper {
 					unset( $state['order'] );
 					continue;
 				}
-				$done = self::dump_rows( $fh, $state, $table, $has_time );
+				$done = self::dump_rows( $fh, $state, $table, $has_time, $transform );
 				if ( $done ) {
 					++$state['ti'];
 					$state['phase'] = 'schema';
@@ -162,10 +190,11 @@ class Shipcove_SQL_Dumper {
 	 * @param resource $fh       The open dump file.
 	 * @param array    $state    Dump state.
 	 * @param string   $table    The table.
-	 * @param callable $has_time Returns false when the slice is over.
+	 * @param callable      $has_time  Returns false when the slice is over.
+	 * @param callable|null $transform See step().
 	 * @return bool True when the table is done.
 	 */
-	private static function dump_rows( $fh, array &$state, $table, callable $has_time ) {
+	private static function dump_rows( $fh, array &$state, $table, callable $has_time, $transform = null ) {
 		$qt  = Shipcove_DB::ident( $table );
 		$pk  = isset( $state['pk'] ) ? $state['pk'] : null;
 		$dbh = Shipcove_DB::dbh();
@@ -192,19 +221,16 @@ class Shipcove_SQL_Dumper {
 			foreach ( $fields as $f ) {
 				$cols[] = '`' . str_replace( '`', '``', $f->name ) . '`';
 			}
-			$head    = 'INSERT INTO ' . $qt . ' (' . implode( ', ', $cols ) . ') VALUES ';
+			$names   = array();
+			foreach ( $fields as $f ) {
+				$names[] = $f->name;
+			}
+			$head    = 'INSERT INTO ' . Shipcove_DB::ident( self::out_name( $state, $table ) ) . ' (' . implode( ', ', $cols ) . ') VALUES ';
 			$values  = array();
 			$size    = 0;
 			$count   = 0;
 			$last_pk = $state['last'];
 			while ( $row = mysqli_fetch_row( $res ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
-				$vals = array();
-				foreach ( $row as $k => $v ) {
-					$vals[] = self::literal( $v, $fields[ $k ], $dbh );
-				}
-				$tuple    = '(' . implode( ',', $vals ) . ')';
-				$values[] = $tuple;
-				$size    += strlen( $tuple ) + 1;
 				++$count;
 				if ( $pk ) {
 					foreach ( $fields as $k => $f ) {
@@ -213,6 +239,19 @@ class Shipcove_SQL_Dumper {
 						}
 					}
 				}
+				if ( null !== $transform ) {
+					$row = $transform( $table, $names, $row );
+					if ( null === $row ) {
+						continue;
+					}
+				}
+				$vals = array();
+				foreach ( $row as $k => $v ) {
+					$vals[] = self::literal( $v, $fields[ $k ], $dbh );
+				}
+				$tuple    = '(' . implode( ',', $vals ) . ')';
+				$values[] = $tuple;
+				$size    += strlen( $tuple ) + 1;
 				if ( $size >= self::INSERT_MAX ) {
 					self::write( $fh, $state, $head . implode( ",\n", $values ) . ";\n" );
 					$values = array();

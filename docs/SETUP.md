@@ -328,6 +328,32 @@ Shipcove keeps backups of the **3 most recent** publishes. Those show
 
 ---
 
+## Part 6b – Copy the live site into Studio (pull)
+
+Use this to work on a copy of what is live: posts, pages, settings, users,
+themes, plugins and, if you want, images. It needs Shipcove Receiver 1.3.0 on
+the live site and WordPress Studio on this computer.
+
+1. In Shipcove, click **Studio sites** in the left menu.
+2. Next to the Studio site to replace, click **Pull from live…**.
+3. Pick the live site under **From**. Leave **Bring the live site's media** on
+   to copy the uploads folder too, or turn it off to keep the Studio site's own.
+4. Click **Replace the Studio site** and wait for the six steps to finish.
+
+The Studio site keeps its own address: every link to the live site in the
+database is changed to the Studio address. Log in to it with the **live** site's
+username and password. Nothing on the live site changes.
+
+Before it replaces anything, Shipcove keeps a copy of the Studio site (its
+database, themes, plugins and uploads). To go back, open **Pull from live…**
+on the same site and click **Undo that pull**. Only the last pull can be
+undone, and each new pull replaces the kept copy.
+
+> The Shipcove Receiver plugin is left out of the copy, and the live site's
+> Shipcove settings and access keys are not copied.
+
+---
+
 ## Part 7 – Updating Shipcove later
 
 - **The plugin:** in wp-admin go to **Plugins → Add New Plugin → Upload Plugin**,

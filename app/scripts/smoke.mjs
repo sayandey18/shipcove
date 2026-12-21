@@ -100,6 +100,16 @@ try {
       });
       console.log("Don't publish list after save:", JSON.stringify(rules));
       if (!rules?.ok || JSON.stringify(rules.value) !== JSON.stringify(['uploads/backups/', '*.psd'])) problems.push("the Don't publish list was not saved");
+
+      // Pull from live: with no target host yet the dialog asks for one and offers nothing to press.
+      await win.getByRole('button', { name: 'Pull from live…' }).first().click();
+      const pull = win.getByRole('dialog');
+      await pull.getByText('Add a target host first').waitFor({ timeout: 5000 }).catch(() => problems.push('the Pull dialog did not open, or did not ask for a target host'));
+      if (!(await pull.getByRole('button', { name: 'Replace the Studio site' }).isDisabled())) problems.push('a pull could be started with no target host');
+      await win.waitForTimeout(400);
+      await win.screenshot({ path: path.join(shots, '2c-pull.png') });
+      await pull.getByRole('button', { name: 'Cancel' }).click();
+      await win.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 }).catch(() => problems.push('the Pull dialog did not close'));
     }
     if (label === 'Target hosts') {
       await win.getByRole('button', { name: /^Add (your first )?target$/ }).first().click();
