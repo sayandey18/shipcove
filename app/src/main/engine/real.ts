@@ -16,6 +16,7 @@ import type {
   DetectOutcome,
   EngineAdapter,
   EventSink,
+  ResumeRequest,
   RollbackRequest,
   TargetCredentials,
 } from './adapter';
@@ -32,6 +33,8 @@ export type EngineModule = Pick<
   | 'keepGroupsFor'
   | 'keepTablesFor'
   | 'rollback'
+  | 'resume'
+  | 'cancelDeployment'
   | 'history'
   | 'isShipcoveError'
 >;
@@ -81,7 +84,7 @@ const HINTS: Record<string, string> = {
   SERVER_ERROR: 'The live site reported an error. The log has the details; the PHP error log on the server may have more.',
   PROTOCOL_MISMATCH: 'Update the Shipcove Receiver plugin on the live site and this app to matching versions.',
   PLUGIN_NOT_FOUND: 'Install and activate the Shipcove Receiver plugin on the live site (Target hosts → Save plugin ZIP).',
-  BUSY: 'Another publish or rollback is running on the live site. Wait for it to finish, then try again.',
+  BUSY: 'Another publish or rollback is running on the live site. Wait for it to finish, or open History to finish or cancel it, then try again.',
   BACKUP_GONE: 'The backup for this deployment has been removed from the server, so it cannot be rolled back.',
   DISK_FULL: 'The live server is out of disk space. Free some space in your hosting control panel, then try again.',
 };
@@ -221,6 +224,27 @@ export class RealEngine implements EngineAdapter {
       }),
     );
     return { deploymentId: result.rollbackId };
+  }
+
+  async resume(request: ResumeRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome> {
+    const translate = new EventTranslator(onEvent);
+    const result = await this.call(() =>
+      this.mod.resume({
+        connection: toConnection(request.target),
+        ...this.clientOption(),
+        deploymentId: request.deploymentId,
+        onEvent: (event) => translate.handle(event),
+        signal,
+      }),
+    );
+    return { deploymentId: result.job.id };
+  }
+
+  async cancelJob(target: TargetCredentials, deploymentId: string, signal?: AbortSignal): Promise<HistoryEntry> {
+    const job = await this.call(() =>
+      this.mod.cancelDeployment({ connection: toConnection(target), ...this.clientOption(), deploymentId, ...(signal ? { signal } : {}) }),
+    );
+    return toHistoryEntry(job);
   }
 
   private clientOption(): { client?: engine.ClientOptions } {

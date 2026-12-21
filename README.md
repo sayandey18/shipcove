@@ -93,6 +93,8 @@ over a signed HTTPS API:
 - **Large sites on shared hosting.** Uploads go in resumable chunks of up to 8 MiB, and
   server work runs in short time slices, so no request hits PHP or proxy time
   limits.
+- **A running publish is protected.** The computer is kept from going to sleep
+  while a publish or rollback runs, and quitting Shipcove during one asks first.
 - **See what goes before it goes.** The confirm dialog lists how many files
   and database tables a publish sends, their size, and what is left out and
   why (a `.deployignore` rule, a development folder, a link outside the site).
@@ -178,7 +180,8 @@ hosts, keys and backups are kept. Each release's notes say exactly what changed.
 
 - **General**: the theme (System, Light or Dark), launch Shipcove when you
   sign in, minimize to the system tray (closing the window keeps Shipcove and
-  any publish running), remember the last Studio site and target host, and ask
+  any publish running; with it off, closing the window during a publish asks
+  first), remember the last Studio site and target host, and ask
   before removing a target host or a site folder. Publishing and rolling back
   always ask first, whatever this setting says.
 - **Updates**: the installed version, **Check for updates**, automatic checks

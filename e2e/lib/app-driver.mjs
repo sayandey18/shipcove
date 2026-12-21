@@ -144,6 +144,15 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     return targets.value[0];
   }
 
+  async function openHistoryRow(win, credentials, jobId) {
+    const target = await ensureTarget(win, () => undefined, credentials);
+    await win.getByRole('button', { name: 'History', exact: true }).click();
+    await pick(win, /^(Target host: |Select a target host$)/, `${target.name} (${target.productionUrl})`);
+    const row = win.locator('li', { hasText: jobId });
+    await row.waitFor({ timeout: 30000 });
+    return row;
+  }
+
   return {
     describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
     buildPackage: engineAdapter.buildPackage,
@@ -203,6 +212,34 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
         await win.waitForTimeout(500);
         await snap('rollback-finished');
         return { ok: outcome.status === 'succeeded', outcome, summary: `rollback from the app ended as ${outcome.status}` };
+      });
+    },
+
+    // A job left unfinished on the server, finished with History's Resume button.
+    async resume({ credentials, deploymentId }) {
+      return withApp(async (win, snap) => {
+        const row = await openHistoryRow(win, credentials, deploymentId);
+        await snap('history-unfinished');
+        await row.getByRole('button', { name: 'Resume', exact: true }).click();
+        await armOutcome(win, 15 * 60 * 1000);
+        await win.getByRole('dialog').getByRole('button', { name: 'Resume now' }).click();
+        const outcome = await win.evaluate(() => window.__e2eOutcome);
+        await win.waitForTimeout(500);
+        await snap('resume-finished');
+        return { ok: outcome.status === 'succeeded', id: outcome.deploymentId, status: outcome.status === 'succeeded' ? 'completed' : outcome.status, outcome, summary: `resume from the app ended as ${outcome.status}` };
+      });
+    },
+
+    // The same, removed with History's Cancel job button.
+    async cancel({ credentials, deploymentId }) {
+      return withApp(async (win, snap) => {
+        const row = await openHistoryRow(win, credentials, deploymentId);
+        await row.getByRole('button', { name: 'Cancel job', exact: true }).click();
+        await win.getByRole('dialog').getByRole('button', { name: 'Cancel job', exact: true }).click();
+        await win.getByRole('dialog').waitFor({ state: 'detached', timeout: 30000 });
+        await row.getByText('cancelled', { exact: true }).waitFor({ timeout: 30000 });
+        await snap('cancel-finished');
+        return { ok: true, id: deploymentId, status: 'cancelled', summary: `cancelled ${deploymentId} from the app` };
       });
     },
   };

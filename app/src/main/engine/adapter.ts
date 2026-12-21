@@ -48,6 +48,13 @@ export interface RollbackRequest {
   workDir: string;
 }
 
+export interface ResumeRequest {
+  target: TargetCredentials;
+  /** The unfinished job on the server. */
+  deploymentId: string;
+  workDir: string;
+}
+
 export type EventSink = (event: EngineEvent) => void;
 
 /**
@@ -75,4 +82,12 @@ export interface EngineAdapter {
    */
   listHistory(target: TargetCredentials, signal?: AbortSignal): Promise<HistoryEntry[]>;
   rollback(request: RollbackRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome>;
+  /**
+   * Finishes a publish or rollback that was left unfinished on the server (the
+   * app closed or lost its connection while it ran). Needs no package file, so
+   * only jobs whose upload is complete can be resumed.
+   */
+  resume(request: ResumeRequest, onEvent: EventSink, signal: AbortSignal): Promise<DeployOutcome>;
+  /** Cancels a job that has not started applying. Returns the job as the server now reports it. */
+  cancelJob(target: TargetCredentials, deploymentId: string, signal?: AbortSignal): Promise<HistoryEntry>;
 }

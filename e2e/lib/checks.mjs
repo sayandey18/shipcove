@@ -246,12 +246,82 @@ export async function runChecks(ctx, checks) {
 
   fs.writeFileSync(path.join(ctx.work, 'deploy-result.json'), JSON.stringify(deployResult, null, 2));
 
+  // -------------------------------------------- a publish left unfinished
+  // The app closed after uploading: the job blocks every later publish until
+  // it is finished (Resume) or cancelled (Cancel job) from History.
+  await unfinishedJobScenario(ctx, check, untested, rolled);
+
   // ------------------------------------- deploy keeping production's users
   // The app's default: production's users and passwords stay as they are.
   await keepUsersScenario(ctx, check);
 
   // ------------------------------- deploy keeping production's comments
   await keepCommentsScenario(ctx, check);
+}
+
+function uploadDetail(res) {
+  const step = res.finalize ? 'finalize' : res.chunk ? 'chunk' : 'init';
+  const r = res[step];
+  return `${step} HTTP ${r?.status} ${r?.data?.code || ''} ${r?.data?.message || ''}`.trim();
+}
+
+async function unfinishedJobScenario(ctx, check, untested, start) {
+  const { engine, credentials, sourceUrl, targetUrl, caFile } = ctx;
+  // A fresh client: the rollback put production back on plain permalinks, so the REST route has to be found again.
+  const client = new ShipcoveClient({ ...credentials, caFile });
+  if (!engine.buildPackage || !engine.resume || !engine.cancel) {
+    untested('unfinished publish can be resumed or cancelled', 'the engine adapter cannot build a package or resume and cancel jobs');
+    return;
+  }
+  let pkg;
+  try {
+    pkg = await engine.buildPackage({ sitePath: ctx.sitePath, sourceUrl, out: path.join(ctx.work, 'unfinished') });
+  } catch (err) {
+    check('unfinished publish: package built', false, String(err.message || err));
+    return;
+  }
+  // Uploaded and finalized, then left alone, like an app that quit before applying.
+  const leftCancel = await client.upload(pkg.file, pkg.manifest, { options: { preserveUsers: true } });
+  check('unfinished publish: upload left waiting on the server', leftCancel.finalize?.status === 200, uploadDetail(leftCancel));
+  if (!leftCancel.id) return;
+  const busy = await client.request('POST', '/deployments', { json: { manifest: pkg.manifest, totalSize: pkg.bytes, sha256: pkg.sha256 } });
+  check('unfinished publish: a new publish is turned down while it waits', busy.status === 409 && busy.data?.code === 'shipcove_busy', `HTTP ${busy.status} ${busy.data?.code || ''}`);
+  try {
+    const res = await engine.cancel({ credentials, deploymentId: leftCancel.id });
+    const status = await client.request('GET', '/status');
+    check('unfinished publish: Cancel job cancels it and frees the site', res.ok === true && status.data?.activeJob == null, `${res.summary}; active job ${JSON.stringify(status.data?.activeJob ?? null)}`);
+  } catch (err) {
+    check('unfinished publish: Cancel job cancels it and frees the site', false, String(err.message || err));
+  }
+  const afterCancel = ctx.snapshot('target-after-unfinished-cancel');
+  check('unfinished publish: cancelling leaves the live site as it was', sameJson(postSet(afterCancel), postSet(start)) && afterCancel.options.blogdescription === start.options.blogdescription);
+
+  // The same again, this time finished with Resume.
+  const leftResume = await client.upload(pkg.file, pkg.manifest, { options: { preserveUsers: true } });
+  if (!leftResume.id || leftResume.finalize?.status !== 200) {
+    check('unfinished publish: second upload left waiting', false, uploadDetail(leftResume));
+    return;
+  }
+  let resumed;
+  try {
+    resumed = await engine.resume({ credentials, deploymentId: leftResume.id });
+    check('unfinished publish: Resume finishes it', resumed.ok === true && resumed.id === leftResume.id, resumed.summary || '');
+  } catch (err) {
+    check('unfinished publish: Resume finishes it', false, String(err.message || err));
+    return;
+  }
+  const finished = ctx.snapshot('target-after-unfinished-resume');
+  check('unfinished publish: the resumed publish is live', sameJson(postSet(finished), postSet(ctx.source)) && finished.options.home === targetUrl, `${finished.posts.length} posts`);
+  const home = httpsGet(`${targetUrl}/`, caFile);
+  check('unfinished publish: site serves after Resume', home.status === 200, `HTTP ${home.status}`);
+  // Put the site back for the scenarios that follow.
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: { id: leftResume.id } });
+    const back = ctx.snapshot('target-after-unfinished-rollback');
+    check('unfinished publish: the resumed publish rolls back like any other', rb.ok === true && sameJson(postSet(back), postSet(start)), rb.summary || '');
+  } catch (err) {
+    check('unfinished publish: the resumed publish rolls back like any other', false, String(err.message || err));
+  }
 }
 
 const userKey = (u) => `${u.id}|${u.login}|${u.email}|${[...u.roles].sort().join(',')}|${u.pass_sha}`;

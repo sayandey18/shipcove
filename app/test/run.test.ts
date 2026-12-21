@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canChooseSite, initialRunState, MAX_LOG_LINES, PLANNED_STEPS, runReducer, siteLockReason, type RunState } from '../src/renderer/state/run';
+import { canChooseSite, initialRunState, MAX_LOG_LINES, PLANNED_STEPS, plannedSteps, runReducer, siteLockReason, type RunState } from '../src/renderer/state/run';
 import type { RunMessage } from '../src/shared/types';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
@@ -12,6 +12,16 @@ describe('runReducer', () => {
     const s = started();
     expect(s.current?.steps.map((x) => x.id)).toEqual(PLANNED_STEPS.deploy);
     expect(s.current?.steps.every((x) => x.status === 'pending')).toBe(true);
+  });
+
+  it('plans only the server steps when finishing a job left unfinished', () => {
+    const resumed = runReducer(initialRunState, {
+      type: 'started',
+      info: { runId: 'r2', kind: 'deploy', targetId: 't1', startedAt: info.startedAt, resumes: '01jf0000000000000000000000' },
+      targetLabel: 'https://example.com',
+    });
+    expect(resumed.current?.steps.map((x) => x.id)).toEqual(['preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup']);
+    expect(plannedSteps({ kind: 'rollback', resumes: 'x' })).toEqual(PLANNED_STEPS.rollback);
   });
 
   it('applies step, progress and log events', () => {

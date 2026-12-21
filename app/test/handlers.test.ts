@@ -60,6 +60,8 @@ function fakeEngine(over: Partial<EngineAdapter> = {}): EngineAdapter {
     listHistory: async () => [],
     rollback: async () => ({ deploymentId: 'rb1' }),
     previewPublish: async () => ({ files: { count: 0, bytes: 0, byFolder: [], largest: [] }, skipped: [], skippedTotal: 0, database: { tables: 0, sqliteBytes: 0 }, keepGroups: [] }),
+    resume: async () => ({ deploymentId: 'dep1' }),
+    cancelJob: async (_target, id) => ({ id, kind: 'deploy', status: 'cancelled', createdAt: 'now', backupAvailable: false }),
     ...over,
   };
 }
@@ -180,6 +182,44 @@ describe('IPC handlers', () => {
     await call(IPC.rollbackStart, t.id, '01jf0000000000000000000000');
     expect(await finished()).toMatchObject({ outcome: { status: 'succeeded', deploymentId: 'rb1' } });
     expect(rollback.mock.calls[0]![0]).toMatchObject({ deploymentId: '01jf0000000000000000000000' });
+  });
+
+  it('finishes a job left unfinished on the server as a run, marked with the job it resumes', async () => {
+    const resume = vi.fn<EngineAdapter['resume']>(async () => ({ deploymentId: '01jf0000000000000000000000' }));
+    const { call, finished, messages } = setup(fakeEngine({ resume }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await expect(call(IPC.jobResume, t.id, '01jf0000000000000000000000', 'upload')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.jobResume, t.id, '../x', 'deploy')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const run = (await call(IPC.jobResume, t.id, '01jf0000000000000000000000', 'rollback')) as { runId: string; kind: string; resumes: string };
+    expect(run).toMatchObject({ kind: 'rollback', targetId: t.id, resumes: '01jf0000000000000000000000' });
+    expect(await finished()).toMatchObject({ runId: run.runId, outcome: { status: 'succeeded', deploymentId: '01jf0000000000000000000000' } });
+    expect(resume.mock.calls[0]![0]).toMatchObject({
+      deploymentId: '01jf0000000000000000000000',
+      target: { productionUrl: 'https://example.com', keyId: targetInput.keyId, secret: SECRET },
+    });
+    expect(JSON.stringify(messages)).not.toContain(SECRET);
+  });
+
+  it('cancels an unfinished job, but not while this app is running a job on the same site', async () => {
+    const cancelJob = vi.fn<EngineAdapter['cancelJob']>(async (_c, id) => ({ id, kind: 'deploy', status: 'cancelled', createdAt: 'now', backupAvailable: false }));
+    const deploy = vi.fn(
+      (_req: unknown, _on: unknown, signal: AbortSignal) =>
+        new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new AppError('CANCELLED', 'Cancelled.')))),
+    );
+    const { call, finished } = setup(fakeEngine({ cancelJob, deploy }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    expect(await call(IPC.jobCancel, t.id, '01jf0000000000000000000000')).toMatchObject({ id: '01jf0000000000000000000000', status: 'cancelled' });
+    expect(cancelJob).toHaveBeenCalledWith({ productionUrl: 'https://example.com', keyId: targetInput.keyId, secret: SECRET }, '01jf0000000000000000000000', expect.anything());
+    await expect(call(IPC.jobCancel, t.id, 'bad id!')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    await call(IPC.sitesDetect);
+    const run = (await call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false })) as { runId: string };
+    await vi.waitFor(() => expect(deploy).toHaveBeenCalled());
+    await expect(call(IPC.jobCancel, t.id, '01jf0000000000000000000000')).rejects.toMatchObject({ code: 'RUN_IN_PROGRESS' });
+    await expect(call(IPC.jobResume, t.id, '01jf0000000000000000000000', 'deploy')).rejects.toMatchObject({ code: 'RUN_IN_PROGRESS' });
+    expect(cancelJob).toHaveBeenCalledTimes(1);
+    await call(IPC.runCancel, run.runId);
+    await finished();
   });
 
   it('validates manual site paths', async () => {
