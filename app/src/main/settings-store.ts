@@ -3,6 +3,7 @@ import path from 'node:path';
 import { isPlainObject, isValidId } from '../shared/validation';
 import { DEFAULT_PREFERENCES, sanitizePreferences, type LastSelection, type Preferences } from '../shared/preferences';
 import { KEEP_GROUP_INFO, type DeployOptions, type KeepGroupId } from '../shared/types';
+import { MAX_EXCLUDE_SITES, sanitizeRules } from '../shared/exclusions';
 
 export interface Settings {
   /** Site folders the user added by hand. */
@@ -19,13 +20,15 @@ export interface Settings {
   lastSelection: LastSelection;
   /** The choices of the last publish to each target host, by target id, so the next publish there starts with them. */
   publishChoices: Record<string, DeployOptions>;
+  /** Each Studio site's "Don't publish" list, by site id (rules relative to wp-content). */
+  excludeRules: Record<string, string[]>;
 }
 
 /** At most this many targets' choices are kept; the oldest go first. */
 export const MAX_PUBLISH_CHOICES = 100;
 
 function defaults(): Settings {
-  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {}, publishChoices: {} };
+  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {}, publishChoices: {}, excludeRules: {} };
 }
 
 /** Small JSON settings file in the app's user data folder. Holds no secrets. */
@@ -64,6 +67,7 @@ export class SettingsStore {
       preferencesSaved: saved,
       lastSelection: sanitizeSelection(parsed.lastSelection),
       publishChoices: sanitizePublishChoices(parsed.publishChoices),
+      excludeRules: sanitizeExcludeRules(parsed.excludeRules),
     };
     return this.cache;
   }
@@ -119,4 +123,23 @@ export function withPublishChoice(all: Record<string, DeployOptions>, targetId: 
   const rest = Object.entries(all).filter(([id]) => id !== targetId);
   if (choice) rest.push([targetId, cleanPublishChoice(choice.preserveUsers, choice.keepData)]);
   return Object.fromEntries(rest.slice(-MAX_PUBLISH_CHOICES));
+}
+
+/** Every site's "Don't publish" list read from disk: valid site ids and usable rules only, newest sites kept. */
+export function sanitizeExcludeRules(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [id, value] of Object.entries(raw).slice(-MAX_EXCLUDE_SITES)) {
+    if (!isValidId(id)) continue;
+    const rules = sanitizeRules(value);
+    if (rules.length) out[id] = rules;
+  }
+  return out;
+}
+
+/** The lists with one site's set (moved to the newest end), or removed when it is empty, capped at MAX_EXCLUDE_SITES. */
+export function withExcludeRules(all: Record<string, string[]>, siteId: string, rules: readonly string[]): Record<string, string[]> {
+  const rest = Object.entries(all).filter(([id]) => id !== siteId);
+  if (rules.length) rest.push([siteId, [...rules]]);
+  return Object.fromEntries(rest.slice(-MAX_EXCLUDE_SITES));
 }

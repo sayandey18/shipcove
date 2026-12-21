@@ -4,7 +4,7 @@ import path from 'node:path';
 import yazl from 'yazl';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildPackage, type BuiltPackage } from '../src/package/builder';
-import { collectWpContent, isInside } from '../src/package/files';
+import { collectWpContent, DEPLOYIGNORE_REASON, isInside, USER_EXCLUDED_REASON } from '../src/package/files';
 import { previewPackage } from '../src/package/preview';
 import { validateManifest } from '../src/package/manifest';
 import { verifyPackage } from '../src/package/verify';
@@ -75,6 +75,37 @@ describe('collecting wp-content', () => {
       expect(files).not.toContain('wp-content/uploads/2026/12/notes ünïcode.txt');
       expect(files).not.toContain('wp-content/themes/mytheme/functions.php');
       expect(files).toContain('wp-content/uploads/2026/12/photo.jpg');
+    } finally {
+      await rm(path.join(site, '.deployignore'));
+    }
+  });
+
+  it("says whether .deployignore or the Don't publish list left a file out", async () => {
+    await writeFile(path.join(site, '.deployignore'), 'wp-content/uploads/2026/12/*.txt\n');
+    try {
+      const result = await collectWpContent({ sitePath: site, excludePatterns: ['wp-content/themes/mytheme/', 'photo.jpg'] });
+      const reasons = new Map(result.skipped.map((s) => [s.archivePath, s.reason]));
+      expect(reasons.get('wp-content/uploads/2026/12/notes ünïcode.txt')).toBe(DEPLOYIGNORE_REASON);
+      expect(reasons.get('wp-content/themes/mytheme/')).toBe(USER_EXCLUDED_REASON);
+      expect(reasons.get('wp-content/uploads/2026/12/photo.jpg')).toBe(USER_EXCLUDED_REASON);
+      expect(result.files.some((f) => f.archivePath.startsWith('wp-content/themes/mytheme/'))).toBe(false);
+    } finally {
+      await rm(path.join(site, '.deployignore'));
+    }
+  });
+
+  it('leaves a whole wp-content folder out when the list names it', async () => {
+    const result = await collectWpContent({ sitePath: site, excludePatterns: ['/wp-content/uploads/'] });
+    expect(result.files.some((f) => f.archivePath.startsWith('wp-content/uploads/'))).toBe(false);
+    expect(result.skipped).toContainEqual({ archivePath: 'wp-content/uploads/', reason: USER_EXCLUDED_REASON });
+    expect(result.files.some((f) => f.archivePath.startsWith('wp-content/themes/'))).toBe(true);
+  });
+
+  it("can't bring back with ! what .deployignore leaves out", async () => {
+    await writeFile(path.join(site, '.deployignore'), 'wp-content/uploads/2026/12/photo.jpg\n');
+    try {
+      const result = await collectWpContent({ sitePath: site, excludePatterns: ['!wp-content/uploads/2026/12/photo.jpg'] });
+      expect(result.files.map((f) => f.archivePath)).not.toContain('wp-content/uploads/2026/12/photo.jpg');
     } finally {
       await rm(path.join(site, '.deployignore'));
     }

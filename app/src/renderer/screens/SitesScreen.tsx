@@ -5,6 +5,7 @@ import { Badge, Button, Card, CodeChip, EmptyState, ErrorBox, Field, LoadingStat
 import { useStore } from '../state/store';
 import { siteLockReason } from '../state/run';
 import { SiteAvatar } from '../components/SiteAvatar';
+import { ExcludeRulesDialog } from '../components/ExcludeRulesDialog';
 import type { AppErrorPayload, StudioSite } from '../../shared/types';
 
 const STUDIO_URL = 'https://developer.wordpress.com/studio/';
@@ -12,6 +13,7 @@ const STUDIO_URL = 'https://developer.wordpress.com/studio/';
 export function SitesScreen() {
   const { sites, refreshSites, setSites, selectedSiteId, setSelectedSiteId, setScreen, run, preferences } = useStore();
   const [removing, setRemoving] = useState<StudioSite | null>(null);
+  const [excluding, setExcluding] = useState<StudioSite | null>(null);
   // While a publish or rollback runs, only the site being worked on can be opened, and it can't be removed.
   const lockReason = siteLockReason(run.current);
   const [manualPath, setManualPath] = useState('');
@@ -107,6 +109,7 @@ export function SitesScreen() {
                     setSelectedSiteId(site.id);
                     setScreen('publish');
                   }}
+                  onExclude={() => setExcluding(site)}
                   onRemove={site.source === 'manual' ? () => (preferences.confirmRemovals ? setRemoving(site) : void removePath(site.path)) : undefined}
                   busy={busy}
                   locked={lockReason ? (site.id === selectedSiteId ? { publish: null, remove: lockReason } : { publish: lockReason, remove: lockReason }) : undefined}
@@ -137,6 +140,7 @@ export function SitesScreen() {
           </div>
         )}
       </div>
+      {excluding && <ExcludeRulesDialog site={excluding} onClose={() => setExcluding(null)} />}
       {removing && (
         <Modal
           title={`Remove ${removing.name} from Shipcove?`}
@@ -175,12 +179,14 @@ export function SitesScreen() {
 function SiteRow({
   site,
   onPublish,
+  onExclude,
   onRemove,
   busy,
   locked,
 }: {
   site: StudioSite;
   onPublish: () => void;
+  onExclude: () => void;
   onRemove?: () => void;
   busy: boolean;
   /** Why the row's buttons can't be used while a run is going. */
@@ -202,6 +208,9 @@ function SiteRow({
         {meta && <p className="truncate text-caption text-ink-3">{meta}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <Button variant="ghost" onClick={onExclude}>
+          Don't publish…
+        </Button>
         {onRemove && (
           <Button variant="ghost" onClick={onRemove} disabled={busy || !!locked?.remove} title={locked?.remove ?? undefined}>
             Remove

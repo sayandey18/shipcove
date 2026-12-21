@@ -240,6 +240,13 @@ async function main() {
     addComment: (postTitle, author, text) =>
       execIn('target', ['php', '/e2e/php/comments.php', 'add', postTitle, author, text], { quiet: true, host: 'localhost:8443' }).stdout.trim(),
     listComments: () => JSON.parse(execIn('target', ['php', '/e2e/php/comments.php', 'list'], { quiet: true, host: 'localhost:8443' }).stdout),
+    // A file under the target's wp-content: write one as the web server's user, or read its SHA-256 (null when missing).
+    putTargetFile: (rel, text) =>
+      execIn('target', ['bash', '-c', 'f="/var/www/html/wp-content/$1"; mkdir -p "$(dirname "$f")" && cat > "$f" && chown -R www-data:www-data "$(dirname "$f")"', 'put', rel], { input: text, quiet: true }),
+    targetFileSha: (rel) => {
+      const res = execIn('target', ['bash', '-c', 'f="/var/www/html/wp-content/$1"; [ -f "$f" ] && sha256sum "$f" | cut -d" " -f1 || true', 'sha', rel], { quiet: true });
+      return res.stdout.trim() || null;
+    },
     work: WORK,
     log,
     readHtaccess: (dir) => execIn('target', ['php', '/e2e/php/htaccess.php', dir, 'read'], { quiet: true }).stdout,

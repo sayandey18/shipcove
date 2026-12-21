@@ -203,6 +203,13 @@ export interface PublishPreview {
   database: { tables: number; sqliteBytes: number };
   /** What this site has that a publish can keep from the live site instead (comments, orders, form entries). */
   keepGroups: KeepGroupId[];
+  /**
+   * Whole wp-content folders (`uploads` …) that .deployignore or the site's
+   * "Don't publish" list leaves out, so the live site keeps its own copy.
+   */
+  keptLiveFolders?: string[];
+  /** How many left-out entries the site's "Don't publish" list accounts for. */
+  excludedByList?: number;
 }
 
 export const PREVIEW_SKIPPED_MAX = 200;

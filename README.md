@@ -98,6 +98,8 @@ over a signed HTTPS API:
 - **See what goes before it goes.** The confirm dialog lists how many files
   and database tables a publish sends, their size, and what is left out and
   why (a `.deployignore` rule, a development folder, a link outside the site).
+- **Leave files out** with a per-site **Don't publish** list (old backups,
+  design files, a whole folder the live site should keep as it is).
 - **Keeps the live site's user accounts** by default, so production passwords
   keep working (can be switched off per publish).
 - **Keeps chosen live data** when you ask: comments, WooCommerce orders or form

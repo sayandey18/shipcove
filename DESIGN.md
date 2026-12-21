@@ -201,6 +201,7 @@ a one-off element in a screen.
 | `EmptyState` | Primary icon tile (round, or `square`), title, one sentence, one action. |
 | `Skeleton` | Shimmer placeholder. Match the shape of the real row. |
 | `Field` | Label, input (40 px, `rounded-lg`), help text, error with icon. Sets `aria-invalid` and `aria-describedby`. `mono` for keys and paths. |
+| `TextArea` | Multi-line `Field`: label, help, error, `mono` for rules and paths. Used for the "Don't publish" list. |
 | `SecretField` | `Field` with show/hide. Secrets are never shown again after saving. |
 | `Switch` | `role="switch"`, `sm` or `md`. |
 | `CopyField` | Read-only value with a Copy button that confirms "Copied". |
@@ -287,6 +288,14 @@ The run takes over the screen (`RunPanel`):
 List of detected sites with path (mono, truncated with a `title`), database
 badge and WordPress/PHP versions; "Add a site folder" for sites Studio does not
 list; path-not-found warning per row; empty and loading (skeleton rows) states.
+
+Each row has **Don't publish…** (ghost), which opens a dialog "Don't publish
+from <site>" (`ExcludeRulesDialog`): three one-line examples, then a mono
+`TextArea` labelled "Don't publish" with one rule per line (relative to
+wp-content, gitignore syntax). A rule that can't be used shows its line and
+why under the box and disables "Save list". The confirm dialog's **What will
+be published** then says how many items the list leaves out and which whole
+folders the live site keeps (`keptLiveFolders`).
 
 ### Target hosts
 
@@ -408,6 +417,8 @@ accessible name. If you change any of these, update both files in the same PR:
 - "Publish to live site"; `/^Publish (now|and replace users)$/`; "Roll back",
   "Roll back now"; on an unfinished job in History, "Resume", "Resume now" and
   "Cancel job" (row button and dialog button).
+- On Studio sites, "Don't publish…" (row button), the dialog's box "Don't
+  publish" and "Save list".
 - `/^Add (your first )?target$/`, group "Paste the connection string",
   "Filled from connection string", labels "Name", "Production URL", "Key ID",
   "Shared secret", "Save target", "Give this target a name."

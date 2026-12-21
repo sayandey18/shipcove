@@ -157,7 +157,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
     buildPackage: engineAdapter.buildPackage,
 
-    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [] }) {
+    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [], exclude }) {
       fs.rmSync(userData, { recursive: true, force: true });
       fs.mkdirSync(studioDir, { recursive: true });
       // A WordPress Studio config listing the source site, as Studio writes it.
@@ -167,6 +167,18 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
       );
       return withApp(async (win, snap) => {
         const target = await ensureTarget(win, snap, credentials);
+        if (exclude?.rules?.length) {
+          // Studio sites → Don't publish…: type the list the way a person would.
+          await win.getByRole('button', { name: 'Studio sites', exact: true }).click();
+          const row = win.locator('li', { hasText: SITE_NAME });
+          await row.getByRole('button', { name: "Don't publish…" }).click();
+          const box = win.getByRole('dialog').getByLabel("Don't publish");
+          await box.fill(exclude.rules.join('\n'));
+          await win.waitForTimeout(400);
+          await snap('dont-publish');
+          await win.getByRole('button', { name: 'Save list' }).click();
+          await win.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 });
+        }
         await win.getByRole('button', { name: 'Publish', exact: true }).click();
         await pick(win, /^(Change|Choose) Studio site$/, SITE_NAME);
         await pick(win, /^(Change|Choose) target host$/, `${target.name} (${target.productionUrl})`);
@@ -190,6 +202,11 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
         }
         // Let the switches finish their animation before the screenshot.
         if (keepData.length) await win.waitForTimeout(400);
+        // The preview must say which whole folders the list leaves on the live site.
+        for (const folder of exclude?.keptFolders ?? []) {
+          const said = dialog.getByText(new RegExp(`The live site keeps its own .*${folder}`));
+          if ((await said.count()) === 0) throw new Error(`the publish dialog did not say the live site keeps its own ${folder} folder`);
+        }
         await snap(keepData.length ? 'confirm-keep-data' : preserveUsers ? 'confirm-keep-users' : 'confirm-replace-users');
         await win.getByRole('dialog').getByRole('button', { name: /^Publish (now|and replace users)$/ }).click();
         const started = Date.now();

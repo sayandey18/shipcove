@@ -148,6 +148,36 @@ describe('RealEngine with the real @shipcove/engine', () => {
     expect(out.skipped[0]).toEqual({ path: 'wp-content/uploads/shared', reason: 'it is a link to a folder or file outside the site folder', warn: true });
   });
 
+  it("passes the Don't publish list to the build and the preview, and names the folders the live site keeps", async () => {
+    const deploy = vi.fn(async (opts: engine.DeployOptions) => {
+      void opts;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: [] } as unknown as engine.DeployResult;
+    });
+    const site = { id: 's', name: 'S', path: '/sites/s', database: 'sqlite' as const, source: 'studio' as const };
+    await new RealEngine({ ...engine, deploy } as unknown as EngineModule).deploy(
+      { site, target, options: { preserveUsers: true }, excludePatterns: ['*.psd'], workDir: dir },
+      () => undefined,
+      new AbortController().signal,
+    );
+    expect(deploy.mock.calls[0]![0]).toMatchObject({ build: { excludePatterns: ['*.psd'] } });
+
+    const previewPackage = vi.fn(async () => ({
+      files: { count: 0, bytes: 0, byFolder: [], largest: [] },
+      skipped: [
+        { archivePath: 'wp-content/uploads/', reason: engine.USER_EXCLUDED_REASON },
+        { archivePath: 'wp-content/fonts/', reason: engine.DEPLOYIGNORE_REASON },
+        { archivePath: 'wp-content/themes/t/a.psd', reason: engine.USER_EXCLUDED_REASON },
+        { archivePath: 'wp-content/cache/', reason: 'cache, rebuilt on the server' },
+      ],
+      database: { tables: [], sqliteBytes: 1 },
+      tablePrefix: 'wp_',
+    }));
+    const out = await new RealEngine({ ...engine, previewPackage } as unknown as EngineModule).previewPublish(site, undefined, ['*.psd']);
+    expect(previewPackage).toHaveBeenCalledWith({ sitePath: '/sites/s', excludePatterns: ['*.psd'] });
+    expect(out.keptLiveFolders).toEqual(['uploads', 'fonts']);
+    expect(out.excludedByList).toBe(2);
+  });
+
   it('turns the live data to keep into table names for the engine, and offers only what the site has', async () => {
     const deploy = vi.fn(async (opts: engine.DeployOptions) => {
       void opts;

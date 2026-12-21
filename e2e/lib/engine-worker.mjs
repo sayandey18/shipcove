@@ -35,7 +35,7 @@ try {
     const res = await mod.deploy({
       connection,
       site: { path: a.sitePath, localUrl: a.sourceUrl, phpVersion: a.phpVersion },
-      build: { dbStrategy: 'converter' },
+      build: { dbStrategy: 'converter', ...(a.excludePatterns?.length ? { excludePatterns: a.excludePatterns } : {}) },
       preserveUsers: !!a.preserveUsers,
       ...(a.keepData?.length ? { keepTables: mod.keepTablesFor(a.keepData) } : {}),
       onEvent,

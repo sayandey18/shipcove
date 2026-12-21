@@ -246,6 +246,24 @@ it again. You can add more websites the same way and pick one each time you publ
 
 When it finishes, open your website and check it.
 
+**Leave files out of a publish.** Some things in a Studio site don't belong
+on the live site: old backups, design files, a folder of test images. Click
+**Studio sites**, then **Don't publish…** next to the site, and write one
+rule per line, from inside `wp-content`:
+
+- `uploads/backups/` leaves out that folder.
+- `*.psd` leaves out every file of that kind, wherever it is.
+- `uploads/` leaves out the whole folder, so the live site keeps its own
+  copy of it untouched.
+
+Click **Save list**. The list is kept on this computer for that site and is
+used by every publish from it; **What will be published** in the summary
+shows what it leaves out. A file left out this way is removed from the live
+site when the folder around it is replaced, unless the whole folder is on the
+list. The list adds to a `.deployignore` file in the site's folder, if the
+site has one (that file uses the same rules, written from the site's folder,
+like `wp-content/uploads/backups/`).
+
 **After publishing**, log in to the live site's wp-admin with the **live
 site's** username and password as before. (If you turned *Keep production's
 user accounts* off, use your **Studio** username and password instead.)

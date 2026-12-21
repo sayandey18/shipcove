@@ -84,7 +84,8 @@ export const DEVELOPMENT_FOLDER_REASON = 'development folder';
 export const LOG_FILE_REASON = 'log or system file';
 const RECEIVER_KEPT_REASON = 'the production copy of Shipcove is always kept';
 const STUDIO_HELPER_REASON = 'WordPress Studio helper, not part of the site';
-const IGNORED_REASON = 'excluded by .deployignore or Shipcove settings';
+export const DEPLOYIGNORE_REASON = 'excluded by the site\'s .deployignore file';
+export const USER_EXCLUDED_REASON = 'on this site\'s "Don\'t publish" list in Shipcove';
 
 export interface CollectOptions {
   sitePath: string;
@@ -146,7 +147,11 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
     const full = path.join(wpContent, name);
     const archivePath = `wp-content/${name}`;
     if (name === 'index.php') {
-      if (filter.ignores(archivePath)) continue;
+      const ignored = filter.reason(archivePath);
+      if (ignored) {
+        skipped.push({ archivePath, reason: ignored });
+        continue;
+      }
       const real = await realpath(full).catch(() => undefined);
       if (real && !insideSite(real)) skipped.push({ archivePath, reason: OUTSIDE_LINK_REASON, warn: true });
       else await addFile(full, archivePath);
@@ -164,6 +169,13 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
     const info = await stat(full).catch(() => undefined);
     if (!info?.isDirectory()) {
       skipped.push({ archivePath, reason: 'expected a folder' });
+      continue;
+    }
+    // A whole folder on the list is left out of the package, so the receiver
+    // leaves the live site's copy of it as it is (PROTOCOL.md §4.3).
+    const ignoredTop = filter.reason(`${archivePath}/`);
+    if (ignoredTop) {
+      skipped.push({ archivePath: `${archivePath}/`, reason: ignoredTop });
       continue;
     }
     const topReal = await realpath(full);
@@ -211,8 +223,9 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
           skipped.push({ archivePath: `${archivePath}/`, reason: ruleSkipReason(top, name) });
           continue;
         }
-        if (filter.ignores(`${archivePath}/`)) {
-          skipped.push({ archivePath: `${archivePath}/`, reason: IGNORED_REASON });
+        const ignoredDir = filter.reason(`${archivePath}/`);
+        if (ignoredDir) {
+          skipped.push({ archivePath: `${archivePath}/`, reason: ignoredDir });
           continue;
         }
         const real = await realpath(full);
@@ -246,8 +259,9 @@ export async function collectWpContent(options: CollectOptions): Promise<Collect
         skipped.push({ archivePath, reason: `code or server settings are not deployed into ${top}/` });
         continue;
       }
-      if (filter.ignores(archivePath)) {
-        skipped.push({ archivePath, reason: IGNORED_REASON });
+      const ignored = filter.reason(archivePath);
+      if (ignored) {
+        skipped.push({ archivePath, reason: ignored });
         continue;
       }
       await addFile(resolved, archivePath);
@@ -299,12 +313,27 @@ function reasonForTopLevel(name: string): string {
   }
 }
 
-async function buildIgnore(options: CollectOptions): Promise<Ignore> {
-  const ig = ignore();
+/**
+ * The site's `.deployignore` and the patterns the user added in Shipcove, kept
+ * apart so a left-out file says which of the two left it out. A pattern in
+ * one list can't bring back (`!`) a file the other leaves out.
+ */
+interface IgnoreRules {
+  reason(archivePath: string): string | undefined;
+}
+
+async function buildIgnore(options: CollectOptions): Promise<IgnoreRules> {
+  let deployIgnore: Ignore | undefined;
   if (options.useDeployIgnore !== false) {
     const file = path.join(options.sitePath, '.deployignore');
-    if (existsSync(file)) ig.add(await readFile(file, 'utf8'));
+    if (existsSync(file)) deployIgnore = ignore().add(await readFile(file, 'utf8'));
   }
-  if (options.excludePatterns?.length) ig.add(options.excludePatterns);
-  return ig;
+  const user = options.excludePatterns?.length ? ignore().add(options.excludePatterns) : undefined;
+  return {
+    reason(archivePath) {
+      if (deployIgnore?.ignores(archivePath)) return DEPLOYIGNORE_REASON;
+      if (user?.ignores(archivePath)) return USER_EXCLUDED_REASON;
+      return undefined;
+    },
+  };
 }

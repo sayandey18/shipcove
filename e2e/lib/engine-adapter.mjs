@@ -69,8 +69,9 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   return {
     describe: () => ({ name: meta.name, version: meta.version, entry: path.relative(root, entry), exports }),
 
-    async deploy({ sitePath, sourceUrl, credentials, preserveUsers = false, keepData = [] }) {
-      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers, keepData });
+    // exclude: the site's "Don't publish" list, as the app's rules (wp-content relative) and the same rules as engine patterns.
+    async deploy({ sitePath, sourceUrl, credentials, preserveUsers = false, keepData = [], exclude }) {
+      const res = await call('deploy', { sitePath, sourceUrl, connection: connectionOf(credentials), preserveUsers, keepData, excludePatterns: exclude?.patterns ?? [] });
       if (!res.ok) throw failed(res);
       const p = res.package || {};
       return { ...res, summary: `deployment ${res.id} ${res.status} in ${(res.durationMs / 1000).toFixed(1)}s, package ${p.bytes} bytes${res.warnings?.length ? `, warnings: ${res.warnings.join(' | ')}` : ''}` };

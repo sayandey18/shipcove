@@ -6,6 +6,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type TextareaHTMLAttributes,
 } from 'react';
 import { Check, CircleAlert, Copy, ExternalLink, Eye, EyeOff, Info, LoaderCircle, RefreshCw, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { copyText } from '../clipboard';
@@ -344,6 +345,39 @@ export function Field({
   );
 }
 
+/** A multi-line text box: label, help text and error, like Field. Monospace for rules and paths. */
+export function TextArea({
+  label,
+  error,
+  help,
+  mono,
+  ...area
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; help?: ReactNode; mono?: boolean }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="block text-body font-medium text-ink">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        {...area}
+        aria-invalid={!!error}
+        aria-describedby={error || help ? `${id}-desc` : undefined}
+        className={`mt-1.5 block w-full resize-y rounded-lg border bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-4 focus:outline-2 focus:-outline-offset-1 ${
+          mono ? 'font-mono text-small' : ''
+        } ${error ? 'border-danger focus:outline-danger' : 'border-line focus:outline-primary'}`}
+      />
+      {(error || help) && (
+        <div id={`${id}-desc`} className={`mt-1 flex items-start gap-1.5 text-caption ${error ? 'text-danger-ink' : 'text-ink-3'}`}>
+          {error && <CircleAlert size={13} className="mt-px shrink-0" aria-hidden="true" />}
+          <div>{error ?? help}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A password field with a show/hide eye. */
 export function SecretField(props: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; help?: ReactNode }) {
   const [shown, setShown] = useState(false);
@@ -480,7 +514,7 @@ export function Modal({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const el = ref.current;
-    el?.querySelector<HTMLElement>('input, button:not([data-close])')?.focus();
+    el?.querySelector<HTMLElement>('input, textarea, button:not([data-close])')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       if (e.key === 'Tab' && el) {

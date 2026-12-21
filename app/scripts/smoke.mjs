@@ -81,6 +81,26 @@ try {
       await win.getByText('Bakery', { exact: true }).first().waitFor({ timeout: 10000 }).catch(() => problems.push('the Studio site was not detected'));
     }
     await win.screenshot({ path: path.join(shots, file) });
+    if (label === 'Studio sites') {
+      // The "Don't publish" list: a rule that can't be used is refused, a good one is saved for this site.
+      await win.getByRole('button', { name: "Don't publish…" }).first().click();
+      const box = win.getByRole('dialog').getByLabel("Don't publish");
+      await box.waitFor({ timeout: 5000 }).catch(() => problems.push("the Don't publish dialog did not open"));
+      await box.fill('../wp-config.php');
+      if (!(await win.getByRole('button', { name: 'Save list' }).isDisabled())) problems.push("a Don't publish rule outside wp-content could be saved");
+      await box.fill('uploads/backups/\n*.psd');
+      await win.waitForTimeout(400);
+      await win.screenshot({ path: path.join(shots, '2b-dont-publish.png') });
+      await win.getByRole('button', { name: 'Save list' }).click();
+      await win.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 }).catch(() => problems.push("the Don't publish dialog did not close after saving"));
+      const rules = await win.evaluate(async () => {
+        const detected = await window.shipcove.detectSites();
+        const id = detected.ok ? detected.value.sites[0]?.id : undefined;
+        return id ? window.shipcove.excludeRules(id) : null;
+      });
+      console.log("Don't publish list after save:", JSON.stringify(rules));
+      if (!rules?.ok || JSON.stringify(rules.value) !== JSON.stringify(['uploads/backups/', '*.psd'])) problems.push("the Don't publish list was not saved");
+    }
     if (label === 'Target hosts') {
       await win.getByRole('button', { name: /^Add (your first )?target$/ }).first().click();
       // Saving the empty form shows red errors; each one must clear as soon as its field is fixed.
