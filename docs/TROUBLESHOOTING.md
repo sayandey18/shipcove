@@ -4,6 +4,96 @@ Errors from the Shipcove Receiver plugin have a code starting with `shipcove_`.
 An error **without** that prefix came from something in front of the plugin
 (WordPress itself, a security plugin, ModSecurity, nginx, a proxy).
 
+## Errors the app links to
+
+When one of these stops a publish, a rollback or a connection test, the app
+shows its code (like `BUSY`) and a **How to fix this** link to its section
+here. The tables further down cover the rest.
+
+### BUSY
+
+**Another publish or rollback is running on the live site, or one was left
+unfinished.** A site takes one job at a time. If Shipcove closed, crashed or
+lost its connection while publishing, the job can stay open on the server.
+
+1. If a publish from another computer may be running, wait for it to finish.
+2. Otherwise open **History** in Shipcove and pick the site. An unfinished job
+   has **Resume**, which finishes it from where it stopped, and, if it hasn't
+   started changing the live site yet, **Cancel job**.
+3. Then publish again. A job that sat for 60 minutes without starting to
+   change the live site is cancelled by the server on its own.
+
+### AUTH_FAILED
+
+**The live site didn't accept Shipcove's sign-in.** The message says which
+part:
+
+- *The site does not recognise this access key*: the key was revoked or
+  mistyped. Create a new key under **Settings → Shipcove → Access keys** on
+  the live site and paste its connection string into the target host.
+- *The secret does not match this access key*: paste the connection string
+  again. If the site's security salts in `wp-config.php` changed, the old keys
+  stop working: create a new key.
+- *This computer's clock is too far from the server's*: turn on automatic
+  date and time (Windows: *Settings → Time & language → Date & time → Sync
+  now*), then try again.
+- *Too many failed sign-ins*: wait 15 minutes, then fix the key.
+- *Something in front of the Shipcove plugin blocked the request*: a security
+  plugin, firewall or password protection answered before Shipcove. Allow
+  requests to `/wp-json/shipcove/v1/` in that tool ([Setup](SETUP.md)).
+
+### DISK_FULL
+
+**The server ran out of room.** A publish needs space for the upload, the
+unpacked files and a backup of the live site, about three times the size of
+the site. The live site is left as it was.
+
+1. Free space in your hosting control panel: old backups, logs, unused sites
+   (Plesk: *Websites & Domains → File Manager*; cPanel: *Disk Usage*), or ask
+   your host for a bigger quota.
+2. Shipcove keeps the 3 newest publish backups on the server. Removing large
+   media you no longer need in Studio also makes each publish smaller.
+3. Test the connection again: **Before you publish** shows the free space.
+
+### PROTOCOL_MISMATCH
+
+**Shipcove and the live site didn't understand each other.** Either the
+Shipcove Receiver plugin on the live site and this app are too far apart in
+version, or something other than the plugin answered (a caching plugin, a
+"coming soon" page, a login wall).
+
+1. Update both: install the newest Shipcove app, then **Save plugin ZIP** on
+   **Target hosts** and upload it under *Plugins → Add New → Upload Plugin*
+   on the live site.
+2. If the message says the site answered "not as the Shipcove Receiver
+   plugin", open `https://<your site>/wp-json/shipcove/v1/status` in a browser.
+   It should show `shipcove_unauthorized` and "Missing Shipcove authentication
+   headers." Any other page means a plugin or the host is answering in its place: exclude
+   `/wp-json/shipcove/v1/` from caching and maintenance plugins.
+
+### PLUGIN_NOT_FOUND
+
+**The live site has no Shipcove Receiver plugin answering.** Install and
+activate it: **Save plugin ZIP** on **Target hosts**, then upload it under
+*Plugins → Add New → Upload Plugin* on the live site. Check that the target's
+Production URL is the site's own address. A site that still runs WPShip
+Receiver (the old name) needs Shipcove Receiver 1.1.0 or newer.
+
+### PACKAGE_TOO_LARGE
+
+**The publish is bigger than the live site accepts** (2 GB unless the site
+sets `SHIPCOVE_MAX_PACKAGE_BYTES`). The publish preview lists the largest
+files: remove old backups, videos or unused plugins from the Studio site's
+`wp-content`, or leave folders out with a `.deployignore` file (gitignore
+syntax) in the site's folder.
+
+### NETWORK and TIMEOUT
+
+**This computer couldn't reach the live site, or it took too long to
+answer.** Check your internet connection and that the site opens in a
+browser, then try again. Shipcove already retries short drops on its own. If
+it keeps timing out, the host may be overloaded: try again in a few minutes.
+
 ## Connecting
 
 | What you see | Cause | Fix |

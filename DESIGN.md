@@ -196,7 +196,7 @@ a one-off element in a screen.
 | `Badge` | 24 px pill, optional dot, optional outline. Status words in lower case ("connected", "completed"). |
 | `CodeChip` | Monospace error or ID chip, danger or neutral. |
 | `Alert` | Banner with icon, title, body, optional `code` and actions. `danger` is announced as an alert, the others as status. |
-| `ErrorBox` | `Alert` built from an `AppErrorPayload` (message, hint, code). Use it for every error from the main process. |
+| `ErrorBox` | `Alert` built from an `AppErrorPayload` (message, hint, code). Use it for every error from the main process. Codes listed in `shared/troubleshooting.ts` also get "How to fix this" (`FixLink`), opening their section of `docs/TROUBLESHOOTING.md`. |
 | `Callout` | Lighter inline note inside a card or dialog. |
 | `EmptyState` | Primary icon tile (round, or `square`), title, one sentence, one action. |
 | `Skeleton` | Shimmer placeholder. Match the shape of the real row. |
@@ -355,7 +355,7 @@ Every view that loads or acts handles all of these:
 |---|---|
 | Loading | `Skeleton` rows shaped like the real content. Buttons that act show `busy`. |
 | Empty | `EmptyState` with one sentence and one primary action ("Add your first target"). |
-| Error | `ErrorBox` with the message, a hint that says what to do, and the error code in a `CodeChip`. Put it where the action was, not in a toast. |
+| Error | `ErrorBox` with the message, a hint that says what to do, "How to fix this" when the guide has a section for the code, and the error code in a `CodeChip`. Put it where the action was, not in a toast. |
 | Success | A short `Alert` or toast for small actions; the result view for publish and rollback. |
 | Blocked | Keep the main action visible but disabled, and say why next to it with the button that fixes it. |
 | Running | Halo dot in the nav, running badge, live progress. Other screens stay usable and show "View progress". |

@@ -21,7 +21,8 @@ import { copyText } from '../clipboard';
 import { formatBytes, formatClock, formatDuration, formatElapsed, formatShortDateTime, formatTime, hostOf } from '../format';
 import { labelFor, liveSiteChanged, overallProgress, PHASE_LABELS, phaseOf, type LogLine, type RunView, type StepView } from '../state/run';
 import { useStore } from '../state/store';
-import { Badge, Button, Card, CodeChip, CopyField, ErrorBox, IconButton, IconTile, Modal, Switch } from './ui';
+import { Badge, Button, Card, CodeChip, CopyField, ErrorBox, FixLink, IconButton, IconTile, Modal, Switch } from './ui';
+import { troubleshootingUrl } from '../../shared/troubleshooting';
 import type { AppErrorPayload } from '../../shared/types';
 
 /** Ticks once a second while `active`, for the elapsed clock. */
@@ -445,16 +446,18 @@ function ResultBlock({ run, onAgain, onDone, onOpenLog }: { run: RunView; onAgai
 
   const error = outcome.error;
   const secretProblem = error.code === 'SECRET_UNREADABLE';
+  const helpUrl = troubleshootingUrl(error.code);
   const failedStep = error.step ? run.steps.find((s) => s.id === error.step) : run.steps.find((s) => s.status === 'failed');
   return (
     <div>
       <ResultHead icon={CircleAlert} tone="bad" title={deploy ? 'Publishing failed' : 'Rollback failed'}>
         {error.message}
       </ResultHead>
-      {error.hint && (
+      {(error.hint || helpUrl) && (
         <div className="mt-5 rounded-lg border border-line bg-surface-2 px-3.5 py-3">
           <p className="text-body font-semibold text-ink">What to do</p>
-          <p className="mt-1 text-body text-ink-2">{error.hint}</p>
+          {error.hint && <p className="mt-1 text-body text-ink-2">{error.hint}</p>}
+          {helpUrl && <FixLink url={helpUrl} className="mt-1" />}
         </div>
       )}
       <div className="mt-4 flex items-center justify-between gap-4">
@@ -493,7 +496,10 @@ function ResultBlock({ run, onAgain, onDone, onOpenLog }: { run: RunView; onAgai
 
 function CopyErrorButton({ error }: { error: AppErrorPayload }) {
   const [copied, setCopied] = useState(false);
-  const text = [`${error.code}: ${error.message}`, error.hint && `What to do: ${error.hint}`, error.step && `Step: ${error.step}`].filter(Boolean).join('\n');
+  const help = troubleshootingUrl(error.code);
+  const text = [`${error.code}: ${error.message}`, error.hint && `What to do: ${error.hint}`, error.step && `Step: ${error.step}`, help && `Help: ${help}`]
+    .filter(Boolean)
+    .join('\n');
   return (
     <Button
       icon={copied ? Check : undefined}
