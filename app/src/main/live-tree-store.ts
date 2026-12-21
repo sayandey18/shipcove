@@ -21,15 +21,18 @@ export class LiveTreeStore {
 
   /** The files the live site has from the last publish of this site to this target, or undefined. */
   async get(targetId: string, siteId: string): Promise<Record<string, string> | undefined> {
-    const file = this.fileFor(targetId);
+    let handle: fs.FileHandle | undefined;
     try {
-      const stat = await fs.stat(file);
-      if (stat.size > MAX_FILE_BYTES) return undefined;
-      const parsed: unknown = JSON.parse(await fs.readFile(file, 'utf8'));
+      // One open file for the size check and the read, so they are about the same file.
+      handle = await fs.open(this.fileFor(targetId), 'r');
+      if ((await handle.stat()).size > MAX_FILE_BYTES) return undefined;
+      const parsed: unknown = JSON.parse(await handle.readFile('utf8'));
       if (!isPlainObject(parsed) || parsed.version !== 1 || parsed.targetId !== targetId || parsed.siteId !== siteId) return undefined;
       return isPlainObject(parsed.files) ? (parsed.files as Record<string, string>) : undefined;
     } catch {
       return undefined;
+    } finally {
+      await handle?.close().catch(() => undefined);
     }
   }
 
