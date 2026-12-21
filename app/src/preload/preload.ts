@@ -19,6 +19,7 @@ const api: ShipcoveApi = {
   deleteTarget: (id) => ipcRenderer.invoke(IPC.targetsDelete, id),
   testTarget: (id) => ipcRenderer.invoke(IPC.targetsTest, id),
   startDeploy: (siteId, targetId, options) => ipcRenderer.invoke(IPC.deployStart, siteId, targetId, options),
+  previewPublish: (siteId) => ipcRenderer.invoke(IPC.publishPreview, siteId),
   cancelRun: (runId) => ipcRenderer.invoke(IPC.runCancel, runId),
   listHistory: (targetId) => ipcRenderer.invoke(IPC.historyList, targetId),
   startRollback: (targetId, deploymentId) => ipcRenderer.invoke(IPC.rollbackStart, targetId, deploymentId),

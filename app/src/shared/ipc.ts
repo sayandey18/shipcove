@@ -4,6 +4,7 @@ import type {
   EngineStatus,
   HistoryEntry,
   IpcResult,
+  PublishPreview,
   RunKind,
   RunMessage,
   RunStarted,
@@ -28,6 +29,7 @@ export const IPC = {
   targetsDelete: 'shipcove:targets:delete',
   targetsTest: 'shipcove:targets:test',
   deployStart: 'shipcove:deploy:start',
+  publishPreview: 'shipcove:publish:preview',
   runCancel: 'shipcove:run:cancel',
   historyList: 'shipcove:history:list',
   rollbackStart: 'shipcove:rollback:start',
@@ -102,6 +104,8 @@ export interface ShipcoveApi {
   deleteTarget(id: string): Promise<IpcResult<true>>;
   testTarget(id: string): Promise<IpcResult<ConnectionResult>>;
   startDeploy(siteId: string, targetId: string, options: DeployOptions): Promise<IpcResult<RunStarted>>;
+  /** What publishing this site would send, before anything is exported or uploaded. */
+  previewPublish(siteId: string): Promise<IpcResult<PublishPreview>>;
   cancelRun(runId: string): Promise<IpcResult<true>>;
   listHistory(targetId: string): Promise<IpcResult<HistoryEntry[]>>;
   startRollback(targetId: string, deploymentId: string): Promise<IpcResult<RunStarted>>;

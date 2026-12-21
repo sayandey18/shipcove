@@ -176,6 +176,12 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       );
     },
 
+    [IPC.publishPreview]: async (siteId) => {
+      const site = knownSites.get(idArg(siteId));
+      if (!site) throw new AppError('SITE_NOT_FOUND', 'That site is no longer in the list. Refresh the sites and pick it again.');
+      return deps.engine.previewPublish(site, AbortSignal.timeout(120_000));
+    },
+
     [IPC.runCancel]: async (runId) => {
       deps.runs.cancel(idArg(runId));
       return true;

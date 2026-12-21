@@ -12,7 +12,7 @@ import { TargetsStore } from '../src/main/targets-store';
 import { IPC } from '../src/shared/ipc';
 import type { RunMessage } from '../src/shared/types';
 import { fakeCipher, quietExtras } from './helpers/fakes';
-import type { EngineEvent } from '../src/shared/types';
+import { PREVIEW_SKIPPED_MAX, type EngineEvent } from '../src/shared/types';
 
 const T = '2026-12-14T10:00:00.000Z';
 const target = { productionUrl: 'https://example.com', keyId: 'wpk_3f9a1c2b7d4e5f60', secret: 'x'.repeat(43) };
@@ -124,6 +124,28 @@ describe('RealEngine with the real @shipcove/engine', () => {
     );
     expect(events).toContainEqual({ type: 'step', step: 'export', status: 'running' });
     expect(events).toContainEqual(expect.objectContaining({ type: 'log', level: 'warn', message: 'Skipped 2 cache files' }));
+  });
+
+  it('previews a publish from the site folder, warnings first, with a capped list of what is left out', async () => {
+    const skipped = [
+      ...Array.from({ length: 250 }, (_, i) => ({ archivePath: `wp-content/cache/${i}.html`, reason: 'cache' })),
+      { archivePath: 'wp-content/uploads/shared', reason: 'it is a link to a folder or file outside the site folder', warn: true },
+    ];
+    const previewPackage = vi.fn(async () => ({
+      files: { count: 2, bytes: 2048, byFolder: [{ folder: 'themes', count: 2, bytes: 2048 }], largest: [{ path: 'wp-content/themes/t/a.css', bytes: 2000 }] },
+      skipped,
+      database: { tables: ['wp_options', 'wp_posts'], sqliteBytes: 8192 },
+      tablePrefix: 'wp_',
+    }));
+    const real = new RealEngine({ ...engine, previewPackage } as unknown as EngineModule);
+    const site = { id: 's', name: 'S', path: '/sites/s', database: 'sqlite' as const, source: 'studio' as const };
+    const out = await real.previewPublish(site);
+    expect(previewPackage).toHaveBeenCalledWith({ sitePath: '/sites/s' });
+    expect(out.files).toMatchObject({ count: 2, bytes: 2048 });
+    expect(out.database).toEqual({ tables: 2, sqliteBytes: 8192 });
+    expect(out.skippedTotal).toBe(251);
+    expect(out.skipped).toHaveLength(PREVIEW_SKIPPED_MAX);
+    expect(out.skipped[0]).toEqual({ path: 'wp-content/uploads/shared', reason: 'it is a link to a folder or file outside the site folder', warn: true });
   });
 
   it('finishes an unfinished job without a package file and reports its id', async () => {

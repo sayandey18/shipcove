@@ -157,6 +157,26 @@ export interface HistoryEntry {
   warnings?: string[];
 }
 
+/** What a publish of a site would send, shown before the person confirms it. */
+export interface PublishPreview {
+  /** Files from wp-content, before compression. */
+  files: {
+    count: number;
+    bytes: number;
+    /** Per folder of wp-content (themes, plugins, uploads …), largest first. */
+    byFolder: Array<{ folder: string; count: number; bytes: number }>;
+    /** The biggest files, largest first. */
+    largest: Array<{ path: string; bytes: number }>;
+  };
+  /** What is left out and why; at most PREVIEW_SKIPPED_MAX entries, the ones worth a warning first. */
+  skipped: Array<{ path: string; reason: string; warn: boolean }>;
+  /** How many entries were left out in all (the list above may be cut short). */
+  skippedTotal: number;
+  database: { tables: number; sqliteBytes: number };
+}
+
+export const PREVIEW_SKIPPED_MAX = 200;
+
 /** Options the user picks at publish time. */
 export interface DeployOptions {
   /** Keep production's users and usermeta tables instead of the Studio site's. */

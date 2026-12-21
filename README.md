@@ -95,6 +95,9 @@ over a signed HTTPS API:
   limits.
 - **A running publish is protected.** The computer is kept from going to sleep
   while a publish or rollback runs, and quitting Shipcove during one asks first.
+- **See what goes before it goes.** The confirm dialog lists how many files
+  and database tables a publish sends, their size, and what is left out and
+  why (a `.deployignore` rule, a development folder, a link outside the site).
 - **Keeps the live site's user accounts** by default, so production passwords
   keep working (can be switched off per publish).
 - **Signed and checked.** Every request is signed with HMAC-SHA256, every file

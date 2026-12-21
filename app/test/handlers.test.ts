@@ -59,6 +59,7 @@ function fakeEngine(over: Partial<EngineAdapter> = {}): EngineAdapter {
     deploy: async () => ({ deploymentId: 'dep1', backupId: 'b1' }),
     listHistory: async () => [],
     rollback: async () => ({ deploymentId: 'rb1' }),
+    previewPublish: async () => ({ files: { count: 0, bytes: 0, byFolder: [], largest: [] }, skipped: [], skippedTotal: 0, database: { tables: 0, sqliteBytes: 0 } }),
     resume: async () => ({ deploymentId: 'dep1' }),
     cancelJob: async (_target, id) => ({ id, kind: 'deploy', status: 'cancelled', createdAt: 'now', backupAvailable: false }),
     ...over,
@@ -110,6 +111,22 @@ describe('IPC handlers', () => {
     const end = await finished();
     expect(end).toMatchObject({ runId: run.runId, outcome: { status: 'succeeded', deploymentId: 'dep1' } });
     expect(deploy.mock.calls[0]![0]).toMatchObject({ site, options: { preserveUsers: true } });
+  });
+
+  it('previews a publish only for sites from the last detection, by id', async () => {
+    const previewPublish = vi.fn<EngineAdapter['previewPublish']>(async () => ({
+      files: { count: 3, bytes: 300, byFolder: [{ folder: 'uploads', count: 3, bytes: 300 }], largest: [] },
+      skipped: [],
+      skippedTotal: 0,
+      database: { tables: 12, sqliteBytes: 4096 },
+    }));
+    const { call } = setup(fakeEngine({ previewPublish }));
+    await expect(call(IPC.publishPreview, 'site-1')).rejects.toMatchObject({ code: 'SITE_NOT_FOUND' });
+    await call(IPC.sitesDetect);
+    await expect(call(IPC.publishPreview, '../etc')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(await call(IPC.publishPreview, 'site-1')).toMatchObject({ files: { count: 3 }, database: { tables: 12 } });
+    // The path comes from main's own list, never from the page.
+    expect(previewPublish.mock.calls[0]![0]).toEqual(site);
   });
 
   it('reports engine failures with code and step, and scrubs the secret', async () => {

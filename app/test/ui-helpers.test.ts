@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } from '../src/renderer/format';
 import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
 import { secretProtection, secureStorageFix } from '../src/shared/platform-copy';
-import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type JobStatus, type RunMessage } from '../src/shared/types';
+import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type JobStatus, type PublishPreview, type RunMessage } from '../src/shared/types';
+import { groupSkipped, previewSummary } from '../src/renderer/preview-text';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
 type WithoutRunId<T> = T extends unknown ? Omit<T, 'runId'> : never;
@@ -89,6 +90,37 @@ describe('wording that depends on the operating system', () => {
   it('tells Linux users how to get secure storage, and adds nothing elsewhere', () => {
     expect(secureStorageFix('linux')).toMatch(/GNOME Keyring or KWallet/);
     expect(secureStorageFix('win32')).toBe('');
+  });
+});
+
+describe('the publish preview text', () => {
+  const preview = (over: Partial<PublishPreview> = {}): PublishPreview => ({
+    files: { count: 1234, bytes: 45.6 * 1024 * 1024, byFolder: [], largest: [] },
+    skipped: [],
+    skippedTotal: 0,
+    database: { tables: 12, sqliteBytes: 0 },
+    ...over,
+  });
+
+  it('says how many files, how big and how many tables', () => {
+    expect(previewSummary(preview())).toBe('1,234 files (46 MB before compression) and 12 database tables');
+    expect(previewSummary(preview({ files: { count: 1, bytes: 10, byFolder: [], largest: [] }, database: { tables: 1, sqliteBytes: 0 } }))).toBe(
+      '1 file (10 B before compression) and 1 database table',
+    );
+  });
+
+  it('groups what is left out by reason, with warnings first', () => {
+    const groups = groupSkipped([
+      { path: 'wp-content/cache/', reason: 'cache', warn: false },
+      { path: 'wp-content/a/.git/', reason: 'development folder', warn: false },
+      { path: 'wp-content/b/node_modules/', reason: 'development folder', warn: false },
+      { path: 'wp-content/uploads/shared', reason: 'link outside the site', warn: true },
+    ]);
+    expect(groups.map((g) => [g.reason, g.paths.length, g.warn])).toEqual([
+      ['link outside the site', 1, true],
+      ['development folder', 2, false],
+      ['cache', 1, false],
+    ]);
   });
 });
 

@@ -121,6 +121,9 @@ function handlersWith(over: Partial<HandlerDeps> = {}) {
       deploy: async () => ({}),
       listHistory: async () => [],
       rollback: async () => ({}),
+      previewPublish: async () => {
+        throw new Error('not used');
+      },
       resume: async () => ({}),
       cancelJob: async () => {
         throw new Error('not used');
