@@ -3,7 +3,7 @@ import { formatBytes, formatDuration, formatElapsed, formatRelative, hostOf } fr
 import { initialRunState, liveSiteChanged, overallProgress, phaseOf, runReducer, type RunState } from '../src/renderer/state/run';
 import { secretProtection, secureStorageFix } from '../src/shared/platform-copy';
 import { canCancelJob, canResumeJob, diskSpaceCheck, LOW_DISK_BYTES, OPEN_JOB_STATUSES, receiverCanKeepData, type JobStatus, type PublishPreview, type RunMessage } from '../src/shared/types';
-import { allowedKeepData } from '../src/renderer/keep-data';
+import { allowedKeepData, publishChoiceOrDefault, rememberedChoice } from '../src/renderer/keep-data';
 import { groupSkipped, previewSummary } from '../src/renderer/preview-text';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
@@ -131,6 +131,18 @@ describe('keeping live data', () => {
     expect(allowedKeepData(['comments', 'orders', 'forms'], ['comments', 'orders'], true)).toEqual(['comments', 'orders']);
     expect(allowedKeepData(['comments', 'orders'], ['comments', 'orders'], false)).toEqual(['comments']);
     expect(allowedKeepData([], ['comments'], true)).toEqual([]);
+  });
+
+  it('starts the publish dialog with the last switches for the target, or the safe defaults', () => {
+    expect(publishChoiceOrDefault(null)).toEqual({ preserveUsers: true, keepData: [] });
+    expect(publishChoiceOrDefault({ preserveUsers: false })).toEqual({ preserveUsers: false, keepData: [] });
+    expect(publishChoiceOrDefault({ preserveUsers: true, keepData: ['comments'] })).toEqual({ preserveUsers: true, keepData: ['comments'] });
+  });
+
+  it('remembers the switches as set, without orders once the users are replaced', () => {
+    expect(rememberedChoice(true, ['comments', 'orders', 'comments'])).toEqual({ preserveUsers: true, keepData: ['comments', 'orders'] });
+    expect(rememberedChoice(false, ['orders', 'forms'])).toEqual({ preserveUsers: false, keepData: ['forms'] });
+    expect(rememberedChoice(false, ['orders'])).toEqual({ preserveUsers: false });
   });
 
   it('knows which Receiver versions can keep it', () => {

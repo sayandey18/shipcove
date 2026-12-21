@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Download, ChevronUp, CircleCheck, Folder, Info, Lock, Plug, Plus, RefreshCw, Rocket, Server, ShieldCheck, TriangleAlert, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
 import { KeepLiveData } from '../components/KeepLiveData';
-import { allowedKeepData } from '../keep-data';
+import { allowedKeepData, publishChoiceOrDefault, rememberedChoice } from '../keep-data';
 import { PublishPreview, usePublishPreview } from '../components/PublishPreview';
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
@@ -11,7 +11,7 @@ import { formatBytes, formatRelative, formatShortDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
 import { BUNDLED_RECEIVER_VERSION, isReceiverOutdated, UPDATE_RECEIVER_STEPS } from '../../shared/receiver';
-import { diskSpaceCheck, KEEP_GROUP_INFO, OPEN_JOB_STATUSES, receiverCanKeepData, type AppErrorPayload, type HistoryEntry, type KeepGroupId, type StudioSite, type TargetPublic } from '../../shared/types';
+import { diskSpaceCheck, KEEP_GROUP_INFO, OPEN_JOB_STATUSES, receiverCanKeepData, type AppErrorPayload, type DeployOptions, type HistoryEntry, type KeepGroupId, type StudioSite, type TargetPublic } from '../../shared/types';
 
 export function PublishScreen() {
   const { info, sites, targets, run, dispatchRun, selectedSiteId, selectedTargetId } = useStore();
@@ -20,13 +20,35 @@ export function PublishScreen() {
   const [error, setError] = useState<AppErrorPayload | null>(null);
   // On by default: replacing production's users would put local (often simple) admin passwords live.
   const [preserveUsers, setPreserveUsers] = useState(true);
-  // Off by default: keeping live data is a choice made for each publish.
+  // Off by default: keeping live data is chosen per target host.
   const [keepData, setKeepData] = useState<KeepGroupId[]>([]);
 
   const siteList = sites.data?.sites ?? [];
   const targetList = targets.data ?? [];
   const site = siteList.find((s) => s.id === selectedSiteId) ?? null;
   const target = targetList.find((t) => t.id === selectedTargetId) ?? null;
+
+  // Start with the choices of the last publish to this target host (the defaults before the first).
+  const targetId = target?.id ?? null;
+  useEffect(() => {
+    let live = true;
+    const apply = (choice: DeployOptions | null) => {
+      if (!live) return;
+      const next = publishChoiceOrDefault(choice);
+      setPreserveUsers(next.preserveUsers);
+      setKeepData(next.keepData);
+    };
+    if (!targetId) {
+      apply(null);
+      return;
+    }
+    getApi()
+      .publishChoices(targetId)
+      .then((r) => apply(r.ok ? r.value : null), () => apply(null));
+    return () => {
+      live = false;
+    };
+  }, [targetId]);
 
   // A publish has the whole screen while it runs and until it is put away.
   // Finishing a publish left unfinished is shown on History, where it was started.
@@ -66,6 +88,12 @@ export function PublishScreen() {
       const started = await call(getApi().startDeploy(site.id, target.id, { preserveUsers, ...(keep.length ? { keepData: keep } : {}) }));
       dispatchRun({ type: 'started', info: started, sourceLabel: site.name, targetLabel: target.productionUrl });
       setConfirming(false);
+      // The next publish to this target host starts with these switches. The
+      // switches as set are kept, including live data this site doesn't have, so
+      // publishing another site there doesn't forget them.
+      void getApi()
+        .rememberPublishChoices(target.id, rememberedChoice(preserveUsers, keepData))
+        .catch(() => undefined);
     } catch (e) {
       setError(errorPayload(e));
     } finally {
@@ -799,6 +827,8 @@ function ConfirmPublish({
   const estimate = preview?.preview ? preview.preview.files.bytes + preview.preview.database.sqliteBytes : undefined;
   const freeBytes = target.lastConnection?.ok ? target.lastConnection.diskFreeBytes : undefined;
   const space = diskSpaceCheck(freeBytes, estimate);
+  // Live data chosen (often remembered from the last publish): wait until the preview says what this site has, so it is never left out by a quick click.
+  const waitingForPreview = keepData.length > 0 && !preview;
   return (
     <Modal
       title="Publish this site to production?"
@@ -809,11 +839,11 @@ function ConfirmPublish({
             Cancel
           </Button>
           {preserveUsers ? (
-            <Button variant="primary" onClick={() => onStart(keepNow)} busy={starting}>
+            <Button variant="primary" onClick={() => onStart(keepNow)} busy={starting} disabled={waitingForPreview}>
               Publish now
             </Button>
           ) : (
-            <Button variant="danger" onClick={() => onStart(keepNow)} busy={starting}>
+            <Button variant="danger" onClick={() => onStart(keepNow)} busy={starting} disabled={waitingForPreview}>
               Publish and replace users
             </Button>
           )}
@@ -856,6 +886,7 @@ function ConfirmPublish({
         pluginVersion={pluginVersion}
         disabled={starting}
       />
+      <p className="mt-2 text-caption text-ink-3">Shipcove remembers these switches for {target.name}, so the next publish there starts the same way.</p>
       <PublishPreview state={preview} />
       <div className="mt-4 space-y-3">
         {!preserveUsers && (

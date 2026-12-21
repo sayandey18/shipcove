@@ -232,13 +232,15 @@ it again. You can add more websites the same way and pick one each time you publ
    needs room for the upload, the unpacked files and a backup of the live
    site, about three times the site's size. Then click
    **Publish to live site** in the panel on the right and read the summary.
-6. In the summary, **Keep production's user accounts** is **on**
-   (recommended). The live site keeps its own logins and passwords, and only
+6. In the summary, **Keep production's user accounts** is **on** for your
+   first publish to a website (recommended). The live site keeps its own logins and passwords, and only
    content, design, plugins and media come from Studio. Every post on the
    Studio site must then be written by a user who also exists on the live site
    (for most sites that is the one admin account). Turn it **off** only if the
    Studio site's logins should replace the live site's logins; the button then
-   reads **Publish and replace users**. Click **Publish now**.
+   reads **Publish and replace users**. Shipcove remembers these switches
+   (and any **Also keep from the live site** switches) for each website, so
+   your next publish there starts the way you left it. Click **Publish now**.
 7. Watch the progress. **Activity log** at the bottom shows each step in detail. **Keep Shipcove open until it says the publish is
    complete.** The live site is only offline for a few seconds near the end.
 

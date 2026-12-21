@@ -173,16 +173,20 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
         await snap('publish-ready');
         await win.getByRole('button', { name: 'Publish to live site' }).click();
         await armOutcome(win, 15 * 60 * 1000);
-        // "Keep production's user accounts" (on by default in the app).
+        // "Keep production's user accounts" (on before the first publish to a
+        // target; after that the app starts with the last publish's switches).
         const dialog = win.getByRole('dialog');
         const keepUsers = dialog.getByRole('switch', { name: "Keep production's user accounts" });
         if ((await keepUsers.getAttribute('aria-checked')) !== String(!!preserveUsers)) await keepUsers.click();
         // "Also keep from the live site": the switches appear once the preview
-        // of the package has loaded.
-        for (const label of keepData) {
-          const keep = dialog.getByRole('switch', { name: KEEP_LABELS[label] ?? label });
-          await keep.waitFor({ timeout: 2 * 60 * 1000 });
-          if ((await keep.getAttribute('aria-checked')) !== 'true') await keep.click();
+        // of the package has loaded. Set every one, since the app remembers them.
+        await dialog.getByRole('status', { name: 'Checking what will be published' }).waitFor({ state: 'detached', timeout: 2 * 60 * 1000 });
+        for (const [group, label] of Object.entries(KEEP_LABELS)) {
+          const keep = dialog.getByRole('switch', { name: label });
+          const want = keepData.includes(group);
+          if (want) await keep.waitFor({ timeout: 2 * 60 * 1000 });
+          else if ((await keep.count()) === 0) continue;
+          if ((await keep.getAttribute('aria-checked')) !== String(want)) await keep.click();
         }
         // Let the switches finish their animation before the screenshot.
         if (keepData.length) await win.waitForTimeout(400);

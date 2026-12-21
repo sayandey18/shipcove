@@ -19,10 +19,12 @@ interface ActiveRun {
  * renderer and reports how they ended. Success is only reported when the
  * engine's promise resolves; anything else is a failure or a cancellation.
  */
-/** Told when a run starts and when it ends (for keeping the computer awake). */
+/** Told when a run starts and when it ends (for keeping the computer awake, and for the desktop notification). */
 export interface RunListener {
   started?: (info: RunStarted) => void;
   ended?: (info: RunStarted) => void;
+  /** After the renderer was told how the run ended. */
+  finished?: (info: RunStarted, outcome: RunOutcome) => void;
 }
 
 export class RunManager {
@@ -113,6 +115,11 @@ export class RunManager {
       this.notify('ended', info);
     }
     this.send({ runId: info.runId, kind: 'finished', outcome });
+    try {
+      this.listener.finished?.(info, outcome);
+    } catch {
+      // A listener's problem must never stop or fail a run.
+    }
   }
 
   private notify(event: 'started' | 'ended', info: RunStarted): void {

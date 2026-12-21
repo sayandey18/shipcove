@@ -115,6 +115,7 @@ AGENTS.md  CLAUDE.md  DESIGN.md     ← you are here
 README.md  CONTRIBUTING.md  LICENSE ← front page, guide for contributors, GPL-2.0-or-later
 brand/                              ← the logo (SVG master) and the script that makes the icons
 .claude/skills/                     ← step-by-step recipes for agents
+.claude/commands/ .claude/agents/  ← Anthropic's review commands and agents (Apache 2.0)
 .github/workflows/ci.yml            ← every push and PR
 .github/workflows/security.yml      ← CodeQL, Semgrep, dependency review, Claude security review
 .github/workflows/release.yml       ← manual release from main
@@ -172,6 +173,16 @@ agent can follow them; Claude Code loads them automatically.
 | `implement-screen` | Build or change UI to match DESIGN.md and the design reference |
 | `run-e2e-locally` | Run the Docker end-to-end suite and read its report |
 | `open-pr` | Run the checks, fill in the PR template and watch CI |
+
+`.claude/` also holds Anthropic's official review and design tools, copied
+unchanged under the Apache License 2.0 ([notices](.claude/THIRD_PARTY_NOTICES.md)):
+the `frontend-design` and `claude-md-improver` skills, the `/code-review`,
+`/review-pr`, `/feature-dev` and `/revise-claude-md` commands in
+`.claude/commands/`, and review agents in `.claude/agents/` (`code-simplifier`,
+`code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`,
+`comment-analyzer`, `type-design-analyzer`, `code-explorer`, `code-architect`).
+Other agents can read them as plain instructions. Where they disagree with this
+file or `DESIGN.md`, Shipcove's rules win.
 
 ## Setup and commands
 

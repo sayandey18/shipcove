@@ -9,7 +9,7 @@ import { IPC } from '../shared/ipc';
 import { KEEP_GROUP_INFO, type ConnectionResult, type DeployOptions, type KeepGroupId, type RunKind, type StudioSite, type TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
-import { sanitizeSelection, type SettingsStore } from './settings-store';
+import { sanitizeSelection, withPublishChoice, type SettingsStore } from './settings-store';
 import type { LoginItem } from './login-item';
 import type { TargetsStore } from './targets-store';
 
@@ -144,6 +144,7 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       if (deps.runs.current()?.targetId === targetId)
         throw new AppError('RUN_IN_PROGRESS', "This target can't be removed while a publish or rollback is running on it.");
       await deps.targets.remove(targetId);
+      await deps.settings.update((s) => ({ ...s, publishChoices: withPublishChoice(s.publishChoices, targetId, null) })).catch(() => undefined);
       return true;
     },
 
@@ -251,6 +252,19 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       if (change.minimizeToTray !== undefined) deps.tray.apply(saved.preferences.minimizeToTray);
       if (change.autoCheckUpdates !== undefined || change.includePrereleases !== undefined) deps.updates.configure(saved.preferences);
       return settingsView();
+    },
+
+    [IPC.settingsPublishChoices]: async (raw) => {
+      const targetId = idArg(raw);
+      return (await deps.settings.get()).publishChoices[targetId] ?? null;
+    },
+
+    [IPC.settingsRememberPublishChoices]: async (rawTarget, rawChoice) => {
+      const targetId = idArg(rawTarget);
+      const choice = deployOptionsArg(rawChoice);
+      await deps.targets.get(targetId); // only for a saved target host
+      await deps.settings.update((s) => ({ ...s, publishChoices: withPublishChoice(s.publishChoices, targetId, choice) }));
+      return true;
     },
 
     [IPC.settingsRememberSelection]: async (raw) => {
