@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerSaveBlocker, safeStorage, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, Tray } from 'electron';
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import { createEngine } from './engine';
 import { toErrorPayload } from './errors';
 import { createHandlers } from './handlers';
 import { RunManager } from './run-manager';
+import { runNotice, shouldNotify } from './run-notice';
 import { quitPrompt, RunGuard } from './run-guard';
 import { migrateLegacyUserData } from './legacy-migration';
 import { hardenApp, isTrustedSender } from './security';
@@ -17,7 +18,7 @@ import { detectUpdateSupport } from './update-support';
 import { UpdateService } from './updater';
 import { createUpdaterBackend } from './updater-backend';
 import { IPC, RUN_CHANNEL, UPDATE_CHANNEL, type WindowTheme } from '../shared/ipc';
-import type { IpcResult, RunMessage } from '../shared/types';
+import type { IpcResult, RunMessage, RunOutcome, RunStarted } from '../shared/types';
 
 const RENDERER_INDEX = path.join(__dirname, '..', 'renderer', 'index.html');
 const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.cjs');
@@ -52,6 +53,10 @@ const TITLE_BAR = {
 } as const;
 const TITLE_BAR_HEIGHT = 40;
 const isMac = process.platform === 'darwin';
+/** Matches appId in installer/electron-builder.yml; Windows shows notifications only for an app with this id. */
+const APP_USER_MODEL_ID = 'io.github.sayandey18.shipcove';
+/** The last desktop notification, kept so its click handler isn't garbage collected. */
+let lastNotice: Notification | null = null;
 
 function setWindowTheme(theme: WindowTheme): void {
   nativeTheme.themeSource = theme;
@@ -173,6 +178,8 @@ void app.whenReady().then(() =>
 );
 
 async function start(): Promise<void> {
+  // Windows needs the app's id before it shows a notification; unpackaged runs use the Electron binary's path.
+  if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? APP_USER_MODEL_ID : process.execPath);
   const userData = app.getPath('userData');
   const toPage = (channel: string, payload: unknown) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
@@ -186,6 +193,9 @@ async function start(): Promise<void> {
   const runs: RunManager = new RunManager(send, {
     started: () => guard?.runStarted(),
     ended: () => guard?.runEnded(),
+    finished: (info, outcome) => {
+      notifyRunEnded(info, outcome).catch((e: unknown) => console.warn(`Could not show the notification: ${String(e)}`));
+    },
   });
   guard = new RunGuard({
     current: () => runs.current(),
@@ -224,6 +234,27 @@ async function start(): Promise<void> {
     log: (line) => console.warn(line),
   });
   const settings = new SettingsStore(path.join(userData, 'settings.json'));
+  const targets = new TargetsStore(path.join(userData, 'targets.json'), safeStorage);
+
+  /** Tells someone who isn't looking at Shipcove (window hidden in the tray, minimised or behind another) that a run ended. */
+  async function notifyRunEnded(info: RunStarted, outcome: RunOutcome): Promise<void> {
+    const win = mainWindow;
+    const windowInFront = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused();
+    const enabled = (await settings.get()).preferences.notifyWhenDone;
+    if (!shouldNotify({ enabled, supported: Notification.isSupported(), windowInFront })) return;
+    const name = await targets.get(info.targetId).then(
+      (t) => t.name,
+      () => undefined,
+    );
+    const notice = runNotice(info, outcome, name);
+    if (!notice) return;
+    const shown = new Notification({ title: notice.title, body: notice.body, ...(isMac ? {} : { icon: WINDOW_ICON }) });
+    shown.on('click', showWindow);
+    // One at a time: a newer run's notice replaces the last one.
+    lastNotice?.close();
+    shown.show();
+    lastNotice = shown;
+  }
 
   const support = detectUpdateSupport({
     platform: process.platform,
@@ -276,7 +307,7 @@ async function start(): Promise<void> {
 
   const handlers = createHandlers({
     engine: createEngine(),
-    targets: new TargetsStore(path.join(userData, 'targets.json'), safeStorage),
+    targets,
     settings,
     runs,
     appVersion: app.getVersion(),
