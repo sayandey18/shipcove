@@ -7,6 +7,7 @@ import { ConnectionBadge } from './PublishScreen';
 import { formatBytes, formatShortDateTime } from '../format';
 import { useStore, type TargetsIntent } from '../state/store';
 import { secretProtection, secureStorageFix } from '../../shared/platform-copy';
+import { BUNDLED_RECEIVER_VERSION, isReceiverOutdated, UPDATE_RECEIVER_STEPS } from '../../shared/receiver';
 import { hasErrors, liveTargetErrors, parseConnectionString, validateTargetInput, type FieldErrors } from '../../shared/validation';
 import type { AppErrorPayload, TargetInput, TargetPublic } from '../../shared/types';
 
@@ -128,6 +129,8 @@ export function TargetsScreen() {
                 runBusy={busyTargetId === t.id}
                 error={rowError?.id === t.id ? rowError.error : null}
                 onTest={() => void test(t)}
+                onSavePlugin={() => void plugin.save()}
+                savingPlugin={plugin.busy}
                 onEdit={() => setEditing({ mode: 'edit', target: t })}
                 onRemove={() => {
                   if (preferences.confirmRemovals) {
@@ -194,6 +197,8 @@ function TargetCard({
   onTest,
   onEdit,
   onRemove,
+  onSavePlugin,
+  savingPlugin,
 }: {
   target: TargetPublic;
   testing: boolean;
@@ -204,6 +209,8 @@ function TargetCard({
   onTest: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  onSavePlugin: () => void;
+  savingPlugin: boolean;
 }) {
   const c = t.lastConnection;
   let meta: React.ReactNode;
@@ -252,6 +259,20 @@ function TargetCard({
         </div>
       </div>
       <p className="mt-2 pl-14 text-small text-ink-2">{meta}</p>
+      {c?.ok && c.pluginVersion && isReceiverOutdated(c.pluginVersion) && (
+        <Alert
+          tone="warning"
+          title={`Receiver plugin ${c.pluginVersion} on this site is out of date`}
+          className="mt-3 rounded-lg"
+          actions={
+            <Button icon={Download} onClick={onSavePlugin} busy={savingPlugin}>
+              Save plugin ZIP…
+            </Button>
+          }
+        >
+          This app comes with version {BUNDLED_RECEIVER_VERSION}. {UPDATE_RECEIVER_STEPS}
+        </Alert>
+      )}
       {error && (
         <Alert tone="danger" icon={TriangleAlert} title="Connection test failed" code={error.code} className="mt-3 rounded-lg">
           <p>{error.message}</p>

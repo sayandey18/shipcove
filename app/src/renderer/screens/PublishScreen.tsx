@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Folder, Info, Lock, Plug, Plus, RefreshCw, Rocket, Server, ShieldCheck, TriangleAlert, Undo2, Users, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Download, ChevronUp, CircleCheck, Folder, Info, Lock, Plug, Plus, RefreshCw, Rocket, Server, ShieldCheck, TriangleAlert, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
@@ -7,6 +7,7 @@ import { useSavePlugin } from '../components/useSavePlugin';
 import { formatRelative, formatShortDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
+import { BUNDLED_RECEIVER_VERSION, isReceiverOutdated, UPDATE_RECEIVER_STEPS } from '../../shared/receiver';
 import { OPEN_JOB_STATUSES, type AppErrorPayload, type HistoryEntry, type StudioSite, type TargetPublic } from '../../shared/types';
 
 export function PublishScreen() {
@@ -415,6 +416,7 @@ function ChecksCard({ site, target }: { site: StudioSite | null; target: TargetP
   const { info, run, refreshTargets, openTargetForm } = useStore();
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<AppErrorPayload | null>(null);
+  const plugin = useSavePlugin();
   const running = isRunActive(run.current);
   const conn = target.lastConnection;
 
@@ -461,7 +463,20 @@ function ChecksCard({ site, target }: { site: StudioSite | null; target: TargetP
   ];
 
   if (conn?.ok && conn.pluginVersion) {
-    rows.push({ key: 'plugin', state: 'pass', text: `Receiver plugin ${conn.pluginVersion} answered`, meta: 'On the server' });
+    rows.push(
+      isReceiverOutdated(conn.pluginVersion)
+        ? {
+            key: 'plugin',
+            state: 'note',
+            text: `Receiver plugin ${conn.pluginVersion} is older than ${BUNDLED_RECEIVER_VERSION}, which comes with this app`,
+            action: (
+              <Button variant="link" size="sm" icon={Download} busy={plugin.busy} onClick={() => void plugin.save()}>
+                Save plugin ZIP
+              </Button>
+            ),
+          }
+        : { key: 'plugin', state: 'pass', text: `Receiver plugin ${conn.pluginVersion} answered`, meta: 'On the server' },
+    );
   }
   if (conn?.ok && (conn.wpVersion || conn.phpVersion)) {
     const parts = [conn.wpVersion && `WordPress ${conn.wpVersion}`, conn.phpVersion && `PHP ${conn.phpVersion}`].filter(Boolean).join(' and ');
@@ -509,6 +524,16 @@ function ChecksCard({ site, target }: { site: StudioSite | null; target: TargetP
         <div className="mt-2 mb-2">
           <ErrorBox error={testError} title="Connection test failed" />
         </div>
+      )}
+      {plugin.error && (
+        <div className="mt-2 mb-2">
+          <ErrorBox error={plugin.error} title="Couldn't save the plugin ZIP" />
+        </div>
+      )}
+      {plugin.saved && (
+        <p className="mt-1 mb-2 px-1 text-small text-ink-2">
+          Saved to <span className="font-mono break-all">{plugin.saved}</span>. {UPDATE_RECEIVER_STEPS}
+        </p>
       )}
     </Card>
   );
