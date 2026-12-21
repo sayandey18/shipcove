@@ -5,6 +5,8 @@
  * (see src/main/targets-store.ts) and never cross the IPC bridge after save.
  */
 
+import { compareVersions } from './receiver';
+
 export type DatabaseKind = 'sqlite' | 'mysql' | 'unknown';
 
 /** A WordPress Studio site found on this machine (or added by path). */
@@ -198,10 +200,8 @@ export const KEEP_DATA_MIN_RECEIVER = '1.2.0';
 
 /** Whether a Receiver plugin version can keep live data. Unknown versions get the benefit of the doubt: the engine checks for sure. */
 export function receiverCanKeepData(version: string | undefined): boolean {
-  const m = version ? /^(\d+)\.(\d+)/.exec(version) : null;
-  if (!m) return true;
-  const [major, minor] = [Number(m[1]), Number(m[2])];
-  return major > 1 || (major === 1 && minor >= 2);
+  const order = version ? compareVersions(version, KEEP_DATA_MIN_RECEIVER) : null;
+  return order === null || order >= 0;
 }
 
 /** Options the user picks at publish time. */
