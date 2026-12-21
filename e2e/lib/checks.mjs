@@ -249,6 +249,9 @@ export async function runChecks(ctx, checks) {
   // ------------------------------------- deploy keeping production's users
   // The app's default: production's users and passwords stay as they are.
   await keepUsersScenario(ctx, check);
+
+  // ------------------------------- deploy keeping production's comments
+  await keepCommentsScenario(ctx, check);
 }
 
 const userKey = (u) => `${u.id}|${u.login}|${u.email}|${[...u.roles].sort().join(',')}|${u.pass_sha}`;
@@ -286,4 +289,54 @@ async function keepUsersScenario(ctx, check) {
   }
   const rolled = ctx.snapshot('target-after-keep-users-rollback');
   check('keep users: rollback restores production content and accounts', sameJson(postSet(rolled), postSet(start)) && sameJson(rolled.users.map(userKey).sort(), start.users.map(userKey).sort()));
+}
+
+const commentKey = (c) => `${c.id}|${c.author}|${c.content}`;
+
+// "Also keep from the live site: Comments". Comments left on production stay
+// as they are, the Studio site's comments are not published, and a comment
+// whose post is not in the published site is kept with a warning.
+async function keepCommentsScenario(ctx, check) {
+  const { engine, credentials, sourceUrl, targetUrl, caFile } = ctx;
+  ctx.addComment('Production-only post', 'Live visitor', 'marker-live-comment');
+  const start = ctx.listComments();
+  const startPosts = postSet(ctx.snapshot('target-before-keep-comments'));
+  let res;
+  try {
+    res = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, preserveUsers: true, keepData: ['comments'] });
+    check('keep comments: deploy reports success', res.ok === true, res.summary || '');
+  } catch (err) {
+    check('keep comments: deploy reports success', false, String(err.message || err));
+    return;
+  }
+  const after = ctx.listComments();
+  check('keep comments: production comments unchanged', sameJson(after.map(commentKey), start.map(commentKey)), after.map((c) => c.author).join(', '));
+  const live = after.find((c) => c.content === 'marker-live-comment');
+  check('keep comments: live visitor comment kept', !!live);
+  if (live && live.post_title === null) {
+    // Its post was production-only, so the published site has no post with
+    // that ID. The engine reports the receiver's warning (the app shows it in
+    // its log, which this check does not read).
+    if (Array.isArray(res.warnings)) {
+      check('keep comments: warns about comments whose post is not published', res.warnings.some((w) => /Kept from the live site: \d+ comment/.test(w)), res.warnings.join(' | '));
+    }
+  } else if (live) {
+    // A different Studio post took that ID: the comment shows with it, its
+    // comment count includes the comment, and the publish warns about it.
+    check('keep comments: post comment count recounted', live.post_count >= 1, `${live.post_title}: ${live.post_count}`);
+    if (Array.isArray(res.warnings)) {
+      check('keep comments: warns about comments that now show with a different post', res.warnings.some((w) => /Kept from the live site: \d+ comment\(s\) on live posts/.test(w)), res.warnings.join(' | '));
+    }
+  }
+  const page = httpsGet(`${targetUrl}/about-studio-source/`, caFile);
+  check('keep comments: published site serves', page.status === 200 && page.body.includes('marker-from-studio'), `HTTP ${page.status}`);
+
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: res });
+    check('keep comments: rollback reports success', rb.ok === true, rb.summary || '');
+  } catch (err) {
+    check('keep comments: rollback reports success', false, String(err.message || err));
+    return;
+  }
+  check('keep comments: rollback restores production posts and comments', sameJson(postSet(ctx.snapshot('target-after-keep-comments-rollback')), startPosts) && sameJson(ctx.listComments().map(commentKey), start.map(commentKey)));
 }

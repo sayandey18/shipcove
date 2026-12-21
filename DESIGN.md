@@ -245,8 +245,15 @@ smoke test saves the rest (see [Changing the design](#changing-the-design)).
   folder, any left-out item worth a warning (a link outside the site) in
   warning ink, and "Show what is left out (n)", which lists the rest grouped by
   reason. If it can't be worked out it shows an `ErrorBox`, but never blocks
-  the publish. Then a danger callout when users will be replaced. The confirm
-  button says what will happen ("Publish now", "Publish and replace users").
+  the publish. Then **Also keep from the live site** (`KeepLiveData`): one
+  small switch per kind of live data the site has tables for (Comments,
+  WooCommerce orders, Form entries), all off by default, each with a one-line
+  help text. Orders are disabled while users are replaced, with the reason
+  under the switch; with a Receiver older than 1.2.0 the switches are replaced
+  by a note naming the version needed. When anything is kept, an info callout
+  says so ("Production keeps its own comments"). Then a danger callout when
+  users will be replaced. The confirm button says what will happen ("Publish
+  now", "Publish and replace users").
 
 ### Publishing, result, cancel
 

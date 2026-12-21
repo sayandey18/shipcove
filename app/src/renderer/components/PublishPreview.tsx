@@ -12,16 +12,15 @@ function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/**
- * The "What will be published" part of the confirm dialog: worked out on this
- * computer when the dialog opens, from the same file rules the package uses.
- * It informs; it never blocks the publish (a real problem stops the publish
- * itself, with the same message).
- */
-export function PublishPreview({ siteId }: { siteId: string }) {
-  const [state, setState] = useState<{ siteId: string; preview: Preview | null; error: AppErrorPayload | null } | null>(null);
-  const [showSkipped, setShowSkipped] = useState(false);
+export interface PreviewState {
+  siteId: string;
+  preview: Preview | null;
+  error: AppErrorPayload | null;
+}
 
+/** Works out what publishing the site would send, once per site, for the confirm dialog. Null while it loads. */
+export function usePublishPreview(siteId: string): PreviewState | null {
+  const [state, setState] = useState<PreviewState | null>(null);
   useEffect(() => {
     let cancelled = false;
     call(getApi().previewPublish(siteId)).then(
@@ -32,8 +31,17 @@ export function PublishPreview({ siteId }: { siteId: string }) {
       cancelled = true;
     };
   }, [siteId]);
+  return state?.siteId === siteId ? state : null;
+}
 
-  const current = state?.siteId === siteId ? state : null;
+/**
+ * The "What will be published" part of the confirm dialog: worked out on this
+ * computer when the dialog opens, from the same file rules the package uses.
+ * It informs; it never blocks the publish (a real problem stops the publish
+ * itself, with the same message).
+ */
+export function PublishPreview({ state: current }: { state: PreviewState | null }) {
+  const [showSkipped, setShowSkipped] = useState(false);
 
   return (
     <section aria-label="What will be published" className="mt-5 rounded-lg border border-line px-4 py-3">

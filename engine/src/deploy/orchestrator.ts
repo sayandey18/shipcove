@@ -42,6 +42,12 @@ export interface DeployOptions extends ConnectOptions {
   build?: Omit<BuildPackageOptions, 'site' | 'bus' | 'signal' | 'limits' | 'maxSqlStatementBytes'>;
   /** Keep the production users and usermeta tables (PROTOCOL.md §6.4). Default false. */
   preserveUsers?: boolean;
+  /**
+   * Tables (names without the prefix) to keep from production instead of the
+   * package's, such as `keepTablesFor(['comments'])` (PROTOCOL.md §6.6). Needs
+   * Shipcove Receiver 1.2.0 or newer.
+   */
+  keepTables?: string[];
   /** Keep the built package on disk after the deployment. Default false. */
   keepPackage?: boolean;
   /** Called with the deployment id as soon as the server has created it. */
@@ -110,6 +116,26 @@ export function checkServerStatus(status: ServerStatus): void {
   }
 }
 
+/**
+ * Refuses keepTables before anything is built when the plugin can't honour it
+ * (an older plugin would quietly replace the tables) or when it names tables
+ * that point at user accounts without keeping the users.
+ */
+export function checkKeepTables(keepTables: readonly string[], preserveUsers: boolean, status: Pick<ServerStatus, 'capabilities' | 'pluginVersion'>): void {
+  if (keepTables.length === 0) return;
+  if (!status.capabilities.includes('keep-tables')) {
+    throw new ShipcoveError(
+      'PROTOCOL_MISMATCH',
+      `Keeping comments, orders or form entries from the live site needs Shipcove Receiver 1.2.0 or newer; this site has ${status.pluginVersion}. Update the plugin, or publish without keeping them.`,
+    );
+  }
+  if (!preserveUsers && keepTables.some((t) => NEEDS_USERS.has(t))) {
+    throw new ShipcoveError('CONFIG_INVALID', "Keeping orders from the live site also needs \"Keep production's user accounts\", because orders point at customer accounts.");
+  }
+}
+
+const NEEDS_USERS = new Set(['wc_orders', 'wc_customer_lookup', 'woocommerce_payment_tokens']);
+
 export function limitsFromStatus(status: ServerStatus): PackageLimits {
   return {
     maxPackageBytes: status.limits.maxPackageBytes || DEFAULT_LIMITS.maxPackageBytes,
@@ -145,6 +171,8 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
     );
   }
   if (status.maintenance) bus.log('warn', 'The site is currently in maintenance mode.', 'connect');
+  const keepTables = options.keepTables ?? [];
+  checkKeepTables(keepTables, options.preserveUsers ?? false, status);
   const limits = limitsFromStatus(status);
 
   // 1. The package.
@@ -194,7 +222,12 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
     // 2. Create the deployment.
     bus.phase('init', 'start', 'Creating the deployment on the server');
     const created = await client.createDeployment(
-      { manifest, totalSize: bytes, sha256, options: { preserveUsers: options.preserveUsers ?? false } },
+      {
+        manifest,
+        totalSize: bytes,
+        sha256,
+        options: { preserveUsers: options.preserveUsers ?? false, ...(keepTables.length ? { keepTables } : {}) },
+      },
       signal,
     );
     deploymentId = created.id;

@@ -59,7 +59,7 @@ function fakeEngine(over: Partial<EngineAdapter> = {}): EngineAdapter {
     deploy: async () => ({ deploymentId: 'dep1', backupId: 'b1' }),
     listHistory: async () => [],
     rollback: async () => ({ deploymentId: 'rb1' }),
-    previewPublish: async () => ({ files: { count: 0, bytes: 0, byFolder: [], largest: [] }, skipped: [], skippedTotal: 0, database: { tables: 0, sqliteBytes: 0 } }),
+    previewPublish: async () => ({ files: { count: 0, bytes: 0, byFolder: [], largest: [] }, skipped: [], skippedTotal: 0, database: { tables: 0, sqliteBytes: 0 }, keepGroups: [] }),
     ...over,
   };
 }
@@ -117,6 +117,7 @@ describe('IPC handlers', () => {
       skipped: [],
       skippedTotal: 0,
       database: { tables: 12, sqliteBytes: 4096 },
+      keepGroups: [],
     }));
     const { call } = setup(fakeEngine({ previewPublish }));
     await expect(call(IPC.publishPreview, 'site-1')).rejects.toMatchObject({ code: 'SITE_NOT_FOUND' });
@@ -125,6 +126,21 @@ describe('IPC handlers', () => {
     expect(await call(IPC.publishPreview, 'site-1')).toMatchObject({ files: { count: 3 }, database: { tables: 12 } });
     // The path comes from main's own list, never from the page.
     expect(previewPublish.mock.calls[0]![0]).toEqual(site);
+  });
+
+  it('passes the live data to keep on to the engine, and refuses what it cannot keep', async () => {
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: 'dep1' }));
+    const { call, finished } = setup(fakeEngine({ deploy }));
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.sitesDetect);
+    for (const bad of [{ keepData: 'comments' }, { keepData: ['comments', 'posts'] }, { keepData: [1] }, { keepData: ['comments', 'comments', 'forms', 'orders'] }]) {
+      await expect(call(IPC.deployStart, 'site-1', t.id, { preserveUsers: true, ...bad })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    }
+    // Orders point at customer accounts, so they need the live users kept.
+    await expect(call(IPC.deployStart, 'site-1', t.id, { preserveUsers: false, keepData: ['orders'] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await call(IPC.deployStart, 'site-1', t.id, { preserveUsers: true, keepData: ['comments', 'orders', 'comments'] });
+    await finished();
+    expect(deploy.mock.calls[0]![0].options).toEqual({ preserveUsers: true, keepData: ['comments', 'orders'] });
   });
 
   it('reports engine failures with code and step, and scrubs the secret', async () => {

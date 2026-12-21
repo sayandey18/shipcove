@@ -115,7 +115,7 @@ export class ShipcoveClient {
   }
 
   async createDeployment(
-    body: { manifest: PackageManifest; totalSize: number; sha256: string; options: { preserveUsers: boolean } },
+    body: { manifest: PackageManifest; totalSize: number; sha256: string; options: { preserveUsers: boolean; keepTables?: string[] } },
     signal?: AbortSignal,
   ): Promise<CreateDeploymentResponse> {
     return (await this.request<CreateDeploymentResponse>('POST', '/deployments', { json: body, signal, retry: 'never' }))

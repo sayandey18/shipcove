@@ -100,7 +100,7 @@ export interface Job {
   missingChunks?: number[];
   sourceUrl?: string;
   targetUrl?: string;
-  options?: { preserveUsers?: boolean };
+  options?: { preserveUsers?: boolean; keepTables?: string[] };
   error?: string | null;
   reverted?: boolean;
   untouched?: boolean;

@@ -154,14 +154,43 @@ export interface PublishPreview {
   /** How many entries were left out in all (the list above may be cut short). */
   skippedTotal: number;
   database: { tables: number; sqliteBytes: number };
+  /** What this site has that a publish can keep from the live site instead (comments, orders, form entries). */
+  keepGroups: KeepGroupId[];
 }
 
 export const PREVIEW_SKIPPED_MAX = 200;
+
+/** Data a publish can keep from the live site, by group (PROTOCOL.md §6.6). */
+export type KeepGroupId = 'comments' | 'orders' | 'forms';
+
+export const KEEP_GROUP_INFO: Record<KeepGroupId, { label: string; noun: string; help: string; needsUsers: boolean }> = {
+  comments: { label: 'Comments', noun: 'comments', help: 'Comments and replies people left on the live site.', needsUsers: false },
+  orders: {
+    label: 'WooCommerce orders',
+    noun: 'WooCommerce orders',
+    help: 'Orders, customers, downloads and saved payment methods. Needs the live user accounts kept too.',
+    needsUsers: true,
+  },
+  forms: { label: 'Form entries', noun: 'form entries', help: 'Gravity Forms, Formidable and WPForms entries.', needsUsers: false },
+};
+
+/** The Receiver plugin version that can keep live data. */
+export const KEEP_DATA_MIN_RECEIVER = '1.2.0';
+
+/** Whether a Receiver plugin version can keep live data. Unknown versions get the benefit of the doubt: the engine checks for sure. */
+export function receiverCanKeepData(version: string | undefined): boolean {
+  const m = version ? /^(\d+)\.(\d+)/.exec(version) : null;
+  if (!m) return true;
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > 1 || (major === 1 && minor >= 2);
+}
 
 /** Options the user picks at publish time. */
 export interface DeployOptions {
   /** Keep production's users and usermeta tables instead of the Studio site's. */
   preserveUsers: boolean;
+  /** Keep these from the live site instead of the Studio site's. Orders need preserveUsers. */
+  keepData?: KeepGroupId[];
 }
 
 export interface EngineStatus {

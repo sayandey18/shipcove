@@ -41,8 +41,25 @@ should work in theory. It is updated with each release.
 ## Product limits
 
 - **Publishing replaces production.** Content created on production after the
-  last publish (orders, comments, form entries, new users) is overwritten. There
-  is no merge or selective sync.
+  last publish is overwritten, unless you keep it: production's users are kept
+  by default, and comments, WooCommerce orders and form entries (Gravity Forms,
+  Formidable, WPForms) can be kept per publish under *Also keep from the live
+  site*. Kept data stays exactly as it is on production; it is never merged
+  with Studio's. Anything else made on production (posts, pages, products,
+  settings, other plugins' tables) is replaced. There is no row-by-row merge.
+- **Kept data can point at things that are no longer there.** A kept comment on
+  a post that only existed on production, or a kept order for a product that is
+  not in Studio, stays in the database but WordPress won't show it with any
+  post or product. If the Studio site has a different post with the same ID,
+  the comment shows with that post instead. The publish log warns with a count
+  in each case. Posts are matched by ID, so keep comments when the Studio site
+  started as a copy of the live site.
+  WooCommerce orders can be kept only with High-Performance Order Storage on
+  and compatibility sync off, and only while production keeps its users;
+  otherwise the publish is refused before anything changes. Only the
+  WooCommerce, Gravity Forms, Formidable and WPForms table names Shipcove
+  knows are kept; add-ons that store order or entry data in tables of their
+  own are replaced.
 - **Production keeps its own users by default.** With *Keep production's user
   accounts* on, posts keep the author IDs they have in Studio, so those authors
   must already exist on production; otherwise those posts end up without an

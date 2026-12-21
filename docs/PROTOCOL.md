@@ -157,7 +157,7 @@ All paths below are relative to the namespace root `/shipcove/v1`.
   "diskFreeBytes": 123456789,
   "activeJob": null,
   "maintenance": false,
-  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks"],
+  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables"],
   "problems": []
 }
 ```
@@ -188,6 +188,17 @@ Request:
   (compared after parsing). The server never trusts either without validation.
 - `options.preserveUsers` (default `false`): keep the production `users` and
   `usermeta` tables instead of the package's. See §6.4.
+- `options.keepTables` (default none; plugin 1.2.0, capability `keep-tables`):
+  a list of table names **without** the prefix, like `["comments", "commentmeta"]`,
+  whose production copy is kept instead of the package's. See §6.6. At most 64
+  names of `[a-z0-9_]{1,56}`; the core content tables (`options`, `posts`,
+  `postmeta`, `terms`, `termmeta`, `term_taxonomy`, `term_relationships`,
+  `links`, `users`, `usermeta`) and the plugin's own tables are refused with
+  `400 shipcove_bad_request`, and so are `wc_orders`, `wc_customer_lookup` or
+  `woocommerce_payment_tokens` without `preserveUsers`. Keeping `wc_orders` when
+  production's WooCommerce does not store orders only in its own tables answers
+  `409 shipcove_keep_unsupported` with the reason. A client must check the
+  capability first: an older plugin ignores the option.
 
 Response `201`:
 
@@ -554,6 +565,36 @@ does not contain are left in place (logged). On a rollback they are removed (see
 
 ---
 
+### 6.6 Tables kept from production
+
+With `options.keepTables`, `db_prepare` drops the package's copy of each named
+table that production has, so the swap leaves production's table in place
+(§6.5): rows added on the live site (comments, orders, form entries) survive
+the deployment, with their IDs, and so do rows added while the deployment runs,
+up to the swap. A named table production does not have comes from the package
+as usual. There is no merging: the package's rows in a kept table are dropped.
+
+Kept rows that point at another table by ID only match if the package has the
+same IDs. Just before the `RENAME` in `swap` (the site is in maintenance then):
+
+- `wc_orders`: WooCommerce reserves each order's ID with a `shop_order_placehold`
+  row in `posts`. Production's placeholders are copied into the incoming
+  `posts` and its `AUTO_INCREMENT` is raised past the highest order ID, so new
+  posts and orders never share an ID. If a live order's ID is already used by a
+  post in the package, the job fails in `db_prepare` (production untouched), and
+  the check is repeated here.
+- `comments`: each incoming post's `comment_count` is recounted from the kept,
+  approved comments.
+- Kept comments, Gravity Forms, Formidable and WPForms entries, and order items,
+  that point at a post, form or product the published site does not have are
+  counted and reported in `warnings`; the job still completes. So are kept
+  comments and WPForms entries whose post ID exists in both but is a different
+  post in the package (another `post_type` or `post_name`): WordPress shows
+  them with the package's post.
+
+The backup is taken as for any deployment and includes the kept tables, so a
+rollback restores them as they were at the backup.
+
 ## 7. Backups, retention and cleanup
 
 Before `swap`, the server dumps every production table with the production prefix
@@ -631,6 +672,9 @@ replaces them, and a package's `plugins/wpship-receiver/` and
 
 ## Changelog
 
+- **v1, revision 4** (2026-12-21), additive: `options.keepTables` on
+  `POST /deployments`, the `keep-tables` capability and
+  `409 shipcove_keep_unsupported` (§3.2, §6.6). Plugin 1.2.0.
 - **v1, revision 3** (2026-12-18), no wire changes: renamed from WPShip to
   Shipcove (namespace, headers, connection prefix, error codes); the old names
   are still accepted (§8). The test vector in §2 now uses `/shipcove/v1`.

@@ -1,14 +1,16 @@
 import { useEffect, useId, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Folder, Info, Lock, Plug, Plus, RefreshCw, Rocket, Server, ShieldCheck, TriangleAlert, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
-import { PublishPreview } from '../components/PublishPreview';
+import { KeepLiveData } from '../components/KeepLiveData';
+import { allowedKeepData } from '../keep-data';
+import { PublishPreview, usePublishPreview } from '../components/PublishPreview';
 import { RunPanel } from '../components/RunPanel';
 import { Badge, Button, Callout, Card, ErrorBox, IconTile, KeyValue, Modal, PageHeader, PickMenu, Switch, Tooltip, type PickItem } from '../components/ui';
 import { useSavePlugin } from '../components/useSavePlugin';
 import { formatRelative, formatShortDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
-import type { AppErrorPayload, HistoryEntry, StudioSite, TargetPublic } from '../../shared/types';
+import { KEEP_GROUP_INFO, receiverCanKeepData, type AppErrorPayload, type HistoryEntry, type KeepGroupId, type StudioSite, type TargetPublic } from '../../shared/types';
 
 export function PublishScreen() {
   const { info, sites, targets, run, dispatchRun, selectedSiteId, selectedTargetId } = useStore();
@@ -17,6 +19,8 @@ export function PublishScreen() {
   const [error, setError] = useState<AppErrorPayload | null>(null);
   // On by default: replacing production's users would put local (often simple) admin passwords live.
   const [preserveUsers, setPreserveUsers] = useState(true);
+  // Off by default: keeping live data is a choice made for each publish.
+  const [keepData, setKeepData] = useState<KeepGroupId[]>([]);
 
   const siteList = sites.data?.sites ?? [];
   const targetList = targets.data ?? [];
@@ -40,22 +44,24 @@ export function PublishScreen() {
             target={target}
             preserveUsers={preserveUsers}
             setPreserveUsers={setPreserveUsers}
+            keepData={keepData}
+            setKeepData={setKeepData}
             starting={starting}
             error={error}
             onClose={() => !starting && setConfirming(false)}
-            onStart={() => void start()}
+            onStart={(keep) => void start(keep)}
           />
         )}
       </>
     );
   }
 
-  async function start() {
+  async function start(keep: KeepGroupId[]) {
     if (!site || !target) return;
     setStarting(true);
     setError(null);
     try {
-      const started = await call(getApi().startDeploy(site.id, target.id, { preserveUsers }));
+      const started = await call(getApi().startDeploy(site.id, target.id, { preserveUsers, ...(keep.length ? { keepData: keep } : {}) }));
       dispatchRun({ type: 'started', info: started, sourceLabel: site.name, targetLabel: target.productionUrl });
       setConfirming(false);
     } catch (e) {
@@ -88,10 +94,12 @@ export function PublishScreen() {
           target={target}
           preserveUsers={preserveUsers}
           setPreserveUsers={setPreserveUsers}
+          keepData={keepData}
+          setKeepData={setKeepData}
           starting={starting}
           error={error}
           onClose={() => !starting && setConfirming(false)}
-          onStart={() => void start()}
+          onStart={(keep) => void start(keep)}
         />
       )}
     </div>
@@ -714,6 +722,8 @@ function ConfirmPublish({
   target,
   preserveUsers,
   setPreserveUsers,
+  keepData,
+  setKeepData,
   starting,
   error,
   onClose,
@@ -723,12 +733,20 @@ function ConfirmPublish({
   target: TargetPublic;
   preserveUsers: boolean;
   setPreserveUsers: (v: boolean) => void;
+  keepData: KeepGroupId[];
+  setKeepData: (v: KeepGroupId[]) => void;
   starting: boolean;
   error: AppErrorPayload | null;
   onClose: () => void;
-  onStart: () => void;
+  onStart: (keep: KeepGroupId[]) => void;
 }) {
   const keepId = useId();
+  const preview = usePublishPreview(site.id);
+  const available = preview?.preview?.keepGroups ?? [];
+  // Only what this site has, and orders only while the users are kept.
+  const keep = allowedKeepData(keepData, available, preserveUsers);
+  const pluginVersion = target.lastConnection?.ok ? target.lastConnection.pluginVersion : undefined;
+  const keepNow = receiverCanKeepData(pluginVersion) ? keep : [];
   return (
     <Modal
       title="Publish this site to production?"
@@ -739,11 +757,11 @@ function ConfirmPublish({
             Cancel
           </Button>
           {preserveUsers ? (
-            <Button variant="primary" onClick={onStart} busy={starting}>
+            <Button variant="primary" onClick={() => onStart(keepNow)} busy={starting}>
               Publish now
             </Button>
           ) : (
-            <Button variant="danger" onClick={onStart} busy={starting}>
+            <Button variant="danger" onClick={() => onStart(keepNow)} busy={starting}>
               Publish and replace users
             </Button>
           )}
@@ -778,12 +796,26 @@ function ConfirmPublish({
         </div>
         <Switch checked={preserveUsers} onChange={setPreserveUsers} labelledBy={keepId} disabled={starting} />
       </div>
-      <PublishPreview siteId={site.id} />
+      <KeepLiveData
+        available={available}
+        chosen={keep}
+        onChange={setKeepData}
+        preserveUsers={preserveUsers}
+        pluginVersion={pluginVersion}
+        disabled={starting}
+      />
+      <PublishPreview state={preview} />
       <div className="mt-4 space-y-3">
         {!preserveUsers && (
           <Callout tone="danger" title="The live site's users will be replaced.">
             Every user account and password on {target.productionUrl} will be replaced by the ones from your local Studio site. If your local admin password is
             simple, it will become the live admin password.
+          </Callout>
+        )}
+        {keepNow.length > 0 && (
+          <Callout tone="info">
+            Kept from the live site: {keepNow.map((g) => KEEP_GROUP_INFO[g].noun).join(', ')}. They keep their IDs, so they match up with posts and products only
+            where the Studio site has the same IDs, which is the case when it started as a copy of the live site.
           </Callout>
         )}
         <Callout tone="warning">

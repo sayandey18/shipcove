@@ -37,6 +37,7 @@ try {
       site: { path: a.sitePath, localUrl: a.sourceUrl, phpVersion: a.phpVersion },
       build: { dbStrategy: 'converter' },
       preserveUsers: !!a.preserveUsers,
+      ...(a.keepData?.length ? { keepTables: mod.keepTablesFor(a.keepData) } : {}),
       onEvent,
     });
     out = { ok: res.status === 'completed', id: res.deploymentId, status: res.status, sourceUrl: res.sourceUrl, targetUrl: res.targetUrl, package: res.package, warnings: res.warnings, durationMs: res.durationMs, job: res.job };

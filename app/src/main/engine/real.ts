@@ -23,7 +23,17 @@ import type {
 /** The parts of @shipcove/engine this adapter uses. Tests pass a fake. */
 export type EngineModule = Pick<
   typeof engine,
-  'ENGINE_VERSION' | 'detectStudioSites' | 'inspectSite' | 'connect' | 'deploy' | 'previewPackage' | 'rollback' | 'history' | 'isShipcoveError'
+  | 'ENGINE_VERSION'
+  | 'detectStudioSites'
+  | 'inspectSite'
+  | 'connect'
+  | 'deploy'
+  | 'previewPackage'
+  | 'keepGroupsFor'
+  | 'keepTablesFor'
+  | 'rollback'
+  | 'history'
+  | 'isShipcoveError'
 >;
 
 type EngineEventIn = engine.EngineEvent;
@@ -167,6 +177,7 @@ export class RealEngine implements EngineAdapter {
           phpVersion: site.phpVersion,
         },
         preserveUsers: request.options.preserveUsers,
+        keepTables: this.mod.keepTablesFor(request.options.keepData ?? []),
         onEvent: (event) => translate.handle(event),
         signal,
       }),
@@ -187,6 +198,7 @@ export class RealEngine implements EngineAdapter {
       skipped,
       skippedTotal: preview.skipped.length,
       database: { tables: preview.database.tables.length, sqliteBytes: preview.database.sqliteBytes },
+      keepGroups: this.mod.keepGroupsFor(preview.database.tables, preview.tablePrefix),
     };
   }
 

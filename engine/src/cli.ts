@@ -16,6 +16,7 @@ import { buildPackage, formatBytes } from './package/builder';
 import { verifyPackage } from './package/verify';
 import { parseConnectionString, type SiteConnection } from './http/connection';
 import { connect, deploy, history, rollback, resume, cancelDeployment } from './deploy/orchestrator';
+import { KEEP_GROUPS, keepTablesFor } from './deploy/keep';
 import type { DbExportStrategy } from './studio/export-db';
 import { ENGINE_VERSION } from './version';
 
@@ -44,12 +45,23 @@ Options
   --db <auto|studio-cli|converter>  How to export the database (default auto)
   --exclude <pattern>           Leave out matching files (gitignore syntax; repeatable)
   --preserve-users              Keep the live site's users instead of the local ones
+  --keep <groups>               Keep these from the live site: comments, orders, forms (comma-separated)
   --keep-package                Keep the package file after deploying
   --connection-stdin            Read the connection string from standard input
   --allow-insecure              Allow http://localhost test servers
   --json                        Print events as JSON lines
   --verbose                     Show debug lines
 `;
+
+/** "comments,orders" → ['comments', 'orders'], refusing names that are not groups. */
+function parseKeep(value: string | undefined): string[] {
+  if (!value) return [];
+  const ids = value.split(',').map((x) => x.trim()).filter(Boolean);
+  const known = KEEP_GROUPS.map((g) => g.id as string);
+  const unknown = ids.filter((id) => !known.includes(id));
+  if (unknown.length) throw new ShipcoveError('CONFIG_INVALID', `--keep takes ${known.join(', ')}; not ${unknown.join(', ')}.`);
+  return ids;
+}
 
 async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -63,6 +75,7 @@ async function main(argv: string[]): Promise<number> {
       out: { type: 'string' },
       package: { type: 'string' },
       'preserve-users': { type: 'boolean' },
+      keep: { type: 'string' },
       'keep-package': { type: 'boolean' },
       'connection-stdin': { type: 'boolean' },
       'allow-insecure': { type: 'boolean' },
@@ -175,6 +188,7 @@ async function main(argv: string[]): Promise<number> {
         ...target,
         ...source,
         preserveUsers: values['preserve-users'] ?? false,
+        keepTables: keepTablesFor(parseKeep(values.keep)),
         keepPackage: values['keep-package'] ?? false,
         onDeploymentCreated: (id) => bus.log('info', `Deployment id: ${id}`),
       });
