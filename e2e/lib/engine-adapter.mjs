@@ -65,7 +65,7 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
   // Make sure the module loads and exposes what the suite uses.
   const probe = await import(new URL(`file://${entry}`).href);
   const exports = Object.keys(probe).sort();
-  for (const name of ['buildPackage', 'deploy', 'rollback', 'resume', 'cancelDeployment', 'liveTreeFromJson', 'liveTreeToJson']) {
+  for (const name of ['buildPackage', 'deploy', 'rollback', 'resume', 'cancelDeployment', 'liveTreeFromJson', 'liveTreeToJson', 'pullSite', 'restorePull']) {
     if (typeof probe[name] !== 'function') throw new Error(`engine does not export ${name}()`);
   }
 
@@ -79,6 +79,20 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
       if (!res.ok) throw failed(res);
       const p = res.package || {};
       return { ...res, summary: `deployment ${res.id} ${res.status} in ${(res.durationMs / 1000).toFixed(1)}s, package ${p.bytes} bytes${res.warnings?.length ? `, warnings: ${res.warnings.join(' | ')}` : ''}` };
+    },
+
+    // Replace a Studio-style site with the live site. The database import goes
+    // through e2e/studio-standin, which does what `studio wp sqlite import` does.
+    async pull({ sitePath, sourceUrl, credentials, uploads = true, backupRoot }) {
+      const res = await call('pull', { sitePath, sourceUrl, connection: connectionOf(credentials), uploads, backupRoot, studioCli: path.join(HERE, '..', 'studio-standin', 'cli', 'main.mjs') });
+      if (!res.ok) throw failed(res);
+      return { ...res, summary: `pulled ${res.files} files and ${res.tables} tables from ${res.sourceUrl} in ${(res.durationMs / 1000).toFixed(1)}s` };
+    },
+
+    async restorePull({ backupDir }) {
+      const res = await call('restorePull', { backupDir });
+      if (!res.ok) throw failed(res);
+      return res;
     },
 
     async rollback({ credentials, deployment }) {

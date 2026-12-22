@@ -25,6 +25,8 @@ require $inc . 'class-keep.php';
 require $inc . 'class-jobs.php';
 require $inc . 'class-delta-stale.php';
 require $inc . 'class-file-ops.php';
+require $inc . 'class-tar.php';
+require $inc . 'class-exporter.php';
 
 $GLOBALS['passed'] = 0;
 $GLOBALS['failed'] = array();
@@ -957,6 +959,88 @@ if ( function_exists( 'symlink' ) && @symlink( $live . '/uploads/big.jpg', $live
 }
 eq( Shipcove_Delta_Stale::CODE, 'shipcove_delta_stale', 'the job reports the error code the app looks for' );
 eq( Shipcove_Jobs::to_api( array( 'id' => 'j', 'kind' => 'deploy', 'status' => 'failed', 'step' => 'extract', 'progress' => 0.1, 'message' => '', 'created_at' => 0, 'updated_at' => 0, 'finished_at' => 0, 'total_size' => 1, 'total_chunks' => 0, 'source_url' => '', 'target_url' => '', 'error' => 'x', 'rollback_of' => '', 'rolled_back_by' => '', 'state' => array( 'errorCode' => 'shipcove_delta_stale' ) ) )['errorCode'], 'shipcove_delta_stale', 'the job\'s API answer carries errorCode' );
+
+// ---------------------------------------------------------------------------
+group( 'Export for a Studio site: tar archive' );
+
+/** Reads a tar archive the way a reader that knows pax headers does: name => contents. */
+function read_tar( $data ) {
+	$out = array();
+	$pos = 0;
+	$pax = array();
+	while ( $pos + 512 <= strlen( $data ) ) {
+		$h = substr( $data, $pos, 512 );
+		if ( str_repeat( "\0", 512 ) === $h ) {
+			break;
+		}
+		$sum = 0;
+		for ( $i = 0; $i < 512; $i++ ) {
+			$sum += ( $i >= 148 && $i < 156 ) ? 32 : ord( $h[ $i ] );
+		}
+		if ( octdec( trim( substr( $h, 148, 8 ), "\0 " ) ) !== $sum ) {
+			return 'bad checksum at ' . $pos;
+		}
+		$name   = rtrim( substr( $h, 0, 100 ), "\0" );
+		$prefix = rtrim( substr( $h, 345, 155 ), "\0" );
+		$size   = octdec( trim( substr( $h, 124, 12 ), "\0 " ) );
+		$type   = $h[156];
+		$body   = substr( $data, $pos + 512, $size );
+		$pos   += 512 + (int) ( ceil( $size / 512 ) * 512 );
+		if ( 'x' === $type ) {
+			preg_match_all( '/(\d+) ([a-z]+)=([^\n]*)\n/', $body, $m, PREG_SET_ORDER );
+			foreach ( $m as $r ) {
+				$pax[ $r[2] ] = $r[3];
+			}
+			continue;
+		}
+		$full = isset( $pax['path'] ) ? $pax['path'] : ( '' !== $prefix ? $prefix . '/' . $name : $name );
+		$out[ $full ] = $body;
+		$pax          = array();
+	}
+	return $out;
+}
+$long   = 'wp-content/uploads/' . str_repeat( 'deep-folder/', 12 ) . 'image.jpg';
+$utf    = 'wp-content/uploads/2026/12/ünïcode file.txt';
+$prefix = 'wp-content/themes/' . str_repeat( 'a', 90 ) . '/style.css';
+$tar    = '';
+foreach ( array( 'database.sql' => "SELECT 1;\n", $long => 'deep', $utf => 'unicode', $prefix => str_repeat( 'x', 1000 ), 'empty.txt' => '' ) as $n => $c ) {
+	$tar .= Shipcove_Tar::file_header( $n, strlen( $c ), 1766300000 ) . $c . Shipcove_Tar::padding( strlen( $c ) );
+}
+$tar   .= Shipcove_Tar::end();
+$parsed = read_tar( $tar );
+ok( is_array( $parsed ), 'every header has a valid checksum' . ( is_array( $parsed ) ? '' : ': ' . $parsed ) );
+eq( is_array( $parsed ) ? array_keys( $parsed ) : array(), array( 'database.sql', $long, $utf, $prefix, 'empty.txt' ), 'long, non-ASCII and prefixed names come back whole' );
+eq( is_array( $parsed ) ? $parsed[ $prefix ] : '', str_repeat( 'x', 1000 ), 'contents come back whole across blocks' );
+eq( strlen( $tar ) % 512, 0, 'the archive is whole 512-byte blocks' );
+if ( '' !== (string) @shell_exec( 'command -v tar' ) ) {
+	$tf = tmpdir() . '/t.tar';
+	file_put_contents( $tf, $tar );
+	$listed = array_values( array_filter( explode( "\n", (string) shell_exec( 'tar --quoting-style=literal -tf ' . escapeshellarg( $tf ) . ' 2>&1' ) ) ) );
+	eq( $listed, array( 'database.sql', $long, $utf, $prefix, 'empty.txt' ), 'the system tar reads the same names' );
+}
+$big = Shipcove_Tar::file_header( 'wp-content/uploads/huge.mov', 9000000000, 0 );
+ok( 1536 === strlen( $big ) && false !== strpos( $big, "size=9000000000\n" ), 'a file of 8 GiB or more gets a pax size record' );
+
+group( 'Export for a Studio site: database rows' );
+
+$t     = Shipcove_Exporter::transform( 'live_', 'wp_', 'https://example.com', 'http://localhost:8881', 'shipcove-receiver/shipcove-receiver.php' );
+$names = array( 'option_id', 'option_name', 'option_value', 'autoload' );
+eq( $t( 'live_options', $names, array( '1', 'siteurl', 'https://example.com', 'yes' ) )[2], 'http://localhost:8881', 'siteurl points at the Studio site' );
+eq( $t( 'live_options', $names, array( '2', 'home', 'https://example.com/', 'yes' ) )[2], 'http://localhost:8881', 'home too' );
+eq( $t( 'live_options', $names, array( '3', 'shipcove_keys', 'secret', 'no' ) ), null, "the receiver's access keys never leave the server" );
+eq( $t( 'live_options', $names, array( '4', 'wpship_keys', 'secret', 'no' ) ), null, 'nor do the old-named ones' );
+eq( $t( 'live_options', $names, array( '5', 'rewrite_rules', 'a:0:{}', 'yes' ) ), null, 'rewrite rules are rebuilt by the Studio site' );
+eq( $t( 'live_options', $names, array( '6', 'live_user_roles', 'a:0:{}', 'yes' ) )[1], 'wp_user_roles', "the roles option follows the Studio site's prefix" );
+$plugins = $t( 'live_options', $names, array( '7', 'active_plugins', serialize( array( 'akismet/akismet.php', 'shipcove-receiver/shipcove-receiver.php', 'wpship-receiver/wpship-receiver.php' ) ), 'yes' ) );
+eq( unserialize( $plugins[2] ), array( 'akismet/akismet.php' ), 'the receiver plugin is not active in Studio' );
+$umeta = array( 'umeta_id', 'user_id', 'meta_key', 'meta_value' );
+eq( $t( 'live_usermeta', $umeta, array( '1', '1', 'live_capabilities', 'a:1:{s:13:"administrator";b:1;}' ) )[2], 'wp_capabilities', "user capabilities follow the Studio site's prefix" );
+eq( $t( 'live_usermeta', $umeta, array( '2', '1', 'nickname', 'admin' ) )[2], 'nickname', 'other user meta keys stay' );
+$post = $t( 'live_posts', array( 'ID', 'post_content', 'guid' ), array( '9', '<a href="https://example.com/about/">About</a>', 'https://example.com/?p=9' ) );
+eq( array( $post[1], $post[2] ), array( '<a href="http://localhost:8881/about/">About</a>', 'http://localhost:8881/?p=9' ), 'live URLs in content become Studio URLs' );
+$ser = $t( 'live_postmeta', array( 'meta_id', 'meta_value' ), array( '1', serialize( array( 'url' => 'https://example.com/a.jpg' ) ) ) );
+eq( unserialize( $ser[1] ), array( 'url' => 'http://localhost:8881/a.jpg' ), 'serialized values stay valid' );
+eq( $t( 'live_posts', array( 'ID', 'post_content' ), array( '10', null ) )[1], null, 'NULL stays NULL' );
 
 // ---------------------------------------------------------------------------
 echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";

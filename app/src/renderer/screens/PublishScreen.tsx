@@ -147,7 +147,10 @@ function useBlocker(site: StudioSite | null, target: TargetPublic | null, setup:
   const { info, run, targets, setScreen, openTargetForm } = useStore();
   if (!info.data) return { text: 'Loading…' };
   if (!info.data.engine.wired) return { text: 'Publishing is unavailable without the deployment engine.' };
-  if (isRunActive(run.current)) return { text: 'A publish or rollback is already running.', action: { label: 'View progress', run: () => setScreen('history') } };
+  if (isRunActive(run.current))
+    return run.current?.info.kind === 'pull'
+      ? { text: 'A pull into a Studio site is running.', action: { label: 'View progress', run: () => setScreen('sites') } }
+      : { text: 'A publish or rollback is already running.', action: { label: 'View progress', run: () => setScreen('history') } };
   if (setup && targets.data && targets.data.length === 0 && site) return { text: 'Add a target host to publish.' };
   if (!site) return { text: 'Pick a Studio site to publish.' };
   if (!target) return { text: 'Pick a target host.' };

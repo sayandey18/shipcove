@@ -122,6 +122,19 @@ it keeps timing out, the host may be overloaded: try again in a few minutes.
 | `shipcove_busy` | Another deploy or rollback is running, or one was left unfinished (the app closed or lost its connection) | Wait for it, or open **History**: an unfinished job has **Resume** (finishes it from where it stopped) and, if it hasn't started changing the live site, **Cancel job**. A job idle for 60 minutes that hasn't started applying is cancelled automatically; one that has started applying waits for **Resume** |
 | `shipcove_checksum_mismatch` / `shipcove_invalid_package` | The upload was corrupted or altered in transit | Publish again; if it repeats, something on the network is changing the data |
 
+## Pulling the live site into Studio
+
+| What you see | Cause | Fix |
+|---|---|---|
+| **Pull from live…** is greyed out | The Studio site doesn't use SQLite, or a publish, rollback or pull is running | Pulling works with Studio's SQLite sites only; wait for the run to finish |
+| `PROTOCOL_MISMATCH`: "Pulling the live site needs Shipcove Receiver 1.3.0" | The live site has an older Shipcove Receiver | Update the plugin on the live site (Target hosts → Save plugin ZIP) |
+| `STUDIO_CLI_NOT_FOUND` | Shipcove couldn't find WordPress Studio's command-line tool, which imports the database | Install or update WordPress Studio and open it once, or set `SHIPCOVE_STUDIO_CLI` to its `cli/main.mjs` |
+| `IMPORT_FAILED` | WordPress Studio refused the live database | The Studio site is put back as it was. Update Studio and try again; the log shows what Studio said |
+| `PULL_FAILED` with "arrived damaged" | A part of the export changed on the way | Pull again. Nothing was changed |
+| "Not enough disk space for the export" | The live server has no room for the export file | Free space on the server, or turn off **Bring the live site's media** |
+| `BUSY` | A publish or rollback is running on the live site | Wait for it, then pull again |
+| You want the Studio site from before back | | Open **Pull from live…** on that site and press **Undo that pull**. Only the last pull can be undone |
+
 ## Applying
 
 | What you see | Cause | Fix |

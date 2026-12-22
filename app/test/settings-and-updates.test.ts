@@ -125,6 +125,10 @@ function handlersWith(over: Partial<HandlerDeps> = {}) {
         throw new Error('not used');
       },
       resume: async () => ({}),
+      pull: async () => {
+        throw new Error('not used');
+      },
+      restorePull: async () => undefined,
       cancelJob: async () => {
         throw new Error('not used');
       },

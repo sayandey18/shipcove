@@ -19,6 +19,11 @@ export type Phase =
   | 'backup'
   | 'apply'
   | 'rollback'
+  | 'pull-export'
+  | 'pull-download'
+  | 'pull-extract'
+  | 'pull-backup'
+  | 'pull-import'
   | 'done';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';

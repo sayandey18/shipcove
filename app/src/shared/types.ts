@@ -120,7 +120,24 @@ export type EngineEvent =
   | { type: 'log'; level: IncomingLogLevel; message: string; at: string }
   | { type: 'error'; code: string; message: string; step?: string; hint?: string };
 
-export type RunKind = 'deploy' | 'rollback';
+export type RunKind = 'deploy' | 'rollback' | 'pull';
+
+/** Choices for pulling the live site into a Studio site. */
+export interface PullOptions {
+  /** Also bring the live uploads folder (media). */
+  uploads: boolean;
+}
+
+/** The last pull into a Studio site, which Undo can take back. */
+export interface PullUndoInfo {
+  /** When the pull finished. */
+  at: string;
+  /** The live site it came from. */
+  sourceUrl: string;
+}
+
+/** The Receiver plugin version that can export the live site for a pull. */
+export const PULL_MIN_RECEIVER = '1.3.0';
 
 /**
  * What a publish replaces on the live site (PROTOCOL.md §3.5): everything,

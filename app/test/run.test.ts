@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canChooseSite, initialRunState, MAX_LOG_LINES, PLANNED_STEPS, plannedSteps, runReducer, siteLockReason, type RunState } from '../src/renderer/state/run';
+import { canChooseSite, initialRunState, MAX_LOG_LINES, PLANNED_STEPS, plannedSteps, pullBlockedReason, runReducer, siteLockReason, type RunState } from '../src/renderer/state/run';
 import type { RunMessage } from '../src/shared/types';
 
 const info = { runId: 'r1', kind: 'deploy' as const, targetId: 't1', siteId: 's1', startedAt: '2026-12-14T10:00:00Z' };
@@ -118,5 +118,20 @@ describe('choosing a site while a run is going', () => {
     expect(s.current?.outcome?.status).toBe('succeeded');
     expect(canChooseSite(s.current, 's1', 's2')).toBe(true);
     expect(siteLockReason(s.current)).toBeNull();
+  });
+});
+
+describe('pulling into a Studio site', () => {
+  const started = (kind: 'deploy' | 'pull', siteId = 'a') => runReducer(initialRunState, { type: 'started', info: { runId: 'r', kind, siteId, targetId: 't', startedAt: 'now' }, targetLabel: 'https://example.com' }).current;
+  it('plans the six pull steps', () => {
+    expect(plannedSteps({ kind: 'pull' })).toEqual(['pull_check', 'pull_export', 'pull_download', 'pull_unpack', 'pull_backup', 'pull_import']);
+  });
+  it('needs a SQLite site and no other run, but reopens a running pull into the same site', () => {
+    expect(pullBlockedReason({ id: 'a', database: 'mysql' }, null)).toMatch(/SQLite/);
+    expect(pullBlockedReason({ id: 'a', database: 'sqlite' }, null)).toBeNull();
+    expect(pullBlockedReason({ id: 'a', database: 'sqlite' }, started('deploy'))).toMatch(/Wait/);
+    expect(pullBlockedReason({ id: 'a', database: 'sqlite' }, started('pull'))).toBeNull();
+    expect(pullBlockedReason({ id: 'b', database: 'sqlite' }, started('pull'))).toMatch(/Wait/);
+    expect(siteLockReason(started('pull'))).toBe('You can switch sites when the pull finishes');
   });
 });

@@ -16,6 +16,8 @@ import type {
   DetectOutcome,
   EngineAdapter,
   EventSink,
+  PullOutcome,
+  PullRequest,
   ResumeRequest,
   RollbackRequest,
   TargetCredentials,
@@ -41,6 +43,8 @@ export type EngineModule = Pick<
   | 'USER_EXCLUDED_REASON'
   | 'liveTreeFromJson'
   | 'liveTreeToJson'
+  | 'pullSite'
+  | 'restorePull'
 >;
 
 type EngineEventIn = engine.EngineEvent;
@@ -91,6 +95,8 @@ const HINTS: Record<string, string> = {
   BUSY: 'Another publish or rollback is running on the live site. Wait for it to finish, or open History to finish or cancel it, then try again.',
   BACKUP_GONE: 'The backup for this deployment has been removed from the server, so it cannot be rolled back.',
   DISK_FULL: 'The live server is out of disk space. Free some space in your hosting control panel, then try again.',
+  PULL_FAILED: 'The Studio site was left as it was. Try the pull again; the log has the details.',
+  IMPORT_FAILED: 'The Studio site was put back as it was. Update WordPress Studio, then try the pull again; the log has what Studio said.',
 };
 
 export class RealEngine implements EngineAdapter {
@@ -275,6 +281,30 @@ export class RealEngine implements EngineAdapter {
     return { deploymentId: result.job.id };
   }
 
+  async pull(request: PullRequest, onEvent: EventSink, signal: AbortSignal): Promise<PullOutcome> {
+    const translate = new PullEventTranslator(onEvent);
+    const { site } = request;
+    const result = await this.call(() =>
+      this.mod.pullSite({
+        connection: toConnection(request.target),
+        ...this.clientOption(),
+        site: { path: site.path, localUrl: site.localUrl, name: site.name },
+        uploads: request.uploads,
+        backupRoot: request.backupRoot,
+        workDir: request.workDir,
+        onEvent: (event) => translate.handle(event),
+        signal,
+      }),
+    );
+    translate.finish();
+    for (const warning of result.warnings) onEvent({ type: 'log', level: 'warn', message: warning, at: now() });
+    return { exportId: result.exportId, sourceUrl: result.sourceUrl, backupDir: result.backupDir, files: result.files, tables: result.tables };
+  }
+
+  async restorePull(backupDir: string): Promise<void> {
+    await this.call(() => this.mod.restorePull(backupDir));
+  }
+
   async cancelJob(target: TargetCredentials, deploymentId: string, signal?: AbortSignal): Promise<HistoryEntry> {
     const job = await this.call(() =>
       this.mod.cancelDeployment({ connection: toConnection(target), ...this.clientOption(), deploymentId, ...(signal ? { signal } : {}) }),
@@ -372,6 +402,69 @@ export class EventTranslator {
     if (this.groupState.get(group) === 'done') return;
     this.groupState.set(group, 'done');
     this.sink({ type: 'step', step: group, status: 'done', ...(message ? { message } : {}) });
+  }
+}
+
+/** The steps of a pull, in order, and the engine phases each one covers. */
+export const PULL_STEPS = ['pull_check', 'pull_export', 'pull_download', 'pull_unpack', 'pull_backup', 'pull_import'] as const;
+const PULL_PHASE_STEP: Partial<Record<Phase, (typeof PULL_STEPS)[number]>> = {
+  detect: 'pull_check',
+  connect: 'pull_check',
+  'pull-export': 'pull_export',
+  'pull-download': 'pull_download',
+  'pull-extract': 'pull_unpack',
+  'pull-backup': 'pull_backup',
+  'pull-import': 'pull_import',
+};
+
+/** Turns a pull's engine events into the step list the app draws. */
+export class PullEventTranslator {
+  private current = -1;
+
+  constructor(private readonly sink: EventSink) {}
+
+  handle(event: EngineEventIn): void {
+    switch (event.type) {
+      case 'phase': {
+        this.sink({ type: 'log', level: 'info', message: event.message, at: event.time });
+        const step = PULL_PHASE_STEP[event.phase];
+        if (!step) return;
+        const index = PULL_STEPS.indexOf(step);
+        if (event.status === 'start' && index > this.current) this.advance(index);
+        return;
+      }
+      case 'progress': {
+        const step = PULL_PHASE_STEP[event.phase];
+        if (!step || !(event.total > 0)) return;
+        const unit = event.unit === 'bytes' || event.unit === 'files' ? event.unit : undefined;
+        this.sink({ type: 'progress', step, current: event.current, total: event.total, ...(unit ? { unit } : {}) });
+        return;
+      }
+      case 'log':
+        this.sink({ type: 'log', level: event.level, message: event.message, at: event.time });
+        return;
+      case 'error':
+        this.sink({ type: 'log', level: 'error', message: `${event.code}: ${event.message}`, at: event.time });
+        return;
+      case 'step':
+        return;
+    }
+  }
+
+  /** Marks every step done once the pull has succeeded. */
+  finish(): void {
+    this.advance(PULL_STEPS.length);
+  }
+
+  private advance(to: number): void {
+    const step = (i: number, status: 'running' | 'done') => this.sink({ type: 'step', step: PULL_STEPS[i] as string, status });
+    // Close the step that was running, and any the engine went past without a word.
+    for (let i = Math.max(0, this.current); i < Math.min(to, PULL_STEPS.length); i++) {
+      if (i > this.current) step(i, 'running');
+      step(i, 'done');
+    }
+    this.current = to;
+    if (to < PULL_STEPS.length) step(to, 'running');
   }
 }
 

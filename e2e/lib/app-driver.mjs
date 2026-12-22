@@ -16,6 +16,7 @@ import path from 'node:path';
 
 const TARGET_NAME = 'E2E production';
 const SITE_NAME = 'E2E Studio Source';
+const PULL_SITE_NAME = 'E2E Pull Site';
 // The app's labels for the "Also keep from the live site" switches.
 const KEEP_LABELS = { comments: 'Comments', orders: 'WooCommerce orders', forms: 'Form entries' };
 // The app's labels for "What to publish".
@@ -37,7 +38,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
   // The app is started as a normal process and reached over the DevTools
   // protocol. (Playwright's own Electron launcher forces Chromium's
   // "basic" password store, which the app rightly refuses to keep secrets in.)
-  async function withApp(fn) {
+  async function withApp(fn, extraEnv = {}) {
     const electronBin = req('electron');
     const args = ['--remote-debugging-port=0', `--user-data-dir=${userData}`];
     if (process.platform === 'linux') {
@@ -48,7 +49,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     }
     args.push(appDir);
     const child = spawn(electronBin, args, {
-      env: { ...process.env, NODE_EXTRA_CA_CERTS: caFile, DEV_CONFIG_DIR: studioDir },
+      env: { ...process.env, NODE_EXTRA_CA_CERTS: caFile, DEV_CONFIG_DIR: studioDir, ...extraEnv },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     const log = fs.createWriteStream(path.join(work, 'app-stderr.log'), { flags: 'a' });
@@ -146,6 +147,17 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     return targets.value[0];
   }
 
+  async function openPullDialog(win) {
+    await win.getByRole('button', { name: 'Studio sites', exact: true }).click();
+    // The sidebar lists the site too; the row on the Studio sites screen is the one with the button.
+    const button = win.locator('li', { hasText: PULL_SITE_NAME }).getByRole('button', { name: 'Pull from live…' });
+    await button.waitFor({ timeout: 30000 });
+    await button.click();
+    const dialog = win.getByRole('dialog');
+    await dialog.waitFor({ timeout: 10000 });
+    return dialog;
+  }
+
   async function openHistoryRow(win, credentials, jobId) {
     const target = await ensureTarget(win, () => undefined, credentials);
     await win.getByRole('button', { name: 'History', exact: true }).click();
@@ -158,6 +170,57 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
   return {
     describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
     buildPackage: engineAdapter.buildPackage,
+
+    // Studio sites → Pull from live…: replace a Studio site with the live site. The app finds
+    // Studio's CLI through SHIPCOVE_STUDIO_CLI, pointed at e2e/studio-standin for this launch only.
+    async pull({ sitePath, credentials, uploads = true }) {
+      // A fresh app, as for a publish; Undo (restorePull) then uses the record this pull keeps.
+      fs.rmSync(userData, { recursive: true, force: true });
+      fs.mkdirSync(studioDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(studioDir, 'config.json'),
+        JSON.stringify({ version: 2, sites: [{ id: '5f0c6a3e-6c55-4d8a-9a34-0e2e2e000002', name: PULL_SITE_NAME, path: sitePath, port: 8881, phpVersion }] }),
+      );
+      return withApp(async (win, snap) => {
+        const target = await ensureTarget(win, snap, credentials);
+        const dialog = await openPullDialog(win);
+        await dialog.getByLabel('Live site to pull from').selectOption({ label: `${target.name} (${target.productionUrl})` });
+        const media = dialog.getByRole('switch', { name: "Bring the live site's media" });
+        if ((await media.getAttribute('aria-checked')) !== String(uploads)) await media.click();
+        await snap('pull-confirm');
+        await armOutcome(win, 15 * 60 * 1000);
+        await dialog.getByRole('button', { name: 'Replace the Studio site' }).click();
+        const started = Date.now();
+        const outcome = await win.evaluate(() => window.__e2eOutcome);
+        await win.waitForTimeout(500);
+        await snap('pull-finished');
+        if (outcome.status !== 'succeeded') throw new Error(`app pull ended as ${outcome.status}: ${JSON.stringify(outcome).slice(0, 400)}`);
+        if ((await dialog.getByRole('button', { name: 'Undo pull' }).count()) === 0) throw new Error('the finished pull offers no Undo pull');
+        await dialog.getByRole('button', { name: 'Close' }).click();
+        await win.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 });
+        const record = Object.values(JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).pulls ?? {})[0];
+        if (!record) throw new Error('the app kept no record of the copy for Undo');
+        return {
+          ok: true,
+          exportId: outcome.deploymentId,
+          backupDir: path.join(userData, 'pull-backups', record.folder),
+          summary: `pulled from the app in ${((Date.now() - started) / 1000).toFixed(1)}s, export ${outcome.deploymentId}`,
+        };
+      }, { SHIPCOVE_STUDIO_CLI: path.join(root, 'e2e', 'studio-standin', 'cli', 'main.mjs') });
+    },
+
+    // Undo the last pull from the same dialog.
+    async restorePull() {
+      return withApp(async (win, snap) => {
+        const dialog = await openPullDialog(win);
+        const undo = dialog.getByRole('button', { name: 'Undo that pull' });
+        await undo.waitFor({ timeout: 20000 });
+        await undo.click();
+        await dialog.getByText('The Studio site is back as it was before the pull.').waitFor({ timeout: 5 * 60 * 1000 });
+        await snap('pull-undone');
+        return { ok: true };
+      });
+    },
 
     // remember: keep the app's data from the last publish (target, settings and what that publish put
     // live), the way a person publishing again would; otherwise every publish starts from a fresh app.

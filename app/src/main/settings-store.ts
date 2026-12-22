@@ -22,13 +22,22 @@ export interface Settings {
   publishChoices: Record<string, DeployOptions>;
   /** Each Studio site's "Don't publish" list, by site id (rules relative to wp-content). */
   excludeRules: Record<string, string[]>;
+  /** The last pull into each Studio site, by site id: the folder of its kept copy (inside the pull backup folder). */
+  pulls: Record<string, PullRecord>;
+}
+
+export interface PullRecord {
+  /** The kept copy's folder name, inside the app's pull backup folder. Never a path. */
+  folder: string;
+  at: string;
+  sourceUrl: string;
 }
 
 /** At most this many targets' choices are kept; the oldest go first. */
 export const MAX_PUBLISH_CHOICES = 100;
 
 function defaults(): Settings {
-  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {}, publishChoices: {}, excludeRules: {} };
+  return { manualSitePaths: [], preferences: { ...DEFAULT_PREFERENCES }, preferencesSaved: false, lastSelection: {}, publishChoices: {}, excludeRules: {}, pulls: {} };
 }
 
 /** Small JSON settings file in the app's user data folder. Holds no secrets. */
@@ -68,6 +77,7 @@ export class SettingsStore {
       lastSelection: sanitizeSelection(parsed.lastSelection),
       publishChoices: sanitizePublishChoices(parsed.publishChoices),
       excludeRules: sanitizeExcludeRules(parsed.excludeRules),
+      pulls: sanitizePulls(parsed.pulls),
     };
     return this.cache;
   }
@@ -133,6 +143,20 @@ export function sanitizeExcludeRules(raw: unknown): Record<string, string[]> {
     if (!isValidId(id)) continue;
     const rules = sanitizeRules(value);
     if (rules.length) out[id] = rules;
+  }
+  return out;
+}
+
+/** The pull records read from disk: valid site ids and plain folder names only. */
+export function sanitizePulls(raw: unknown): Record<string, PullRecord> {
+  const out: Record<string, PullRecord> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [id, value] of Object.entries(raw).slice(-MAX_EXCLUDE_SITES)) {
+    if (!isValidId(id) || !isPlainObject(value)) continue;
+    const { folder, at, sourceUrl } = value;
+    if (typeof folder !== 'string' || !/^[A-Za-z0-9._-]{1,160}$/.test(folder) || folder.startsWith('.')) continue;
+    if (typeof at !== 'string' || typeof sourceUrl !== 'string' || sourceUrl.length > 2048) continue;
+    out[id] = { folder, at, sourceUrl };
   }
   return out;
 }

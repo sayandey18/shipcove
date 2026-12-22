@@ -106,6 +106,11 @@ over a signed HTTPS API:
   itself and checks each one first. If a file was edited on the live site in
   between, Shipcove sends everything instead (needs Shipcove Receiver 1.3.0;
   can be turned off in Settings).
+- **Pull the live site into Studio.** **Pull from live…** on the Studio sites
+  screen replaces a Studio site with a copy of the live site (database moved to
+  the Studio address, themes, plugins and optionally uploads). The Studio site
+  from before is kept and **Undo** puts it back. Nothing on the live site
+  changes (needs Shipcove Receiver 1.3.0).
 - **Leave files out** with a per-site **Don't publish** list (old backups,
   design files, a whole folder the live site should keep as it is).
 - **Keeps the live site's user accounts** by default, so production passwords

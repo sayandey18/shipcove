@@ -234,6 +234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!outcome || outcome.status !== 'succeeded' || !finishedRun) return;
     if (finishedRun.info.kind === 'deploy') showToast('good', `${finishedRun.sourceLabel ?? 'Your site'} is live`);
+    else if (finishedRun.info.kind === 'pull') showToast('good', `${finishedRun.sourceLabel ?? 'The Studio site'} now has the content of ${hostOf(finishedRun.targetLabel)}`);
     else showToast('good', `${hostOf(finishedRun.targetLabel)} was rolled back`);
     // Only when the outcome first arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps

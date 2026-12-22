@@ -79,6 +79,8 @@ export {
   type RunJobResult,
 } from './deploy/orchestrator';
 export { uploadChunks, expectedChunks, chunkLength } from './deploy/uploader';
+export { pullSite, restorePull, isAllowedPath, PULL_MIN_RECEIVER, type PullOptions, type PullResult } from './pull/pull';
+export { listTar, type TarEntry } from './pull/tar';
 export { liveTreeToJson, liveTreeFromJson, MAX_LIVE_TREE_FILES, type LiveTree, type SavedLiveTree } from './deploy/live-tree';
 
 // Saved sites and local history

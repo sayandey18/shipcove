@@ -155,6 +155,7 @@ class Shipcove_Admin {
 			'plus'    => '<path d="M5 12h14"/><path d="M12 5v14"/>',
 			'key'     => '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
 			'upload'  => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+			'download' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
 			'undo'    => '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
 			'info'    => '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
 			'eye'     => '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
@@ -729,6 +730,8 @@ class Shipcove_Admin {
 			'uploading' => array( __( 'Uploading', 'shipcove-receiver' ), 'info' ),
 			'uploaded'  => array( __( 'Uploaded', 'shipcove-receiver' ), 'info' ),
 			'ready'     => array( __( 'Ready', 'shipcove-receiver' ), 'info' ),
+			'exporting' => array( __( 'Exporting', 'shipcove-receiver' ), 'info' ),
+			'exported'  => array( __( 'Ready to download', 'shipcove-receiver' ), 'info' ),
 		);
 		$keep         = self::keep_backups();
 		?>
@@ -752,7 +755,9 @@ class Shipcove_Admin {
 							<?php
 							$st     = isset( $statuses[ $j['status'] ] ) ? $statuses[ $j['status'] ] : array( ucfirst( (string) $j['status'] ), 'neutral' );
 							$backup = isset( $j['state']['backup'] ) && is_array( $j['state']['backup'] ) ? $j['state']['backup'] : array();
-							if ( 'rollback' === $j['kind'] ) {
+							if ( 'export' === $j['kind'] ) {
+								$type = self::badge( __( 'Copy to Studio', 'shipcove-receiver' ), 'neutral', 'download', 'shipcove-badge--square' );
+							} elseif ( 'rollback' === $j['kind'] ) {
 								$type = self::badge( __( 'Rollback', 'shipcove-receiver' ), 'neutral', 'undo', 'shipcove-badge--square' );
 							} elseif ( 'files' === Shipcove_Jobs::scope( $j ) ) {
 								$type = self::badge( __( 'Publish (files only)', 'shipcove-receiver' ), 'info', 'upload', 'shipcove-badge--square' );

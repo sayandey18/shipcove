@@ -47,6 +47,19 @@ try {
     });
     if (a.liveTreeFile && res.liveTree) fs.writeFileSync(a.liveTreeFile, JSON.stringify(mod.liveTreeToJson(res.liveTree)));
     out = { ok: res.status === 'completed', id: res.deploymentId, status: res.status, sourceUrl: res.sourceUrl, targetUrl: res.targetUrl, package: res.package, warnings: res.warnings, durationMs: res.durationMs, job: res.job, reused: res.reused, sentEverythingAgain: res.sentEverythingAgain };
+  } else if (input.op === 'pull') {
+    const res = await mod.pullSite({
+      connection,
+      site: { path: a.sitePath, localUrl: a.sourceUrl, name: 'pull-site' },
+      uploads: a.uploads !== false,
+      backupRoot: a.backupRoot,
+      cli: { override: a.studioCli },
+      onEvent,
+    });
+    out = { ok: true, ...res };
+  } else if (input.op === 'restorePull') {
+    await mod.restorePull(a.backupDir);
+    out = { ok: true };
   } else if (input.op === 'rollback') {
     const res = await mod.rollback({ connection, deploymentId: a.deploymentId, onEvent });
     out = { ok: res.job?.status === 'completed', id: res.rollbackId, status: res.job?.status, job: res.job, final: res.final };

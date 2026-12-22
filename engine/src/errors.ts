@@ -28,6 +28,8 @@ export type ShipcoveErrorCode =
   | 'DISK_FULL'
   | 'DEPLOY_FAILED'
   | 'ROLLBACK_FAILED'
+  | 'PULL_FAILED'
+  | 'IMPORT_FAILED'
   | 'CANCELLED';
 
 export class ShipcoveError extends Error {

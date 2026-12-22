@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as engine from '@shipcove/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EventTranslator, RealEngine, toHistoryEntry, type EngineModule } from '../src/main/engine/real';
+import { EventTranslator, PullEventTranslator, RealEngine, toHistoryEntry, type EngineModule } from '../src/main/engine/real';
 import { AppError } from '../src/main/errors';
 import { createHandlers } from '../src/main/handlers';
 import { RunManager } from '../src/main/run-manager';
@@ -344,6 +344,42 @@ describe('EventTranslator', () => {
     expect(out).toContainEqual({ type: 'log', level: 'warn', message: 'Server: slow disk', at: T });
     expect(out).toContainEqual({ type: 'log', level: 'error', message: 'DEPLOY_FAILED: boom', at: T });
     expect(out.some((e) => e.type === 'error')).toBe(false);
+  });
+});
+
+describe('PullEventTranslator', () => {
+  it('walks the pull steps in order, closes skipped ones, and finishes them all', () => {
+    const out: EngineEvent[] = [];
+    const t = new PullEventTranslator((e) => out.push(e));
+    const phase = (p: engine.Phase, status: 'start' | 'done') => t.handle({ type: 'phase', phase: p, status, message: `${p} ${status}`, time: T });
+    phase('detect', 'start');
+    phase('connect', 'start');
+    phase('pull-export', 'start');
+    t.handle({ type: 'progress', phase: 'pull-download', current: 5, total: 10, unit: 'bytes', time: T });
+    t.handle({ type: 'progress', phase: 'pull-download', current: 5, total: 0, unit: 'bytes', time: T });
+    phase('pull-extract', 'start');
+    phase('pull-export', 'start');
+    phase('pull-import', 'start');
+    t.handle({ type: 'error', code: 'IMPORT_FAILED', message: 'nope', retryable: false, time: T });
+    t.finish();
+
+    const steps = out.filter((e) => e.type === 'step').map((e) => (e.type === 'step' ? `${e.step}:${e.status}` : ''));
+    expect(steps).toEqual([
+      'pull_check:running',
+      'pull_check:done',
+      'pull_export:running',
+      'pull_export:done',
+      'pull_download:running',
+      'pull_download:done',
+      'pull_unpack:running',
+      'pull_unpack:done',
+      'pull_backup:running',
+      'pull_backup:done',
+      'pull_import:running',
+      'pull_import:done',
+    ]);
+    expect(out.filter((e) => e.type === 'progress')).toEqual([{ type: 'progress', step: 'pull_download', current: 5, total: 10, unit: 'bytes' }]);
+    expect(out).toContainEqual({ type: 'log', level: 'error', message: 'IMPORT_FAILED: nope', at: T });
   });
 });
 

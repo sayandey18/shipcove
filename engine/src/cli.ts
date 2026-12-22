@@ -19,6 +19,8 @@ import { parseConnectionString, type SiteConnection } from './http/connection';
 import { connect, deploy, history, rollback, resume, cancelDeployment } from './deploy/orchestrator';
 import { KEEP_GROUPS, keepTablesFor } from './deploy/keep';
 import { liveTreeFromJson, liveTreeToJson } from './deploy/live-tree';
+import { pullSite, restorePull } from './pull/pull';
+import os from 'node:os';
 import type { DbExportStrategy } from './studio/export-db';
 import { ENGINE_VERSION } from './version';
 
@@ -40,6 +42,8 @@ Live site (needs SHIPCOVE_CONNECTION or --connection-stdin)
   rollback <deployment-id>      Restore the site to how it was before that deployment
   resume <deployment-id>        Continue an interrupted deployment [--package file]
   cancel <deployment-id>        Cancel a deployment that has not started applying
+  pull <site>                   Replace a Studio site with the live site (keeps a copy first)
+  restore-pull <copy-folder>    Put a Studio site back from the copy a pull kept
 
 Options
   --studio-config <file>        Studio's config.json (default: ~/.studio/config.json)
@@ -51,6 +55,8 @@ Options
   --preserve-users              Keep the live site's users instead of the local ones
   --keep <groups>               Keep these from the live site: comments, orders, forms (comma-separated)
   --keep-package                Keep the package file after deploying
+  --no-uploads                  pull: leave the live uploads folder on the server
+  --backup-dir <folder>         pull: where to keep the copy (default ~/Shipcove backups)
   --live-tree <file>            Remember what each deploy put on the live site in this
                                 file, and send only changed files next time
   --connection-stdin            Read the connection string from standard input
@@ -86,6 +92,8 @@ async function main(argv: string[]): Promise<number> {
       keep: { type: 'string' },
       'keep-package': { type: 'boolean' },
       'live-tree': { type: 'string' },
+      'no-uploads': { type: 'boolean' },
+      'backup-dir': { type: 'string' },
       'connection-stdin': { type: 'boolean' },
       'allow-insecure': { type: 'boolean' },
       json: { type: 'boolean' },
@@ -212,6 +220,25 @@ async function main(argv: string[]): Promise<number> {
       if (result.package.file) console.log(`Package kept at ${result.package.file}`);
       if (result.reused.files > 0) console.log(`Sent only changed files; ${result.reused.files} unchanged files were reused from the live site.`);
       if (treeFile && result.liveTree) await writeFile(treeFile, JSON.stringify(liveTreeToJson(result.liveTree)) + '\n', 'utf8');
+      return 0;
+    }
+    case 'pull': {
+      const site = await resolveSite(arg);
+      const result = await pullSite({
+        ...live(),
+        site: { path: site.path, localUrl: site.localUrl, name: site.name },
+        uploads: !values['no-uploads'],
+        backupRoot: path.resolve(values['backup-dir'] ?? path.join(os.homedir(), 'Shipcove backups')),
+        ...(buildOptions.cli ? { cli: buildOptions.cli } : {}),
+      });
+      console.log(`Pulled ${result.sourceUrl} into ${site.name ?? site.path}: ${result.files} files, ${result.tables} tables.`);
+      console.log(`The Studio site as it was before is kept in ${result.backupDir} (restore-pull puts it back).`);
+      return 0;
+    }
+    case 'restore-pull': {
+      if (!arg) throw new ShipcoveError('CONFIG_INVALID', 'Give the folder of the copy to put back.');
+      await restorePull(path.resolve(arg));
+      console.log('The Studio site is back as it was before the pull.');
       return 0;
     }
     case 'history': {
