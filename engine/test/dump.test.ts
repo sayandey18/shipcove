@@ -45,6 +45,32 @@ describe('classifying statements', () => {
     expect(classifyStatement('INSERT INTO `wp_x` VALUES (1)', 'wp_')).toMatchObject({ action: 'keep', kind: 'insert' });
   });
 
+  it('reads DROP TABLE lists with several names and escaped backticks', () => {
+    expect(classifyStatement('DROP TABLE IF EXISTS `wp_a`, `wp_b` ,`wp_c`', 'wp_')).toEqual({ action: 'keep', kind: 'drop', tables: ['wp_a', 'wp_b', 'wp_c'] });
+    expect(classifyStatement('DROP TABLE `wp_odd``name`', 'wp_')).toEqual({ action: 'keep', kind: 'drop', tables: ['wp_odd`name'] });
+    expect(classifyStatement('drop\ttable\n`wp_x`  ', 'wp_')).toEqual({ action: 'keep', kind: 'drop', tables: ['wp_x'] });
+    for (const bad of [
+      'DROP TABLE wp_a',
+      'DROP TABLE `wp_a` `wp_b`',
+      'DROP TABLE `wp_a`,',
+      'DROP TABLE ``',
+      'DROP TABLE `wp_a',
+      'DROP TABLE `wp_a`; DROP DATABASE wp',
+      'DROP TABLE `wp_a`, `other_b`',
+    ]) {
+      expect(() => classifyStatement(bad, 'wp_'), bad).toThrow();
+    }
+  });
+
+  it('checks a hostile DROP TABLE statement quickly', () => {
+    // These shapes made the old pattern take exponential time.
+    const started = performance.now();
+    for (const tail of ['_``'.repeat(5000), '````'.repeat(5000), '\t`_`'.repeat(5000), '\t'.repeat(20000)]) {
+      expect(() => classifyStatement(`drop\ttable\t\`${tail}!`, 'wp_')).toThrow();
+    }
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('refuses anything outside the accepted subset', () => {
     for (const bad of [
       'SET GLOBAL max_connections = 1',
