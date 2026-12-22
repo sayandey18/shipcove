@@ -178,12 +178,13 @@ export function classifyStatement(sql: string, prefix: string): Classified {
     return { action: 'drop', kind: 'SET' };
   }
 
-  let m = /^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?((?:`(?:[^`]|``)+`\s*,?\s*)+)$/i.exec(sql);
-  if (m?.[1]) {
-    return { action: 'keep', kind: 'drop', tables: checkTables(parseIdentifierList(m[1]), prefix, sql) };
+  const drop = /^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?/i.exec(head);
+  const dropped = drop ? parseQuotedNameList(sql.slice(drop[0].length)) : undefined;
+  if (dropped) {
+    return { action: 'keep', kind: 'drop', tables: checkTables(dropped, prefix, sql) };
   }
 
-  m = /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(`(?:[^`]|``)+`)\s*\(/i.exec(head);
+  let m = /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(`(?:[^`]|``)+`)\s*\(/i.exec(head);
   if (m?.[1]) {
     const tables = checkTables([unquote(m[1])], prefix, sql);
     const options = sql.slice(sql.lastIndexOf(')') + 1);
@@ -212,8 +213,44 @@ export function classifyStatement(sql: string, prefix: string): Classified {
   throw new ShipcoveError('DUMP_INVALID', `The dump contains a statement the receiver does not accept: ${excerpt(sql)}`);
 }
 
-function parseIdentifierList(text: string): string[] {
-  return [...text.matchAll(/`((?:[^`]|``)+)`/g)].map((match) => (match[1] ?? '').replace(/``/g, '`'));
+/**
+ * Reads a list of backtick-quoted table names separated by commas, such as
+ * "`wp_a`, `wp_b`" (a doubled backtick is a backtick inside a name). Returns
+ * undefined for anything else. This is a single pass over the text on
+ * purpose: the regular expression it replaces could take exponential time
+ * on some names.
+ */
+function parseQuotedNameList(text: string): string[] | undefined {
+  const names: string[] = [];
+  let i = 0;
+  const skipSpace = () => {
+    while (i < text.length && /\s/.test(text.charAt(i))) i++;
+  };
+  for (;;) {
+    if (text.charAt(i) !== '`') return undefined;
+    i++;
+    let name = '';
+    for (;;) {
+      if (i >= text.length) return undefined;
+      const c = text.charAt(i);
+      if (c === '`') {
+        if (text.charAt(i + 1) !== '`') break;
+        name += '`';
+        i += 2;
+      } else {
+        name += c;
+        i++;
+      }
+    }
+    i++;
+    if (name === '') return undefined;
+    names.push(name);
+    skipSpace();
+    if (i >= text.length) return names;
+    if (text.charAt(i) !== ',') return undefined;
+    i++;
+    skipSpace();
+  }
 }
 
 function unquote(identifier: string): string {

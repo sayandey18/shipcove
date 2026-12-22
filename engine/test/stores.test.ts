@@ -79,3 +79,16 @@ describe('local history', () => {
     expect(list[0]?.status).toBe('failed');
   });
 });
+
+describe('AES-GCM secret cipher', () => {
+  it('round-trips and refuses a changed or shortened tag', () => {
+    const cipher = createAesGcmCipher(randomBytes(32));
+    const data = cipher.encrypt(SECRET) as string;
+    expect(cipher.decrypt(data)).toBe(SECRET);
+    const raw = Buffer.from(data, 'base64');
+    const tampered = Buffer.from(raw);
+    tampered[12] = (tampered[12] ?? 0) ^ 1;
+    expect(() => cipher.decrypt(tampered.toString('base64'))).toThrow();
+    expect(() => cipher.decrypt(raw.subarray(0, 28).toString('base64'))).toThrow();
+  });
+});
