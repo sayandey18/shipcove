@@ -6,7 +6,7 @@ import type { AppInfo, ClipboardConnection, DetectResult, SettingsView, WindowTh
 import { parsePreferenceChange, type Preferences } from '../shared/preferences';
 import type { UpdateState } from '../shared/updates';
 import { IPC } from '../shared/ipc';
-import { KEEP_GROUP_INFO, type ConnectionResult, type DeployOptions, type KeepGroupId, type RunKind, type StudioSite, type TargetInput } from '../shared/types';
+import { KEEP_GROUP_INFO, PUBLISH_SCOPES, type ConnectionResult, type DeployOptions, type KeepGroupId, type PublishScope, type RunKind, type StudioSite, type TargetInput } from '../shared/types';
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
 import { logFileName, logFileText, MAX_LOG_CHARS } from './log-file';
@@ -199,14 +199,21 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       await deps.targets.get(tid); // fails early if the target is gone
       // Read from this computer's settings, never from the page.
       const excludePatterns = await excludePatternsFor(sid);
-      return deps.runs.start('deploy', tid, sid, (onEvent, signal) =>
-        withCredentials(tid, (target) =>
-          deps.engine.deploy(
-            { site, target, options: opts, ...(excludePatterns.length ? { excludePatterns } : {}), workDir: deps.workDir },
-            onEvent,
-            signal,
+      // The database steps are left out of a files-only run's step list.
+      const scope = opts.scope && opts.scope !== 'full' ? { scope: opts.scope } : {};
+      return deps.runs.start(
+        'deploy',
+        tid,
+        sid,
+        (onEvent, signal) =>
+          withCredentials(tid, (target) =>
+            deps.engine.deploy(
+              { site, target, options: opts, ...(excludePatterns.length ? { excludePatterns } : {}), workDir: deps.workDir },
+              onEvent,
+              signal,
+            ),
           ),
-        ),
+        scope,
       );
     },
 
@@ -416,14 +423,18 @@ function deployOptionsArg(value: unknown): DeployOptions {
   if (!value || typeof value !== 'object') throw new AppError('INVALID_INPUT', 'Invalid publish options.');
   const v = value as Record<string, unknown>;
   if (typeof v.preserveUsers !== 'boolean') throw new AppError('INVALID_INPUT', 'Invalid publish options.');
-  if (v.keepData === undefined) return { preserveUsers: v.preserveUsers };
+  if (v.scope !== undefined && !PUBLISH_SCOPES.includes(v.scope as PublishScope)) throw new AppError('INVALID_INPUT', 'Invalid publish options.');
+  const scope: Pick<DeployOptions, 'scope'> = v.scope === 'files' || v.scope === 'database' ? { scope: v.scope } : {};
+  if (scope.scope === 'files' && Array.isArray(v.keepData) && v.keepData.length > 0)
+    throw new AppError('INVALID_INPUT', 'A files-only publish leaves the live database as it is, so there is no live data to keep.');
+  if (v.keepData === undefined) return { ...scope, preserveUsers: v.preserveUsers };
   const known = Object.keys(KEEP_GROUP_INFO);
   if (!Array.isArray(v.keepData) || v.keepData.length > known.length || !v.keepData.every((x) => typeof x === 'string' && known.includes(x)))
     throw new AppError('INVALID_INPUT', 'Invalid publish options.');
   const keepData = [...new Set(v.keepData as KeepGroupId[])];
   if (!v.preserveUsers && keepData.some((g) => KEEP_GROUP_INFO[g].needsUsers))
     throw new AppError('INVALID_INPUT', "Keeping orders from the live site also needs \"Keep production's user accounts\".");
-  return { preserveUsers: v.preserveUsers, ...(keepData.length ? { keepData } : {}) };
+  return { ...scope, preserveUsers: v.preserveUsers, ...(keepData.length ? { keepData } : {}) };
 }
 
 function targetInputArg(value: unknown): TargetInput {

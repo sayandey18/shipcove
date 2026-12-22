@@ -77,9 +77,17 @@ export interface JobLog {
   message: string;
 }
 
+/**
+ * What a publish replaces on the live site (PROTOCOL.md §3.5): everything, only
+ * the wp-content folders (the live database is left alone), or only the database.
+ */
+export type PublishScope = 'full' | 'files' | 'database';
+
 export interface JobBackup {
   available: boolean;
   filesAvailable?: boolean;
+  /** False when the backup holds no database dump (a files-only job). Plugin 1.3.0. */
+  database?: boolean;
   dbBytes?: number;
   dirs?: string[];
 }
@@ -87,6 +95,8 @@ export interface JobBackup {
 export interface Job {
   id: string;
   kind: JobKind;
+  /** Plugin 1.3.0 and newer; older plugins only make full jobs. */
+  scope?: PublishScope;
   status: JobStatus;
   step: string | null;
   progress: number;

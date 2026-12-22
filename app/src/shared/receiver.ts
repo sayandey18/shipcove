@@ -4,7 +4,7 @@
  * test/receiver-version.test.ts fails when this and the plugin's header differ,
  * so bump both together (see .claude/skills/build-plugin-zip/).
  */
-export const BUNDLED_RECEIVER_VERSION = '1.2.0';
+export const BUNDLED_RECEIVER_VERSION = '1.3.0';
 
 /**
  * Compares two plugin versions like "1.1.0" and "1.10.2". Returns a negative

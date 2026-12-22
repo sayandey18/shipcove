@@ -122,6 +122,24 @@ export type EngineEvent =
 
 export type RunKind = 'deploy' | 'rollback';
 
+/**
+ * What a publish replaces on the live site (PROTOCOL.md §3.5): everything,
+ * only the wp-content folders (the live database stays as it is), or only the
+ * database (the live folders stay as they are).
+ */
+export type PublishScope = 'full' | 'files' | 'database';
+
+export const PUBLISH_SCOPES: readonly PublishScope[] = ['full', 'files', 'database'];
+
+/** The Receiver plugin version that can publish files only. A database-only publish works with any version. */
+export const FILES_ONLY_MIN_RECEIVER = '1.3.0';
+
+/** Whether a Receiver plugin version can publish files only. Unknown versions get the benefit of the doubt: the engine checks for sure. */
+export function receiverCanPublishFilesOnly(version: string | undefined): boolean {
+  const order = version ? compareVersions(version, FILES_ONLY_MIN_RECEIVER) : null;
+  return order === null || order >= 0;
+}
+
 export interface RunStarted {
   runId: string;
   kind: RunKind;
@@ -130,6 +148,8 @@ export interface RunStarted {
   startedAt: string;
   /** Set when this run finishes a job that was left unfinished on the server: that job's id. */
   resumes?: string;
+  /** What the run replaces, when not everything: a files-only run has no database steps. */
+  scope?: Exclude<PublishScope, 'full'>;
 }
 
 export type RunOutcome =
@@ -167,6 +187,8 @@ export interface HistoryEntry {
   /** Job id the server assigned (26 chars of [0-9a-z]). */
   id: string;
   kind: 'deploy' | 'rollback';
+  /** What the job replaced, when not everything (Receiver 1.3.0 reports it). */
+  scope?: Exclude<PublishScope, 'full'>;
   status: JobStatus;
   createdAt: string;
   finishedAt?: string | null;
@@ -239,6 +261,8 @@ export function receiverCanKeepData(version: string | undefined): boolean {
 
 /** Options the user picks at publish time. */
 export interface DeployOptions {
+  /** What to replace on the live site. Default (and when left out): everything. Never remembered between publishes. */
+  scope?: PublishScope;
   /** Keep production's users and usermeta tables instead of the Studio site's. */
   preserveUsers: boolean;
   /** Keep these from the live site instead of the Studio site's. Orders need preserveUsers. */

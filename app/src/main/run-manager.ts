@@ -54,7 +54,7 @@ export class RunManager {
     return this.active?.info ?? null;
   }
 
-  start(kind: RunKind, targetId: string, siteId: string | undefined, task: RunTask, extra: { resumes?: string } = {}): RunStarted {
+  start(kind: RunKind, targetId: string, siteId: string | undefined, task: RunTask, extra: Pick<RunStarted, 'resumes' | 'scope'> = {}): RunStarted {
     if (this.active)
       throw new AppError(
         'RUN_IN_PROGRESS',
@@ -68,6 +68,7 @@ export class RunManager {
       startedAt: new Date().toISOString(),
       ...(siteId ? { siteId } : {}),
       ...(extra.resumes ? { resumes: extra.resumes } : {}),
+      ...(extra.scope ? { scope: extra.scope } : {}),
     };
     const controller = new AbortController();
     let markDone!: () => void;

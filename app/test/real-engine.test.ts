@@ -148,6 +148,23 @@ describe('RealEngine with the real @shipcove/engine', () => {
     expect(out.skipped[0]).toEqual({ path: 'wp-content/uploads/shared', reason: 'it is a link to a folder or file outside the site folder', warn: true });
   });
 
+  it('passes the scope to the engine, and keeps no live data on a files-only publish', async () => {
+    const deploy = vi.fn(async (opts: engine.DeployOptions) => {
+      void opts;
+      return { deploymentId: '01jdeploy0000000000000000a', warnings: [] } as unknown as engine.DeployResult;
+    });
+    const site = { id: 's', name: 'S', path: '/sites/s', database: 'sqlite' as const, source: 'studio' as const };
+    const real = new RealEngine({ ...engine, deploy } as unknown as EngineModule);
+    await real.deploy({ site, target, options: { scope: 'files', preserveUsers: true, keepData: ['comments'] }, workDir: dir }, () => undefined, new AbortController().signal);
+    expect(deploy.mock.calls[0]![0]).toMatchObject({ scope: 'files', keepTables: [] });
+    await real.deploy({ site, target, options: { scope: 'database', preserveUsers: false, keepData: ['comments'] }, workDir: dir }, () => undefined, new AbortController().signal);
+    expect(deploy.mock.calls[1]![0]).toMatchObject({ scope: 'database', preserveUsers: false, keepTables: ['commentmeta', 'comments'] });
+    await real.deploy({ site, target, options: { preserveUsers: true }, workDir: dir }, () => undefined, new AbortController().signal);
+    expect(deploy.mock.calls[2]![0]).not.toHaveProperty('scope');
+    expect(toHistoryEntry({ id: 'a', kind: 'deploy', scope: 'files', status: 'completed', step: null, progress: 1 }).scope).toBe('files');
+    expect(toHistoryEntry({ id: 'a', kind: 'deploy', scope: 'full', status: 'completed', step: null, progress: 1 })).not.toHaveProperty('scope');
+  });
+
   it("passes the Don't publish list to the build and the preview, and names the folders the live site keeps", async () => {
     const deploy = vi.fn(async (opts: engine.DeployOptions) => {
       void opts;

@@ -157,7 +157,7 @@ All paths below are relative to the namespace root `/shipcove/v1`.
   "diskFreeBytes": 123456789,
   "activeJob": null,
   "maintenance": false,
-  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables"],
+  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables", "files-only"],
   "problems": []
 }
 ```
@@ -280,6 +280,22 @@ Steps of a deploy, in order (names are stable, use them for UI):
 A rollback job has the steps `preflight`, `db_import` (from the backup dump),
 `db_prepare`, `backup_db`, `swap`, `cleanup`.
 
+**Files only** (plugin 1.3.0, capability `files-only`). A package without a
+database (§4.1) makes a job with `scope: "files"`, whose steps are only
+`preflight`, `extract`, `swap`, `cleanup`: the live database is not imported,
+not backed up and not switched, and nothing in it changes (the permalink flush
+after the job still runs). Its backup holds only the folders it moved aside,
+so `backup.database` is `false`, and rolling it back is a files-only rollback
+with the steps `preflight`, `swap`, `cleanup`. `options.preserveUsers` means
+nothing for such a job, and `options.keepTables` is refused with
+`400 shipcove_bad_request`. A client must check the capability first: an older
+plugin turns down a package without a database (`400 shipcove_bad_manifest`).
+
+**Database only.** A package with `database.sql` and no `wp-content/` files
+changes only the database (any plugin version: §4.3 leaves folders that are
+not in the package as they are). Plugin 1.3.0 reports such a job with
+`scope: "database"`.
+
 If anything fails before `swap`, the temporary tables and staging files are
 deleted and production is untouched. If `swap` fails part-way, every rename is
 reversed in reverse order. Once `swap` has finished the new site is live: a
@@ -294,13 +310,13 @@ Query (optional, not signed): `logsAfter` (log id, default 0), `logLimit` (defau
 
 ```json
 {
-  "id": "…", "kind": "deploy", "status": "applying", "step": "db_replace",
+  "id": "…", "kind": "deploy", "scope": "full", "status": "applying", "step": "db_replace",
   "progress": 0.61, "message": "…", "createdAt": "…", "updatedAt": "…", "finishedAt": null,
   "totalSize": 52428800, "receivedChunks": 7, "totalChunks": 7, "missingChunks": [],
   "sourceUrl": "http://localhost:8881", "targetUrl": "https://example.com",
   "options": { "preserveUsers": false },
   "error": null, "reverted": false,
-  "backup": { "available": true, "filesAvailable": true, "dbBytes": 1234567, "dirs": ["plugins","themes","uploads"] },
+  "backup": { "available": true, "filesAvailable": true, "database": true, "dbBytes": 1234567, "dirs": ["plugins","themes","uploads"] },
   "rollbackOf": null, "rolledBackBy": null,
   "warnings": [],
   "logs": [ { "id": 56, "time": "2026-12-14T10:01:02Z", "level": "info", "message": "…" } ]
@@ -308,6 +324,14 @@ Query (optional, not signed): `logsAfter` (log id, default 0), `logLimit` (defau
 ```
 
 `level` is `debug`, `info`, `warning` or `error`.
+
+`scope` (plugin 1.3.0) says what the job replaces: `full`, `files` (no
+database step; the live database is left as it is) or `database` (no
+`wp-content/` folder). A plugin older than 1.3.0 leaves it out; its jobs are
+`full`. `backup.database` (plugin 1.3.0) is `false` when the backup holds no
+database dump (a files-only job), and missing or `true` otherwise. A rollback
+job's scope is what its source's backup holds: rolling back a files-only job
+restores only the files.
 
 ### 3.7 `GET /deployments`
 
@@ -355,7 +379,9 @@ rollback jobs start at `ready`. Any non-applying job can become `cancelled`.
 
 ## 4. Package format
 
-One `.zip` file (deflate or store; ZIP64 allowed). Paths use `/`, UTF-8,
+One `.zip` file (deflate or store; ZIP64 allowed). `database.sql` is left out
+of a files-only package (§4.1), and a database-only package has no
+`wp-content/` files. Paths use `/`, UTF-8,
 relative, no `.`/`..` segments, no leading `/`, no drive letters, no
 backslashes, no duplicates, **no symlinks** (Unix mode `0120000` in external
 attributes is rejected) and no special files.
@@ -406,6 +432,10 @@ Directory entries (names ending in `/`) are optional.
 
 Rules (validated by the server):
 
+- `db` is left out of a files-only package (plugin 1.3.0, capability
+  `files-only`); the package then has no `database.sql`, and having one is an
+  error. `"db": null` is not the same as leaving it out and is refused. A
+  package with neither a database nor any `wp-content/` file is refused.
 - `schemaVersion` must be `1`. `db.format` must be `mysql-sql`, `db.file` must be
   `database.sql`, `files.root` must be `wp-content/`, `files.checksums` must be
   `checksums.sha256`.
@@ -679,6 +709,12 @@ replaces them, and a package's `plugins/wpship-receiver/` and
 ---
 
 ## Changelog
+
+- **v1, revision 5** (2026-12-22), additive: a package may leave out the
+  database (`db` left out of the manifest, no `database.sql`) for a files-only
+  publish; capability `files-only`; jobs report `scope` and `backup.database`;
+  files-only jobs and their rollbacks skip the database steps (§3.5, §3.6,
+  §4, §4.1). Plugin 1.3.0.
 
 - **v1, revision 4** (2026-12-21), additive: `options.keepTables` on
   `POST /deployments`, the `keep-tables` capability and

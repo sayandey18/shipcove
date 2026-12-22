@@ -36,6 +36,7 @@ try {
       connection,
       site: { path: a.sitePath, localUrl: a.sourceUrl, phpVersion: a.phpVersion },
       build: { dbStrategy: 'converter', ...(a.excludePatterns?.length ? { excludePatterns: a.excludePatterns } : {}) },
+      ...(a.scope ? { scope: a.scope } : {}),
       preserveUsers: !!a.preserveUsers,
       ...(a.keepData?.length ? { keepTables: mod.keepTablesFor(a.keepData) } : {}),
       onEvent,

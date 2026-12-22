@@ -4,7 +4,7 @@ import { ShipcoveError, isShipcoveError, throwIfAborted, toShipcoveError } from 
 import { EventBus, withEvents, type EngineEvent, type LogLevel, type Phase } from '../events';
 import { ShipcoveClient, type ClientOptions } from '../http/client';
 import type { SiteConnection } from '../http/connection';
-import { PROTOCOL_VERSION, type ApplyResponse, type Job, type ServerStatus } from '../http/types';
+import { PROTOCOL_VERSION, type ApplyResponse, type Job, type PublishScope, type ServerStatus } from '../http/types';
 import { buildPackage, formatBytes, type BuildPackageOptions, type BuiltPackage } from '../package/builder';
 import type { PackageManifest } from '../package/manifest';
 import { DEFAULT_LIMITS, verifyPackage, type PackageLimits } from '../package/verify';
@@ -39,7 +39,14 @@ export interface DeployOptions extends ConnectOptions {
   site?: BuildPackageOptions['site'];
   /** ...or upload a package that was built earlier. */
   packageFile?: string;
-  build?: Omit<BuildPackageOptions, 'site' | 'bus' | 'signal' | 'limits' | 'maxSqlStatementBytes'>;
+  build?: Omit<BuildPackageOptions, 'site' | 'bus' | 'signal' | 'limits' | 'maxSqlStatementBytes' | 'scope'>;
+  /**
+   * What to replace on the live site: `full` (default), `files` (the wp-content
+   * folders only; the live database stays as it is; needs Shipcove Receiver
+   * 1.3.0) or `database` (the database only; the live folders stay as they are).
+   * Applies to a package built here; a package file says for itself.
+   */
+  scope?: PublishScope;
   /** Keep the production users and usermeta tables (PROTOCOL.md §6.4). Default false. */
   preserveUsers?: boolean;
   /**
@@ -136,6 +143,27 @@ export function checkKeepTables(keepTables: readonly string[], preserveUsers: bo
 
 const NEEDS_USERS = new Set(['wc_orders', 'wc_customer_lookup', 'woocommerce_payment_tokens']);
 
+/** The Receiver plugin version that can publish files only. */
+export const FILES_ONLY_MIN_RECEIVER = '1.3.0';
+
+/**
+ * Refuses a files-only publish before anything is built when the plugin can't
+ * take a package without a database (an older plugin would turn it down after
+ * the upload), and live data to keep, which only a database publish can keep.
+ */
+export function checkScope(scope: PublishScope, keepTables: readonly string[], status: Pick<ServerStatus, 'capabilities' | 'pluginVersion'>): void {
+  if (scope !== 'files') return;
+  if (!status.capabilities.includes('files-only')) {
+    throw new ShipcoveError(
+      'PROTOCOL_MISMATCH',
+      `Publishing files only needs Shipcove Receiver ${FILES_ONLY_MIN_RECEIVER} or newer; this site has ${status.pluginVersion}. Update the plugin, or publish the whole site.`,
+    );
+  }
+  if (keepTables.length > 0) {
+    throw new ShipcoveError('CONFIG_INVALID', 'A files-only publish leaves the live database as it is, so there is no live data to keep; turn the keep switches off.');
+  }
+}
+
 export function limitsFromStatus(status: ServerStatus): PackageLimits {
   return {
     maxPackageBytes: status.limits.maxPackageBytes || DEFAULT_LIMITS.maxPackageBytes,
@@ -172,6 +200,8 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
   }
   if (status.maintenance) bus.log('warn', 'The site is currently in maintenance mode.', 'connect');
   const keepTables = options.keepTables ?? [];
+  const requestedScope = options.packageFile ? 'full' : (options.scope ?? 'full');
+  checkScope(requestedScope, keepTables, status);
   checkKeepTables(keepTables, options.preserveUsers ?? false, status);
   const limits = limitsFromStatus(status);
 
@@ -186,6 +216,7 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
     built = await buildPackage({
       ...options.build,
       site: options.site,
+      scope: requestedScope,
       bus,
       limits,
       maxSqlStatementBytes: status.limits.maxSqlStatementBytes,
@@ -201,7 +232,10 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
     manifest = verified.manifest;
     ({ sha256 } = await sha256File(file, signal));
     bus.phase('verify-package', 'done', `Package is valid: ${verified.entries} entries, ${formatBytes(bytes)}`);
+    if (!manifest.db) checkScope('files', keepTables, status);
   }
+  // What the package replaces decides the server's steps (PROTOCOL.md §3.5).
+  const scope: PublishScope = !manifest.db ? 'files' : manifest.files.count === 0 ? 'database' : 'full';
 
   let deploymentId: string | undefined;
   try {
@@ -226,7 +260,8 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
         manifest,
         totalSize: bytes,
         sha256,
-        options: { preserveUsers: options.preserveUsers ?? false, ...(keepTables.length ? { keepTables } : {}) },
+        // Users and kept tables are about the database, which a files-only publish leaves alone.
+        options: scope === 'files' ? { preserveUsers: false } : { preserveUsers: options.preserveUsers ?? false, ...(keepTables.length ? { keepTables } : {}) },
       },
       signal,
     );
@@ -238,7 +273,7 @@ async function deployWith(options: DeployOptions, bus: EventBus): Promise<Deploy
     await uploadAndFinalize({ client, bus, deploymentId, file, bytes, chunkSize: created.chunkSize, totalChunks: created.totalChunks, signal });
 
     // 4. Apply.
-    const { job, final } = await runJob({ client, bus, jobId: deploymentId, phase: 'apply', signal });
+    const { job, final } = await runJob({ client, bus, jobId: deploymentId, phase: 'apply', scope, signal });
     if (final.status !== 'completed') {
       throw jobFailure(final, job, 'DEPLOY_FAILED');
     }
@@ -328,6 +363,8 @@ export async function runJob(args: {
   bus: EventBus;
   jobId: string;
   phase: Extract<Phase, 'apply' | 'rollback'>;
+  /** What the job replaces; a files-only job skips the database steps. Default full. */
+  scope?: PublishScope | undefined;
   signal?: AbortSignal | undefined;
   /** How long to keep retrying after the server stops answering. Default 15 minutes. */
   unreachableLimitMs?: number;
@@ -338,7 +375,7 @@ export async function runJob(args: {
   let lastStep: string | null = null;
   let failingSince: number | undefined;
   let final: ApplyResponse | undefined;
-  const order = phase === 'apply' ? DEPLOY_STEPS : ROLLBACK_STEPS;
+  const order = stepsFor(phase === 'apply' ? 'deploy' : 'rollback', args.scope ?? 'full');
   const startStep = (step: string) => {
     if (step === 'backup_db') bus.phase('backup', 'start', STEP_LABELS.backup_db as string);
     bus.step(phase, step, 'running', STEP_LABELS[step] ?? step);
@@ -422,6 +459,15 @@ export async function runJob(args: {
 /** The steps of each job kind, in order (PROTOCOL.md §3.5). */
 export const DEPLOY_STEPS: readonly string[] = ['preflight', 'extract', 'db_import', 'db_prepare', 'db_replace', 'backup_db', 'swap', 'cleanup'];
 export const ROLLBACK_STEPS: readonly string[] = ['preflight', 'db_import', 'db_prepare', 'backup_db', 'swap', 'cleanup'];
+/** A files-only job never touches the database (plugin 1.3.0). */
+export const DEPLOY_STEPS_FILES: readonly string[] = ['preflight', 'extract', 'swap', 'cleanup'];
+export const ROLLBACK_STEPS_FILES: readonly string[] = ['preflight', 'swap', 'cleanup'];
+
+/** The server's steps for a job of this kind and scope, in order. */
+export function stepsFor(kind: 'deploy' | 'rollback', scope: PublishScope): readonly string[] {
+  if (scope === 'files') return kind === 'deploy' ? DEPLOY_STEPS_FILES : ROLLBACK_STEPS_FILES;
+  return kind === 'deploy' ? DEPLOY_STEPS : ROLLBACK_STEPS;
+}
 
 /**
  * Steps finished when the job moves from `from` to `to`: `from` itself and
@@ -509,7 +555,7 @@ async function rollbackWith(options: ConnectOptions & { deploymentId: string }, 
   const job = await client.createRollback(options.deploymentId, options.signal);
   bus.log('info', `Rollback job ${job.id} created for deployment ${options.deploymentId}.`, 'rollback');
   try {
-    const result = await runJob({ client, bus, jobId: job.id, phase: 'rollback', signal: options.signal });
+    const result = await runJob({ client, bus, jobId: job.id, phase: 'rollback', scope: job.scope, signal: options.signal });
     if (result.final.status !== 'completed') throw jobFailure(result.final, result.job, 'ROLLBACK_FAILED');
     bus.phase('done', 'done', 'Rollback completed');
     return { ...result, rollbackId: job.id };
@@ -568,7 +614,7 @@ async function resumeWith(
   } else if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
     throw new ShipcoveError('CONFIG_INVALID', `Deployment ${job.id} has already ended (${job.status}).`);
   }
-  const result = await runJob({ client, bus, jobId: job.id, phase, signal: options.signal });
+  const result = await runJob({ client, bus, jobId: job.id, phase, scope: job.scope, signal: options.signal });
   if (result.final.status !== 'completed') {
     throw withDeploymentId(jobFailure(result.final, result.job, phase === 'apply' ? 'DEPLOY_FAILED' : 'ROLLBACK_FAILED'), job.id);
   }

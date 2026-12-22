@@ -7,7 +7,7 @@ import { Badge, Button, Callout, Card, EmptyState, ErrorBox, IconButton, KeyValu
 import { formatLongDateTime } from '../format';
 import { isRunActive } from '../state/run';
 import { useStore } from '../state/store';
-import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type AppErrorPayload, type HistoryEntry, type JobStatus, type TargetPublic } from '../../shared/types';
+import { canCancelJob, canResumeJob, OPEN_JOB_STATUSES, type AppErrorPayload, type HistoryEntry, type JobStatus, type PublishScope, type TargetPublic } from '../../shared/types';
 
 const STATUS_TONE: Record<JobStatus, Tone> = {
   completed: 'good',
@@ -30,6 +30,9 @@ const DOT: Record<Tone, string> = {
 const CANT_ROLL_BACK = 'Only completed jobs whose backup is still on the server can be rolled back';
 
 /** PROTOCOL.md 3.8: only a completed job whose backup still exists can be rolled back. */
+/** Shown after "Publish" or "Rollback" when a job replaced only part of the site. */
+const SCOPE_NOTE: Record<PublishScope, string> = { full: '', files: ' (files only)', database: ' (database only)' };
+
 export function canRollback(e: HistoryEntry): boolean {
   return e.status === 'completed' && e.backupAvailable;
 }
@@ -92,7 +95,9 @@ export function HistoryScreen() {
     setStartError(null);
     try {
       const started = await call(getApi().startRollback(target.id, rollingBack.id));
-      dispatchRun({ type: 'started', info: started, targetLabel: target.productionUrl, rollbackOf: { id: rollingBack.id, createdAt: rollingBack.createdAt } });
+      // Rolling back a files-only publish puts back only the files: no database steps.
+      const info = rollingBack.scope ? { ...started, scope: rollingBack.scope } : started;
+      dispatchRun({ type: 'started', info, targetLabel: target.productionUrl, rollbackOf: { id: rollingBack.id, createdAt: rollingBack.createdAt } });
       setRollingBack(null);
     } catch (e) {
       setStartError(errorPayload(e));
@@ -115,7 +120,7 @@ export function HistoryScreen() {
       const rollbackOf = finishing.kind === 'rollback' && finishing.rollbackOf ? rollbackTarget(entries, finishing.rollbackOf) : undefined;
       dispatchRun({
         type: 'started',
-        info: started,
+        info: finishing.scope ? { ...started, scope: finishing.scope } : started,
         targetLabel: target.productionUrl,
         ...(rollbackOf ? { rollbackOf } : {}),
       });
@@ -265,14 +270,18 @@ export function HistoryScreen() {
           <KeyValue
             items={[
               ['Site', <span key="u" className="text-primary">{target.productionUrl}</span>],
-              ['Job', `${rollingBack.kind === 'deploy' ? 'Publish' : 'Rollback'} on ${formatLongDateTime(rollingBack.createdAt).replace(' · ', ', ')}`],
+              ['Job', `${rollingBack.kind === 'deploy' ? 'Publish' : 'Rollback'}${SCOPE_NOTE[rollingBack.scope ?? 'full']} on ${formatLongDateTime(rollingBack.createdAt).replace(' · ', ', ')}`],
               ['Job ID', <span key="b" className="font-mono text-small">{rollingBack.id}</span>],
             ]}
           />
           <div className="mt-4 space-y-3">
             <Callout tone="warning">
-              The site goes back to how it was just before this job. Anything published after it, and changes made on the live site since, are discarded. The server
-              backs up the current state first, so the rollback can be undone too.
+              {rollingBack.scope === 'files'
+                ? "The site's files go back to how they were just before this job; its database isn't changed. Files published after it, and changes made to them on the live site since, are discarded."
+                : rollingBack.scope === 'database'
+                  ? "The site's database goes back to how it was just before this job; its files aren't changed. Anything published to the database after it, and posts, comments or settings changed on the live site since, are discarded."
+                  : 'The site goes back to how it was just before this job. Anything published after it, and changes made on the live site since, are discarded.'}{' '}
+              The server backs up the current state first, so the rollback can be undone too.
             </Callout>
             {startError && <ErrorBox error={startError} title="Couldn't start the rollback" />}
           </div>
@@ -444,7 +453,7 @@ function JobRow({
           {e.kind === 'deploy' ? <Upload size={15} className="shrink-0 text-ink-2" aria-hidden="true" /> : <Undo2 size={15} className="shrink-0 text-ink-2" aria-hidden="true" />}
           {e.kind === 'deploy' ? (
             <span className="truncate">
-              Publish
+              Publish{SCOPE_NOTE[e.scope ?? 'full']}
               {e.sourceUrl && (
                 <>
                   {' '}from <span className="text-primary">{e.sourceUrl}</span>
@@ -453,7 +462,7 @@ function JobRow({
             </span>
           ) : (
             <span className="truncate">
-              Rollback
+              Rollback{SCOPE_NOTE[e.scope ?? 'full']}
               {e.rollbackOf && (
                 <>
                   {' '}of <span className="font-mono text-small font-medium">{e.rollbackOf}</span>

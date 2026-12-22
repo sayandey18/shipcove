@@ -250,7 +250,7 @@ class Shipcove_REST {
 		global $wp_version;
 		$active = Shipcove_Jobs::active();
 		$db     = Shipcove_DB::server_info();
-		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables' );
+		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables', 'files-only' );
 		$prob   = array();
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$prob[] = 'The PHP zip extension is missing.';
@@ -331,6 +331,9 @@ class Shipcove_REST {
 					return self::error( 'shipcove_bad_request', 'options.preserveUsers must be true or false.', 400 );
 				}
 				$options['preserveUsers'] = $body['options']['preserveUsers'];
+			}
+			if ( isset( $body['options']['keepTables'] ) && ! Shipcove_Package_Validator::has_database( $manifest ) && array() !== $body['options']['keepTables'] ) {
+				return self::error( 'shipcove_bad_request', 'options.keepTables needs a package with a database; this one has files only.', 400 );
 			}
 			if ( isset( $body['options']['keepTables'] ) ) {
 				$keep = Shipcove_Keep::validate( $body['options']['keepTables'], $options['preserveUsers'] );
@@ -549,6 +552,7 @@ class Shipcove_REST {
 			'entries' => $entries,
 		);
 		$state['warnings'] = $warnings;
+		$state['scope']    = Shipcove_Package_Validator::scope_of( $res['manifest'], $res['files'] );
 		Shipcove_Storage::rrmdir( $dir . '/chunks' );
 		Shipcove_Jobs::update(
 			$job['id'],
@@ -559,6 +563,11 @@ class Shipcove_REST {
 			)
 		);
 		Shipcove_Jobs::log( $job['id'], 'info', 'Package verified: ' . $res['files'] . ' files (' . Shipcove_Util::human_bytes( $res['bytes'] ) . ') in ' . ( $res['dirs'] ? implode( ', ', $res['dirs'] ) : 'no folders' ) . '.' );
+		if ( 'files' === $state['scope'] ) {
+			Shipcove_Jobs::log( $job['id'], 'info', 'Files only: the live database is left as it is.' );
+		} elseif ( 'database' === $state['scope'] ) {
+			Shipcove_Jobs::log( $job['id'], 'info', 'Database only: the live wp-content folders are left as they are.' );
+		}
 		foreach ( $warnings as $w ) {
 			Shipcove_Jobs::log( $job['id'], 'warning', $w );
 		}
@@ -659,7 +668,11 @@ class Shipcove_REST {
 				'rollback_of' => $job['id'],
 				'source_url'  => $job['target_url'],
 				'target_url'  => (string) Shipcove_Util::normalize_url( home_url() ),
-				'state'       => array( 'options' => array() ),
+				// What the backup holds decides what the rollback puts back (PROTOCOL.md §3.8).
+				'state'       => array(
+					'options' => array(),
+					'scope'   => Shipcove_Jobs::backup_scope( $b ),
+				),
 				'message'     => 'Ready to roll back to the state before ' . $job['id'] . '.',
 			)
 		);

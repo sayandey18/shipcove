@@ -183,8 +183,9 @@ export class RealEngine implements EngineAdapter {
           phpVersion: site.phpVersion,
         },
         ...(request.excludePatterns?.length ? { build: { excludePatterns: request.excludePatterns } } : {}),
+        ...(request.options.scope && request.options.scope !== 'full' ? { scope: request.options.scope } : {}),
         preserveUsers: request.options.preserveUsers,
-        keepTables: this.mod.keepTablesFor(request.options.keepData ?? []),
+        keepTables: request.options.scope === 'files' ? [] : this.mod.keepTablesFor(request.options.keepData ?? []),
         onEvent: (event) => translate.handle(event),
         signal,
       }),
@@ -356,6 +357,7 @@ export function toHistoryEntry(job: Job): HistoryEntry {
   return {
     id: job.id,
     kind: job.kind,
+    ...(job.scope === 'files' || job.scope === 'database' ? { scope: job.scope } : {}),
     status: job.status,
     createdAt: job.createdAt ?? job.updatedAt ?? '',
     backupAvailable: job.backup?.available === true && job.backup.filesAvailable === true,

@@ -9,6 +9,7 @@ import { inspectSite, studioPhpVersionFor, type DetectOptions, type StudioSite }
 import { exportDatabase, type DbExportStrategy } from '../studio/export-db';
 import { readSiteUrls } from '../studio/site-url';
 import type { LocateCliOptions } from '../studio/cli';
+import type { PublishScope } from '../http/types';
 import { GENERATOR } from '../version';
 import { collectWpContent, DEPLOYED_DIRS, DEVELOPMENT_FOLDER_REASON, LOG_FILE_REASON, type SkippedEntry } from './files';
 import {
@@ -34,6 +35,12 @@ export interface BuildPackageOptions {
   /** Which wp-content folders to deploy. Default: all that exist. */
   include?: readonly (typeof DEPLOYED_DIRS)[number][];
   excludePatterns?: string[];
+  /**
+   * What the package carries: `full` (default), `files` (wp-content only, no
+   * database.sql; needs Shipcove Receiver 1.3.0) or `database` (database.sql
+   * only, so the live wp-content folders stay as they are).
+   */
+  scope?: PublishScope;
   /** Overrides the URL the receiver will search for. Default: `home` from the site's database. */
   sourceUrl?: string;
   limits?: Partial<PackageLimits>;
@@ -54,7 +61,8 @@ export interface BuiltPackage {
   sha256: string;
   bytes: number;
   manifest: PackageManifest;
-  dbExport: { method: 'studio-cli' | 'converter'; detail: string; tables: string[]; statements: number };
+  /** How the database was exported; missing from a files-only package. */
+  dbExport?: { method: 'studio-cli' | 'converter'; detail: string; tables: string[]; statements: number };
   skipped: SkippedEntry[];
   warnings: string[];
   /** Call when the package is no longer needed; removes the temp folder. */
@@ -71,6 +79,10 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
   const work = await mkdtemp(path.join(os.tmpdir(), 'shipcove-build-'));
   const cleanup = () => rm(work, { recursive: true, force: true });
   const outFile = options.outFile ?? path.join(work, 'package.zip');
+  const scope = options.scope ?? 'full';
+  if (scope !== 'full' && scope !== 'files' && scope !== 'database') throw new ShipcoveError('CONFIG_INVALID', `Unknown publish scope "${String(scope)}".`);
+  const withDb = scope !== 'files';
+  const withFiles = scope !== 'database';
 
   try {
     // 1. What kind of site is this?
@@ -110,47 +122,59 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     bus.phase('detect', 'done', `SQLite site, table prefix ${tablePrefix}, URL ${sourceUrl}`);
 
     // 2. Database: Studio's own export, then a check against the receiver's SQL rules.
-    throwIfAborted(options.signal);
-    bus.phase('export-db', 'start', 'Exporting the database');
-    const rawDump = path.join(work, 'export.sql');
-    const exported = await exportDatabase({
-      sitePath: options.site.path,
-      sqliteFile: inspection.sqliteFile,
-      tablePrefix,
-      outFile: rawDump,
-      strategy: options.dbStrategy,
-      cli: options.cli,
-      signal: options.signal,
-      log: (level, message) => bus.log(level, message, 'export-db'),
-    });
-    const rawSize = (await stat(rawDump)).size;
+    //    A files-only package has none, so the Studio CLI is not needed at all.
     const dbFile = path.join(work, DATABASE_FILE);
-    const dump = await checkAndCleanDump({
-      input: rawDump,
-      output: dbFile,
-      tablePrefix,
-      maxStatementBytes: options.maxSqlStatementBytes,
-      signal: options.signal,
-      onProgress: (read) => bus.progress('export-db', read, rawSize, 'bytes', 'Checking the SQL dump'),
-    });
-    await rm(rawDump, { force: true });
-    warnings.push(...dump.warnings);
-    bus.phase(
-      'export-db',
-      'done',
-      `Database exported with ${exported.detail}: ${dump.tables.length} tables, ${formatBytes(dump.bytes)}`,
-    );
+    let exported: { method: 'studio-cli' | 'converter'; detail: string } | undefined;
+    let dump: Awaited<ReturnType<typeof checkAndCleanDump>> | undefined;
+    if (withDb) {
+      throwIfAborted(options.signal);
+      bus.phase('export-db', 'start', 'Exporting the database');
+      const rawDump = path.join(work, 'export.sql');
+      exported = await exportDatabase({
+        sitePath: options.site.path,
+        sqliteFile: inspection.sqliteFile,
+        tablePrefix,
+        outFile: rawDump,
+        strategy: options.dbStrategy,
+        cli: options.cli,
+        signal: options.signal,
+        log: (level, message) => bus.log(level, message, 'export-db'),
+      });
+      const rawSize = (await stat(rawDump)).size;
+      dump = await checkAndCleanDump({
+        input: rawDump,
+        output: dbFile,
+        tablePrefix,
+        maxStatementBytes: options.maxSqlStatementBytes,
+        signal: options.signal,
+        onProgress: (read) => bus.progress('export-db', read, rawSize, 'bytes', 'Checking the SQL dump'),
+      });
+      await rm(rawDump, { force: true });
+      warnings.push(...dump.warnings);
+      bus.phase(
+        'export-db',
+        'done',
+        `Database exported with ${exported.detail}: ${dump.tables.length} tables, ${formatBytes(dump.bytes)}`,
+      );
+    } else {
+      bus.log('info', 'Files only: the database is not exported, and the live database stays as it is.', 'export-db');
+    }
 
-    // 3. Files.
+    // 3. Files. A database-only package has none, so the live folders stay as they are.
     throwIfAborted(options.signal);
-    bus.phase('collect-files', 'start', 'Finding files in wp-content');
-    const collected = await collectWpContent({
-      sitePath: options.site.path,
-      include: options.include,
-      excludePatterns: options.excludePatterns,
-      signal: options.signal,
-      onProgress: (count) => bus.progress('collect-files', count, 0, 'files', `${count} files found`),
-    });
+    bus.phase('collect-files', 'start', withFiles ? 'Finding files in wp-content' : 'Database only: no files are sent');
+    const collected = withFiles
+      ? await collectWpContent({
+          sitePath: options.site.path,
+          include: options.include,
+          excludePatterns: options.excludePatterns,
+          signal: options.signal,
+          onProgress: (count) => bus.progress('collect-files', count, 0, 'files', `${count} files found`),
+        })
+      : { files: [], skipped: [], totalBytes: 0 };
+    if (!dump && collected.files.length === 0) {
+      throw new ShipcoveError('CONFIG_INVALID', 'There are no files to publish: every wp-content file is left out. Publish the database too, or change the Don\'t publish list.');
+    }
     for (const s of collected.skipped.filter((x) => x.warn)) {
       const message = `Skipped ${s.archivePath}: ${s.reason}.`;
       warnings.push(message);
@@ -158,8 +182,8 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     for (const s of collected.skipped.filter((x) => !x.warn && x.reason !== DEVELOPMENT_FOLDER_REASON && x.reason !== LOG_FILE_REASON).slice(0, 50)) {
       bus.log('debug', `Skipped ${s.archivePath}: ${s.reason}`, 'collect-files');
     }
-    const entryCount = collected.files.length + 3;
-    const uncompressed = collected.totalBytes + dump.bytes;
+    const entryCount = collected.files.length + (dump ? 3 : 2);
+    const uncompressed = collected.totalBytes + (dump?.bytes ?? 0);
     if (entryCount > limits.maxEntries) {
       throw new ShipcoveError('PACKAGE_TOO_LARGE', `The site has ${entryCount} files; the server accepts at most ${limits.maxEntries}.`);
     }
@@ -175,10 +199,10 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     // 4. Zip. Hashes are taken from the bytes written, then checksums and manifest go in last.
     throwIfAborted(options.signal);
     bus.phase('build-package', 'start', 'Building the package');
-    const dbStat = await stat(dbFile);
+    const dbStat = dump ? await stat(dbFile) : undefined;
     let manifest: PackageManifest | undefined;
     const zipFiles = [
-      { archivePath: DATABASE_FILE, sourcePath: dbFile, size: dbStat.size, mtime: dbStat.mtime },
+      ...(dbStat ? [{ archivePath: DATABASE_FILE, sourcePath: dbFile, size: dbStat.size, mtime: dbStat.mtime }] : []),
       ...collected.files,
     ];
     const totalBytes = zipFiles.reduce((sum, f) => sum + f.size, 0);
@@ -188,7 +212,7 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       signal: options.signal,
       onProgress: (done) => bus.progress('build-package', done, totalBytes, 'bytes'),
       finish: (hashes) => {
-        if (hashes.get(DATABASE_FILE) !== dump.sha256) {
+        if (dump && hashes.get(DATABASE_FILE) !== dump.sha256) {
           throw new ShipcoveError('PACKAGE_INVALID', 'database.sql changed while it was being packaged.');
         }
         const checksums = Buffer.from(
@@ -203,14 +227,18 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
           ...(versionOrUndefined(inspection.wpVersion) ? { wpVersion: versionOrUndefined(inspection.wpVersion) } : {}),
           ...(phpVersion ? { phpVersion } : {}),
           tablePrefix,
-          db: {
-            format: 'mysql-sql',
-            file: DATABASE_FILE,
-            charset: 'utf8mb4',
-            collation: 'utf8mb4_unicode_ci',
-            sha256: dump.sha256,
-            bytes: dump.bytes,
-          },
+          ...(dump
+            ? {
+                db: {
+                  format: 'mysql-sql',
+                  file: DATABASE_FILE,
+                  charset: 'utf8mb4',
+                  collation: 'utf8mb4_unicode_ci',
+                  sha256: dump.sha256,
+                  bytes: dump.bytes,
+                },
+              }
+            : {}),
           files: {
             root: 'wp-content/',
             count: collected.files.length,
@@ -259,7 +287,7 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       sha256: written.sha256,
       bytes: written.bytes,
       manifest,
-      dbExport: { method: exported.method, detail: exported.detail, tables: dump.tables, statements: dump.statements },
+      ...(exported && dump ? { dbExport: { method: exported.method, detail: exported.detail, tables: dump.tables, statements: dump.statements } } : {}),
       skipped: collected.skipped,
       warnings,
       cleanup,

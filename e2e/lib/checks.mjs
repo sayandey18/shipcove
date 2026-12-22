@@ -260,6 +260,69 @@ export async function runChecks(ctx, checks) {
 
   // ------------------------------------------ the "Don't publish" list
   await dontPublishScenario(ctx, check);
+
+  // ------------------------------- files only, then the database only
+  await scopeScenario(ctx, check);
+}
+
+// "What to publish": files only leaves the live database exactly as it is,
+// and its rollback puts back only the files; database only leaves the live
+// files as they are.
+async function scopeScenario(ctx, check) {
+  const { engine, credentials, source, sourceUrl, targetUrl, caFile } = ctx;
+  const client = new ShipcoveClient({ ...credentials, caFile });
+  const start = ctx.snapshot('target-before-files-only');
+  ctx.addComment('Production-only post', 'Live visitor', 'marker-files-only-comment');
+  const startComments = ctx.listComments();
+  let res;
+  try {
+    res = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, scope: 'files' });
+    check('files only: deploy reports success', res.ok === true, res.summary || '');
+  } catch (err) {
+    check('files only: deploy reports success', false, String(err.message || err));
+    return;
+  }
+  const job = await client.request('GET', `/deployments/${res.id}`);
+  check('files only: the server records it as a files-only publish with no database backup', job.data?.scope === 'files' && job.data?.backup?.database === false && !(job.data?.logs || []).some((l) => /Imported \d+ statements|Backing up \d+ production tables/.test(l.message)), `scope ${job.data?.scope}, backup.database ${job.data?.backup?.database}`);
+  const after = ctx.snapshot('target-after-files-only');
+  check('files only: theme and plugin files come from Studio', after.files.child_theme_functions_sha256 === source.files.child_theme_functions_sha256 && after.files.fixture_plugin_present === true);
+  check('files only: the live database is untouched (posts, options, users, comments)', sameJson(postSet(after), postSet(start)) && after.options.blogname === start.options.blogname && after.options.blogdescription === start.options.blogdescription && sameJson(after.users.map(userKey).sort(), start.users.map(userKey).sort()) && sameJson(ctx.listComments().map(commentKey), startComments.map(commentKey)));
+  check('files only: production admin password still works', ctx.checkLogin('admin', 'production-admin-password'));
+  const home = httpsGet(`${targetUrl}/`, caFile);
+  check('files only: the site serves', home.status === 200, `HTTP ${home.status}`);
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: res });
+    const rolled = ctx.snapshot('target-after-files-only-rollback');
+    check('files only: rollback puts back the files and leaves the database as it is', rb.ok === true && sameJson(rolled.files.themes, start.files.themes) && rolled.files.fixture_plugin_present === start.files.fixture_plugin_present && sameJson(postSet(rolled), postSet(start)) && sameJson(ctx.listComments().map(commentKey), startComments.map(commentKey)), rb.summary || '');
+    const rbJob = await client.request('GET', `/deployments/${rb.id || rb.job?.id}`);
+    if (rbJob.status === 200) check('files only: the rollback is files-only too', rbJob.data?.scope === 'files', `scope ${rbJob.data?.scope}`);
+  } catch (err) {
+    check('files only: rollback puts back the files and leaves the database as it is', false, String(err.message || err));
+  }
+
+  // Database only.
+  const dbStart = ctx.snapshot('target-before-database-only');
+  let dbRes;
+  try {
+    dbRes = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, preserveUsers: true, scope: 'database' });
+    check('database only: deploy reports success', dbRes.ok === true, dbRes.summary || '');
+  } catch (err) {
+    check('database only: deploy reports success', false, String(err.message || err));
+    return;
+  }
+  const dbAfter = ctx.snapshot('target-after-database-only');
+  check('database only: posts and pages come from Studio', sameJson(postSet(dbAfter), postSet(source)) && dbAfter.options.blogname === source.options.blogname);
+  check('database only: the live files stay as they are', sameJson(dbAfter.files.themes, dbStart.files.themes) && sameJson(dbAfter.files.plugins, dbStart.files.plugins) && dbAfter.files.child_theme_functions_sha256 === dbStart.files.child_theme_functions_sha256);
+  check('database only: no Studio URL left in the database', dbAfter.needles['localhost:8881'].rows === 0);
+  const dbHome = httpsGet(`${targetUrl}/`, caFile);
+  check('database only: the site serves', dbHome.status === 200, `HTTP ${dbHome.status}`);
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: dbRes });
+    const rolled = ctx.snapshot('target-after-database-only-rollback');
+    check('database only: rollback restores the database', rb.ok === true && sameJson(postSet(rolled), postSet(dbStart)) && rolled.options.blogname === dbStart.options.blogname && sameJson(rolled.files.themes, dbStart.files.themes), rb.summary || '');
+  } catch (err) {
+    check('database only: rollback restores the database', false, String(err.message || err));
+  }
 }
 
 // The site's "Don't publish" list: a file it names stays on this computer,

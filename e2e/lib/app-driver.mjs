@@ -18,6 +18,8 @@ const TARGET_NAME = 'E2E production';
 const SITE_NAME = 'E2E Studio Source';
 // The app's labels for the "Also keep from the live site" switches.
 const KEEP_LABELS = { comments: 'Comments', orders: 'WooCommerce orders', forms: 'Form entries' };
+// The app's labels for "What to publish".
+const SCOPE_LABELS = { full: 'Everything', files: 'Files only', database: 'Database only' };
 
 export async function createAppAdapter({ root, work, caFile, phpVersion, engineAdapter }) {
   const appDir = path.join(root, 'app');
@@ -157,7 +159,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
     describe: () => ({ ...engineAdapter.describe(), drivenBy: `${meta.name} ${meta.version} (Electron UI)` }),
     buildPackage: engineAdapter.buildPackage,
 
-    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [], exclude }) {
+    async deploy({ sitePath, credentials, preserveUsers = false, keepData = [], exclude, scope = 'full' }) {
       fs.rmSync(userData, { recursive: true, force: true });
       fs.mkdirSync(studioDir, { recursive: true });
       // A WordPress Studio config listing the source site, as Studio writes it.
@@ -188,6 +190,21 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
         // "Keep production's user accounts" (on before the first publish to a
         // target; after that the app starts with the last publish's switches).
         const dialog = win.getByRole('dialog');
+        // "What to publish": Everything each time the dialog opens.
+        const scopeRadio = dialog.getByRole('radio', { name: SCOPE_LABELS[scope], exact: true });
+        if ((await scopeRadio.getAttribute('aria-checked')) !== 'true') await scopeRadio.click();
+        if (scope === 'files') {
+          // Users and live data are about the database, which a files-only publish leaves alone.
+          if (await dialog.getByRole('switch', { name: "Keep production's user accounts" }).count()) throw new Error('the users switch is still shown for a files-only publish');
+          await dialog.getByRole('status', { name: 'Checking what will be published' }).waitFor({ state: 'detached', timeout: 2 * 60 * 1000 });
+          await snap('confirm-files-only');
+          await dialog.getByRole('button', { name: 'Publish files now' }).click();
+          const outcome = await win.evaluate(() => window.__e2eOutcome);
+          await win.waitForTimeout(500);
+          await snap('publish-files-finished');
+          if (outcome.status !== 'succeeded') throw new Error(`app publish ended as ${outcome.status}: ${JSON.stringify(outcome).slice(0, 400)}`);
+          return { ok: true, id: outcome.deploymentId, outcome, summary: `files-only publish from the app, deployment ${outcome.deploymentId}` };
+        }
         const keepUsers = dialog.getByRole('switch', { name: "Keep production's user accounts" });
         if ((await keepUsers.getAttribute('aria-checked')) !== String(!!preserveUsers)) await keepUsers.click();
         // "Also keep from the live site": the switches appear once the preview
@@ -208,7 +225,7 @@ export async function createAppAdapter({ root, work, caFile, phpVersion, engineA
           if ((await said.count()) === 0) throw new Error(`the publish dialog did not say the live site keeps its own ${folder} folder`);
         }
         await snap(keepData.length ? 'confirm-keep-data' : preserveUsers ? 'confirm-keep-users' : 'confirm-replace-users');
-        await win.getByRole('dialog').getByRole('button', { name: /^Publish (now|and replace users)$/ }).click();
+        await win.getByRole('dialog').getByRole('button', { name: /^Publish (now|and replace users|database now|database and replace users)$/ }).click();
         const started = Date.now();
         const outcome = await win.evaluate(() => window.__e2eOutcome);
         await win.waitForTimeout(500);

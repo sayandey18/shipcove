@@ -98,6 +98,9 @@ over a signed HTTPS API:
 - **See what goes before it goes.** The confirm dialog lists how many files
   and database tables a publish sends, their size, and what is left out and
   why (a `.deployignore` rule, a development folder, a link outside the site).
+- **Publish only part of the site** when you want: **Files only** (themes,
+  plugins, uploads; the live database stays exactly as it is, needs Shipcove
+  Receiver 1.3.0) or **Database only** (the live files stay as they are).
 - **Leave files out** with a per-site **Don't publish** list (old backups,
   design files, a whole folder the live site should keep as it is).
 - **Keeps the live site's user accounts** by default, so production passwords
@@ -633,7 +636,7 @@ creates the tag and publishes the release (a pre-release by default), then
 downloads every file again to verify it.
 
 - The tag is `v` + the app version in `app/package.json` (for example `v0.3.0`).
-- The plugin has its own version (currently 1.2.0), set in the plugin header,
+- The plugin has its own version (currently 1.3.0), set in the plugin header,
   `SHIPCOVE_RECEIVER_VERSION` and `readme.txt`.
 - The release text comes from `docs/release-notes/<tag>.md`, which must exist.
 - Every release so far is a pre-release while Shipcove is being tested.

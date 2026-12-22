@@ -134,6 +134,14 @@ try {
         await win.getByRole('button', { name: 'Publish to live site' }).click();
         await win.waitForTimeout(300);
         await win.screenshot({ path: path.join(shots, '6-confirm.png') });
+        // "What to publish": Files only hides the database switches and renames the button; Everything brings them back.
+        const confirm = win.getByRole('dialog');
+        await confirm.getByRole('radio', { name: 'Files only', exact: true }).click();
+        await win.waitForTimeout(200);
+        if (await confirm.getByRole('switch', { name: "Keep production's user accounts" }).count()) problems.push('the users switch is shown for a files-only publish');
+        if (!(await confirm.getByRole('button', { name: 'Publish files now' }).count())) problems.push('a files-only publish has no "Publish files now" button');
+        await win.screenshot({ path: path.join(shots, '6b-confirm-files-only.png') });
+        await confirm.getByRole('radio', { name: 'Everything', exact: true }).click();
         // Listen before starting, so a fast failure isn't missed.
         await win.evaluate(() => {
           window.__shipcoveOutcome = new Promise((resolve) => {

@@ -72,10 +72,15 @@ export const PLANNED_STEPS: { deploy: DeployStepId[]; rollback: RollbackStepId[]
  * The steps a run is expected to go through. Finishing a job left unfinished on
  * the server skips the steps on this computer: the package is already uploaded.
  */
-export function plannedSteps(info: Pick<RunStarted, 'kind' | 'resumes'>): string[] {
-  const steps: string[] = PLANNED_STEPS[info.kind];
+export function plannedSteps(info: Pick<RunStarted, 'kind' | 'resumes' | 'scope'>): string[] {
+  let steps: string[] = PLANNED_STEPS[info.kind];
+  // A files-only job never touches the live database (PROTOCOL.md §3.5).
+  if (info.scope === 'files') steps = steps.filter((step) => !DATABASE_STEPS.has(step));
   return info.resumes ? steps.filter((step) => phaseOf(info.kind, step) === 'server') : steps;
 }
+
+/** The server steps that work on the database. */
+const DATABASE_STEPS = new Set(['db_import', 'db_prepare', 'db_replace', 'backup_db']);
 
 /** Keep the log pane bounded; a long export can emit tens of thousands of lines. */
 export const MAX_LOG_LINES = 5000;
