@@ -156,7 +156,7 @@ export function AppWindow() {
             <span>
               <span style={{ color: "#12b76a" }}>●</span> Engine connected
             </span>
-            <span>Version 0.6.0</span>
+            <span>Version 0.8.0</span>
           </div>
         </div>
         <div className="app-main">
@@ -298,7 +298,7 @@ export function AppWindow() {
                   <i>
                     <Icon name="check" size={12} color="#12b76a" strokeWidth={2.6} />
                   </i>
-                  <span>Receiver plugin 1.1.0 answered</span>
+                  <span>Receiver plugin 1.2.0 answered</span>
                   <em className="hide-m">On the server</em>
                 </div>
                 <div className="chk">

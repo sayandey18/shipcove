@@ -2,16 +2,16 @@ import type { Release } from "@/lib/github";
 
 /** The newest Shipcove release when this file was written; used only if GitHub can't be reached. */
 export const fallbackRelease: Release = {
-  version: "0.6.1",
-  tag: "v0.6.1",
-  url: "https://github.com/sayandey18/shipcove/releases/tag/v0.6.1",
-  publishedAt: "2026-12-19T07:53:09Z",
-  pluginVersion: "1.1.1",
+  version: "0.8.0",
+  tag: "v0.8.0",
+  url: "https://github.com/sayandey18/shipcove/releases/tag/v0.8.0",
+  publishedAt: "2026-12-21T05:14:19Z",
+  pluginVersion: "1.2.0",
   assets: {
-    windows: { name: "Shipcove-Setup-0.6.1.exe", url: "https://github.com/sayandey18/shipcove/releases/download/v0.6.1/Shipcove-Setup-0.6.1.exe", size: 122340354, sha256: "" },
-    deb: { name: "Shipcove-0.6.1-amd64.deb", url: "https://github.com/sayandey18/shipcove/releases/download/v0.6.1/Shipcove-0.6.1-amd64.deb", size: 102042932, sha256: "" },
-    appimage: { name: "Shipcove-0.6.1-x86_64.AppImage", url: "https://github.com/sayandey18/shipcove/releases/download/v0.6.1/Shipcove-0.6.1-x86_64.AppImage", size: 126289639, sha256: "" },
-    plugin: { name: "shipcove-receiver-1.1.1.zip", url: "https://github.com/sayandey18/shipcove/releases/download/v0.6.1/shipcove-receiver-1.1.1.zip", size: 102465, sha256: "" },
-    sums: { name: "SHA256SUMS", url: "https://github.com/sayandey18/shipcove/releases/download/v0.6.1/SHA256SUMS", size: 373, sha256: "" },
+    windows: { name: "Shipcove-Setup-0.8.0.exe", url: "https://github.com/sayandey18/shipcove/releases/download/v0.8.0/Shipcove-Setup-0.8.0.exe", size: 122452241, sha256: "" },
+    deb: { name: "Shipcove-0.8.0-amd64.deb", url: "https://github.com/sayandey18/shipcove/releases/download/v0.8.0/Shipcove-0.8.0-amd64.deb", size: 102267080, sha256: "" },
+    appimage: { name: "Shipcove-0.8.0-x86_64.AppImage", url: "https://github.com/sayandey18/shipcove/releases/download/v0.8.0/Shipcove-0.8.0-x86_64.AppImage", size: 126433267, sha256: "" },
+    plugin: { name: "shipcove-receiver-1.2.0.zip", url: "https://github.com/sayandey18/shipcove/releases/download/v0.8.0/shipcove-receiver-1.2.0.zip", size: 107652, sha256: "" },
+    sums: { name: "SHA256SUMS", url: "https://github.com/sayandey18/shipcove/releases/download/v0.8.0/SHA256SUMS", size: 633, sha256: "" },
   },
 };
