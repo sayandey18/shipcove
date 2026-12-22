@@ -6,8 +6,10 @@ should work in theory. It is updated with each release.
 ## Testing coverage
 
 - **Real hosting control panels are not part of the automated tests.** The
-  owner has published with Shipcove to a real Plesk server, and nothing in
-  Shipcove depends on Plesk: the plugin needs only WordPress, PHP and HTTPS, so
+  owner has published with Shipcove by hand to Plesk, cPanel and Rocket.net
+  hosting (before files-only and database-only publishing, sending only changed
+  files, the Don't publish list and pulling were added). Nothing in Shipcove
+  depends on Plesk: the plugin needs only WordPress, PHP and HTTPS, so
   cPanel and other panels work the same way. The end-to-end suite runs against a
   Plesk-like stack (nginx TLS proxy in front of Apache + PHP 8.2, MySQL 8.0,
   shared-hosting PHP limits) in Docker on Linux. Real Plesk differences that
@@ -15,8 +17,9 @@ should work in theory. It is updated with each release.
   per-subscription disk quotas, and the `private` folder layout used for
   backups. Both MySQL 8.0 and MariaDB 10.11 are tested as the production
   database.
-- **WordPress Studio itself has not been run in tests.** Studio is a desktop
-  app; CI cannot drive it. The suite builds a site with the same layout and
+- **WordPress Studio itself has not been run in automated tests.** The owner
+  has published from a real Studio site by hand. Studio is a desktop app; CI
+  cannot drive it. The suite builds a site with the same layout and
   the same official SQLite Database Integration plugin that Studio uses
   (versions v2.2.23 and v3.2.1, both deployed successfully; the engine
   converts the database itself, Studio's CLI is not needed). Studio releases that change their site layout
