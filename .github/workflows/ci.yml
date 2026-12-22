@@ -128,7 +128,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      # Pinned to a commit: a third-party action. This is the commit of tag 2.41.0 (v2).
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: zip, pdo_sqlite, mysqli, sodium

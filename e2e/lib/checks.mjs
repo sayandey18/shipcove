@@ -31,11 +31,17 @@ function sameJson(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// A URL as json_encode writes it inside stored JSON: backslashes doubled
+// first, then every slash escaped.
+function jsonEscaped(url) {
+  return url.replace(/\\/g, '\\\\').replace(/\//g, '\\/');
+}
+
 // Rewrites source URLs to target URLs the way a correct migration should,
 // so expected values can be derived from the source snapshot.
 function migrate(value, sourceUrl, targetUrl) {
   if (typeof value === 'string') {
-    return value.split(sourceUrl).join(targetUrl).split(sourceUrl.replace(/\//g, '\\/')).join(targetUrl.replace(/\//g, '\\/'));
+    return value.split(sourceUrl).join(targetUrl).split(jsonEscaped(sourceUrl)).join(jsonEscaped(targetUrl));
   }
   if (Array.isArray(value)) return value.map((v) => migrate(v, sourceUrl, targetUrl));
   if (value && typeof value === 'object') {
