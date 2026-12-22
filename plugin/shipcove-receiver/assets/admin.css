@@ -3,9 +3,47 @@
  * a centred header with tabs, like WordPress's own Site Health screen, then
  * one column of flat panels. Colour tokens follow DESIGN.md. Buttons keep
  * WordPress's own blue so the page feels part of wp-admin; the indigo accent
- * is the logo, the boat mark and the current tab.
+ * is the logo and the current tab.
  * Everything is scoped to .shipcove-admin.
  */
+
+/* The Shipcove brand fonts (the app and website use the same), served from
+   the plugin itself. SIL Open Font License, see fonts/. */
+@font-face {
+	font-family: "Shipcove Inter";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+	font-family: "Shipcove Inter";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("fonts/inter-latin-wght-normal.woff2") format("woff2");
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: "Shipcove JetBrains Mono";
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url("fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2");
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+	font-family: "Shipcove JetBrains Mono";
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 .shipcove-admin {
 	--wps-surface: #fff;
@@ -37,7 +75,9 @@
 	--wps-wp-blue-hover: #135e96;
 	--wps-wp-red: #d63638;
 	--wps-wp-red-hover: #b32d2e;
-	--wps-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	--wps-sans: "Shipcove Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+	--wps-mono: "Shipcove JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	font-family: var(--wps-sans);
 	margin: 0 0 0 -20px;
 	color: var(--wps-ink);
 	font-size: 14px;
@@ -48,6 +88,16 @@
 .shipcove-admin *::before,
 .shipcove-admin *::after {
 	box-sizing: border-box;
+}
+
+/* wp-admin sets its own font on headings and form controls. */
+.shipcove-admin h1,
+.shipcove-admin h2,
+.shipcove-admin button,
+.shipcove-admin input,
+.shipcove-admin textarea,
+.shipcove-admin .button {
+	font-family: inherit;
 }
 
 .shipcove-admin p {
@@ -359,14 +409,10 @@
 /* What visitors see ------------------------------------------------------ */
 
 .shipcove-preview {
+	/* The real visitor page loads no files, so it uses the device's font. */
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	padding: 36px 24px;
 	text-align: center;
-}
-
-.shipcove-mark {
-	display: block;
-	margin: 0 auto 12px;
-	color: var(--wps-primary);
 }
 
 .shipcove-admin .shipcove-preview__title {
@@ -620,6 +666,9 @@
 /* Tables ---------------------------------------------------------------- */
 
 .shipcove-table-wrap {
+	/* "relative" keeps the hidden screen-reader text in the cells inside this
+	   scroll box; without it that text widens the whole page on phones. */
+	position: relative;
 	overflow-x: auto;
 }
 
@@ -813,8 +862,10 @@
 	position: relative;
 	width: 100%;
 	max-width: 520px;
+	min-width: 0;
 	max-height: calc(100vh - 48px);
 	overflow-y: auto;
+	overflow-wrap: anywhere;
 	padding: 24px;
 	border-radius: 8px;
 	background: var(--wps-surface);
@@ -989,6 +1040,7 @@
 
 .shipcove-modal__foot {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
@@ -1007,8 +1059,31 @@
 	gap: 8px;
 }
 
-.shipcove-copied {
-	color: var(--wps-success-ink) !important;
+/* Icon buttons turn green after copying. Buttons with words keep their own
+   colour and change the words instead. */
+.shipcove-icon-button.shipcove-copied,
+.shipcove-square-button.shipcove-copied,
+.shipcove-chip__copy.shipcove-copied {
+	color: var(--wps-success-ink);
+}
+
+.shipcove-admin .button.shipcove-button {
+	justify-content: center;
+}
+
+/* "Copied" bubble above an icon button, placed by admin.js. */
+.shipcove-tooltip {
+	position: fixed;
+	z-index: 100060;
+	max-width: calc(100vw - 16px);
+	padding: 4px 8px;
+	border-radius: 4px;
+	background: #1d2433;
+	color: #fff;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 500;
+	pointer-events: none;
 }
 
 .shipcove-noscript-revoke {
@@ -1074,6 +1149,12 @@ body.shipcove-modal-open {
 	}
 
 	.shipcove-modal__box {
+		max-height: calc(100vh - 24px);
 		padding: 18px;
+	}
+
+	.shipcove-admin h2.shipcove-modal__title {
+		font-size: 18px;
+		line-height: 26px;
 	}
 }

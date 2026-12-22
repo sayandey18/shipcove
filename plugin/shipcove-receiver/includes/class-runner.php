@@ -303,7 +303,7 @@ class Shipcove_Runner {
 		@ignore_user_abort( true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		$seconds = self::step_seconds();
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( $seconds + 60 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			@set_time_limit( $seconds + 60 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, Squiz.PHP.DiscouragedFunctions.Discouraged -- A long step needs more time, for this request only.
 		}
 		$this->deadline = microtime( true ) + $seconds;
 		$steps          = $this->steps();

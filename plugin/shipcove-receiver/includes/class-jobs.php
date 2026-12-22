@@ -97,7 +97,7 @@ class Shipcove_Jobs {
 		if ( ! Shipcove_Util::is_id( $id ) ) {
 			return null;
 		}
-		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %s', $id ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return self::decode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . esc_sql( self::t() ) . ' WHERE id = %s', $id ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -157,7 +157,7 @@ class Shipcove_Jobs {
 		global $wpdb;
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, ts, level, message FROM ' . Shipcove_DB::table( 'log' ) . ' WHERE job_id = %s AND id > %d ORDER BY id ASC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				'SELECT id, ts, level, message FROM ' . esc_sql( Shipcove_DB::table( 'log' ) ) . ' WHERE job_id = %s AND id > %d ORDER BY id ASC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				$id,
 				max( 0, (int) $after ),
 				max( 1, min( 1000, (int) $limit ) )
@@ -184,7 +184,7 @@ class Shipcove_Jobs {
 	 */
 	public static function last_log_id( $id ) {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . Shipcove_DB::table( 'log' ) . ' WHERE job_id = %s', $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . esc_sql( Shipcove_DB::table( 'log' ) ) . ' WHERE job_id = %s', $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -204,10 +204,10 @@ class Shipcove_Jobs {
 			$where .= ( '' === $where ? ' WHERE ' : ' AND ' ) . $wpdb->prepare( 'kind <> %s', $kind );
 		}
 		$rows     = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT * FROM ' . self::t() . $where . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d', $per_page, ( $page - 1 ) * $per_page ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$wpdb->prepare( 'SELECT * FROM ' . esc_sql( self::t() ) . $where . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d', $per_page, ( $page - 1 ) * $per_page ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from prepare() pieces above.
 			ARRAY_A
 		);
-		$total    = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::t() . $where ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$total    = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . esc_sql( self::t() ) . $where ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from prepare() pieces above.
 		return array( array_map( array( __CLASS__, 'decode' ), (array) $rows ), $total );
 	}
 
@@ -220,7 +220,7 @@ class Shipcove_Jobs {
 	public static function all_with_status( array $statuses ) {
 		global $wpdb;
 		$in   = implode( ',', array_fill( 0, count( $statuses ), '%s' ) );
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . " WHERE status IN ($in) ORDER BY created_at DESC, id DESC", $statuses ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One %s per status, built above.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . esc_sql( self::t() ) . " WHERE status IN ($in) ORDER BY created_at DESC, id DESC", $statuses ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One %s per status, built above.
 		return array_map( array( __CLASS__, 'decode' ), (array) $rows );
 	}
 

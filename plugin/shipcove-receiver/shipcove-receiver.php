@@ -7,6 +7,7 @@
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Sayan Dey
+ * Author URI:        https://github.com/sayandey18
  * License:           GPL-2.0-or-later
  * Text Domain:       shipcove-receiver
  *

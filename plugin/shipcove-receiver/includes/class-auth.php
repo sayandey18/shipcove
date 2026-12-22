@@ -259,7 +259,7 @@ class Shipcove_Auth {
 	 */
 	private static function remember_nonce( $key_id, $nonce ) {
 		global $wpdb;
-		$table = Shipcove_DB::table( 'nonces' );
+		$table = esc_sql( Shipcove_DB::table( 'nonces' ) );
 		if ( 1 === wp_rand( 1, 50 ) ) {
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE expires_at < %d", time() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		}
@@ -277,7 +277,7 @@ class Shipcove_Auth {
 	 */
 	private static function blocked_until( $bucket ) {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT blocked_until FROM ' . Shipcove_DB::table( 'hits' ) . ' WHERE bucket = %s', $bucket ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT blocked_until FROM ' . esc_sql( Shipcove_DB::table( 'hits' ) ) . ' WHERE bucket = %s', $bucket ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -299,7 +299,7 @@ class Shipcove_Auth {
 	 */
 	private static function hit( $bucket, $window, $limit, $block ) {
 		global $wpdb;
-		$table = Shipcove_DB::table( 'hits' );
+		$table = esc_sql( Shipcove_DB::table( 'hits' ) );
 		$now   = time();
 		$wpdb->query(
 			$wpdb->prepare(

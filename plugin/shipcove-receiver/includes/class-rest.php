@@ -669,7 +669,7 @@ class Shipcove_REST {
 			return self::error( 'shipcove_bad_state', 'This deployment cannot be finalized (' . $job['status'] . ').', 409 );
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, Squiz.PHP.DiscouragedFunctions.Discouraged -- A long step needs more time, for this request only.
 		}
 		$dir     = Shipcove_Storage::job_dir( $job['id'] );
 		$missing = array();

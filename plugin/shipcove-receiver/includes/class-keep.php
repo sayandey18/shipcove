@@ -144,7 +144,7 @@ class Shipcove_Keep {
 	public static function check_order_ids( $tmp, $p, array $kept ) {
 		$clashes = self::order_id_clashes( $tmp, $p, $kept );
 		if ( $clashes > 0 ) {
-			throw new RuntimeException( $clashes . ' order(s) on the live site have the same ID as a post in the Studio site, so orders cannot be kept. Publish without keeping orders, or start the Studio site again from a copy of the live site.' );
+			throw new RuntimeException( (int) $clashes . ' order(s) on the live site have the same ID as a post in the Studio site, so orders cannot be kept. Publish without keeping orders, or start the Studio site again from a copy of the live site.' );
 		}
 	}
 

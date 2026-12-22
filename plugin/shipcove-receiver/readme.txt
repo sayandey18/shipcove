@@ -1,4 +1,5 @@
 === Shipcove Receiver ===
+Contributors: sayandey18
 Tags: deployment, migration, wordpress studio, backup, rollback
 Requires at least: 6.0
 Tested up to: 7.2
@@ -22,6 +23,20 @@ Every deployment:
 * takes a backup of the database and the replaced folders, so it can be rolled back.
 
 Shipcove Receiver was called WPShip Receiver up to version 1.0.6. See "Moving from WPShip Receiver" below.
+
+The Shipcove desktop app is free and open source: https://github.com/sayandey18/shipcove
+
+== Privacy ==
+
+The plugin contacts no other server, has no tracking and shows no credit on your public pages. It only answers requests signed with an access key that you create on your own site.
+
+* It records when each access key was last used, and from which IP address, so you can spot a key you do not recognise. It also counts failed sign-ins by IP address to block guessing. Both stay in this site's database.
+* When you choose "Pull from live" in the desktop app, the plugin sends a copy of this site's database and content, including user accounts, to that app on your computer. Nothing is sent anywhere else.
+* Backups of the database and of replaced folders are stored on this server.
+
+== Fonts ==
+
+The settings screen uses Inter and JetBrains Mono, both under the SIL Open Font License 1.1. The font files and licences are in the plugin's assets/fonts folder.
 
 == Trademarks ==
 
@@ -62,6 +77,10 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 * A publish can send only the site's files (themes, plugins, uploads and the other wp-content folders) and leave the live database exactly as it is: not imported, not backed up, not switched. Rolling such a publish back puts back only the files.
 * A publish can also send only the database; the live wp-content folders then stay as they are. This already worked with older versions; Settings > Shipcove now shows which kind each publish was.
 * A publish can leave out files the live site already has and list them instead. The plugin copies each one from the live site and checks its SHA-256 before anything goes live; if one was edited on the live site in the meantime, the job stops without changing anything and the app sends every file.
+* Settings, Shipcove works better on phones: the Access keys screen and its windows no longer scroll sideways.
+* Copy buttons say "Copied", with a small message above the icon buttons, and the text stays readable.
+* Settings, Shipcove uses the Shipcove fonts (Inter and JetBrains Mono), served by the plugin itself.
+* The page visitors see during a deployment no longer shows the Shipcove logo or "Powered by Shipcove".
 * The app can copy this site into a WordPress Studio site ("Pull from live"). The plugin builds one archive of the database and the deployed wp-content folders, moved to the Studio site's address, and the app downloads it in checked parts. Nothing on this site changes; the archive is deleted when the app is done, or after a day. The plugin's own settings, access keys and the plugin itself are left out of the copy.
 
 = 1.2.0 =
