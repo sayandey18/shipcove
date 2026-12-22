@@ -57,12 +57,47 @@
 		return Promise.resolve( fallbackCopy( text ) );
 	}
 
+	// The bubble that says "Copied" over an icon button. Fixed to the window, so
+	// a scrolling table or dialog can't cut it off.
+	var tip = document.createElement( 'div' );
+	tip.className = 'shipcove-tooltip';
+	tip.setAttribute( 'aria-hidden', 'true' ); // The live region announces it.
+	tip.hidden = true;
+	root.appendChild( tip );
+	var undoCopied = null;
+	var copiedTimer = 0;
+
+	function showTip( btn, text ) {
+		tip.textContent = text;
+		tip.hidden = false;
+		var at = btn.getBoundingClientRect();
+		var width = tip.offsetWidth;
+		var height = tip.offsetHeight;
+		var viewport = document.documentElement.clientWidth;
+		var left = at.left + ( at.width - width ) / 2;
+		var top = at.top - height - 6;
+		tip.style.left = Math.max( 8, Math.min( left, viewport - width - 8 ) ) + 'px';
+		tip.style.top = ( top < 8 ? at.bottom + 6 : top ) + 'px';
+	}
+
+	function clearCopied() {
+		window.clearTimeout( copiedTimer );
+		tip.hidden = true;
+		if ( undoCopied ) {
+			undoCopied();
+			undoCopied = null;
+		}
+	}
+
+	window.addEventListener( 'scroll', function () {
+		tip.hidden = true;
+	}, true );
+
 	function flashCopied( btn, ok ) {
-		var label = btn.getAttribute( 'aria-label' );
-		var title = btn.getAttribute( 'title' );
-		var hasText = ! label;
+		clearCopied();
+		var message = ok ? ( i18n.copied || 'Copied' ) : ( i18n.copyFailed || 'Could not copy.' );
 		var textNode = null;
-		if ( hasText ) {
+		if ( ! btn.getAttribute( 'aria-label' ) ) {
 			// A button with words: swap the last text node for a moment.
 			for ( var i = btn.childNodes.length - 1; i >= 0; i-- ) {
 				if ( 3 === btn.childNodes[ i ].nodeType && btn.childNodes[ i ].textContent.trim() ) {
@@ -72,25 +107,29 @@
 			}
 		}
 		var before = textNode ? textNode.textContent : null;
+		var title = btn.getAttribute( 'title' );
 		if ( ok ) {
 			btn.classList.add( 'shipcove-copied' );
-			if ( textNode ) {
-				textNode.textContent = i18n.copied || 'Copied';
-			} else {
-				btn.setAttribute( 'title', i18n.copied || 'Copied' );
-			}
-			announce( i18n.copied || 'Copied' );
-		} else {
-			announce( i18n.copyFailed || 'Could not copy.' );
 		}
-		window.setTimeout( function () {
+		if ( ok && textNode ) {
+			btn.style.minWidth = btn.offsetWidth + 'px'; // Keep the button's size.
+			textNode.textContent = message;
+		} else {
+			btn.removeAttribute( 'title' ); // Or the browser's own tooltip covers ours.
+			showTip( btn, message );
+		}
+		announce( message );
+		undoCopied = function () {
 			btn.classList.remove( 'shipcove-copied' );
+			btn.style.minWidth = '';
 			if ( textNode ) {
 				textNode.textContent = before;
-			} else if ( null !== title ) {
+			}
+			if ( null !== title ) {
 				btn.setAttribute( 'title', title );
 			}
-		}, 1600 );
+		};
+		copiedTimer = window.setTimeout( clearCopied, 1600 );
 	}
 
 	root.addEventListener( 'click', function ( ev ) {
@@ -142,6 +181,7 @@
 	}
 
 	function hide( modal ) {
+		clearCopied();
 		modal.hidden = true;
 		modal.classList.remove( 'is-open' );
 		document.body.classList.remove( 'shipcove-modal-open' );

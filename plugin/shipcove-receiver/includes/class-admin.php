@@ -126,21 +126,6 @@ class Shipcove_Admin {
 	}
 
 	/**
-	 * The Shipcove boat mark (brand/shipcove-mark.svg) in the accent colour, the
-	 * same drawing the maintenance page uses.
-	 *
-	 * @param int $size Width and height in pixels.
-	 */
-	public static function mark( $size = 36 ) {
-		$size = (int) $size;
-		return '<svg class="shipcove-mark" viewBox="80 70 352 360" width="' . $size . '" height="' . $size . '" aria-hidden="true" focusable="false">'
-			. '<path fill="currentColor" opacity=".78" d="M242 84Q156 170 132 292H242Z"/>'
-			. '<path fill="currentColor" d="M270 84Q356 170 380 292H270Z"/>'
-			. '<path fill="currentColor" d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z"/>'
-			. '</svg>';
-	}
-
-	/**
 	 * A Lucide icon (ISC licence, lucide.dev) as inline SVG. Only the shapes
 	 * this page uses.
 	 *
@@ -609,7 +594,6 @@ class Shipcove_Admin {
 				<h2 id="shipcove-visitor-title" class="shipcove-section__title"><?php esc_html_e( 'What visitors see', 'shipcove-receiver' ); ?></h2>
 			</div>
 			<div class="shipcove-panel shipcove-preview" aria-hidden="true">
-				<?php echo self::mark( 36 ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 				<p class="shipcove-preview__title"><?php esc_html_e( 'We are updating this site.', 'shipcove-receiver' ); ?></p>
 				<p class="shipcove-preview__text"><?php esc_html_e( 'It will be back in a few minutes. Thank you for your patience.', 'shipcove-receiver' ); ?></p>
 			</div>

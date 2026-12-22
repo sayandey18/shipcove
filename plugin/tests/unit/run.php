@@ -1043,6 +1043,26 @@ eq( unserialize( $ser[1] ), array( 'url' => 'http://localhost:8881/a.jpg' ), 'se
 eq( $t( 'live_posts', array( 'ID', 'post_content' ), array( '10', null ) )[1], null, 'NULL stays NULL' );
 
 // ---------------------------------------------------------------------------
+group( 'WordPress.org directory rules and the settings screen' );
+$dir    = dirname( __DIR__, 2 ) . '/shipcove-receiver';
+$main   = (string) file_get_contents( $dir . '/shipcove-receiver.php' );
+$readme = (string) file_get_contents( $dir . '/readme.txt' );
+$guard  = (string) file_get_contents( $dir . '/mu/shipcove-guard.php' );
+$css    = (string) file_get_contents( $dir . '/assets/admin.css' );
+ok( false !== strpos( $main, 'Author URI:        https://github.com/sayandey18' ), 'the author links to their profile' );
+ok( (bool) preg_match( '/^Contributors: sayandey18$/m', $readme ), 'the readme names the WordPress.org contributor' );
+ok( false === stripos( $guard, 'Powered by' ) && false === strpos( $guard, '<svg' ), 'the visitor page carries no credit line or logo' );
+ok( 0 === preg_match( '~url\(\s*["\']?(https?:)?//~i', $css ), 'the settings screen loads nothing from another server' );
+preg_match_all( '~url\("(fonts/[^"]+\.woff2)"\)~', $css, $fonts );
+eq( count( $fonts[1] ), 4, 'the brand fonts are declared' );
+foreach ( $fonts[1] as $font ) {
+	ok( is_file( $dir . '/assets/' . $font ), $font . ' ships with the plugin' );
+}
+ok( is_file( $dir . '/assets/fonts/OFL-Inter.txt' ) && is_file( $dir . '/assets/fonts/OFL-JetBrainsMono.txt' ), 'the font licences ship with the fonts' );
+ok( 0 === preg_match( '~\.shipcove-copied[^{}]*\{[^}]*!important~', $css ), 'the Copied state does not repaint the text of a blue button' );
+ok( false !== strpos( (string) file_get_contents( $dir . '/assets/admin.js' ), 'shipcove-tooltip' ), 'an icon copy button shows a Copied bubble' );
+ok( (bool) preg_match( '~\.shipcove-table-wrap \{[^}]*position: relative;~s', $css ), 'hidden text in the tables stays inside the scroll box (no sideways scrolling on phones)' );
+
 echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";
 foreach ( $GLOBALS['failed'] as $f ) {
 	echo "  FAILED: $f\n";

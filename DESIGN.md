@@ -502,13 +502,18 @@ wp-admin:
   a one-line lead in grey, then flat white panels with a 1 px `#dcdcde`
   border and 4 px corners, rows split by `#f0f0f1`. No shadows.
 - Buttons keep WordPress's own blue so the page feels part of wp-admin.
-  Indigo is only for the logo, the boat mark and the current tab.
+  Indigo is only for the logo and the current tab.
+- Fonts are the brand fonts, Inter for text and JetBrains Mono for keys, paths
+  and IDs, bundled in `assets/fonts/` (never loaded from the web).
+- After copying, a button with words reads "Copied" and keeps its colour; an
+  icon button turns green with a "Copied" bubble above it.
 - The maintenance banner with "Turn off maintenance mode now" shows above
   every tab while maintenance mode is on. The end-to-end suite looks for that
   button and for "Maintenance mode turned off." after pressing it.
 
 The page visitors see during a deployment (`mu/shipcove-guard.php`) is a plain
-white page (`#1e1e1e` in dark mode) with the boat mark in indigo, "We are
-updating this site.", one line under it, and "Powered by Shipcove". It is
-self-contained: no WordPress functions, fonts or files. Tests look for the
-exact sentence "We are updating this site."
+white page (`#1e1e1e` in dark mode) with "We are updating this site." and one
+line under it. It carries no logo or credit line (WordPress.org does not allow
+one on public pages unless the owner turns it on). It is self-contained: no
+WordPress functions, fonts or files. Tests look for the exact sentence
+"We are updating this site."
