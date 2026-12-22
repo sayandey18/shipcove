@@ -1059,6 +1059,8 @@ foreach ( $fonts[1] as $font ) {
 	ok( is_file( $dir . '/assets/' . $font ), $font . ' ships with the plugin' );
 }
 ok( is_file( $dir . '/assets/fonts/OFL-Inter.txt' ) && is_file( $dir . '/assets/fonts/OFL-JetBrainsMono.txt' ), 'the font licences ship with the fonts' );
+ok( 0 === preg_match( '~\.shipcove-copied[^{}]*\{[^}]*!important~', $css ), 'the Copied state does not repaint the text of a blue button' );
+ok( false !== strpos( (string) file_get_contents( $dir . '/assets/admin.js' ), 'shipcove-tooltip' ), 'an icon copy button shows a Copied bubble' );
 ok( (bool) preg_match( '~\.shipcove-table-wrap \{[^}]*position: relative;~s', $css ), 'hidden text in the tables stays inside the scroll box (no sideways scrolling on phones)' );
 
 echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";
