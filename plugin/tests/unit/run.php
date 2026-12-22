@@ -23,6 +23,8 @@ require $inc . 'class-util.php';
 require $inc . 'class-rest.php';
 require $inc . 'class-keep.php';
 require $inc . 'class-jobs.php';
+require $inc . 'class-delta-stale.php';
+require $inc . 'class-file-ops.php';
 
 $GLOBALS['passed'] = 0;
 $GLOBALS['failed'] = array();
@@ -136,6 +138,22 @@ function build_pkg( $dir, $name, $files, $opts = array() ) {
 		'db'            => array( 'format' => 'mysql-sql', 'file' => 'database.sql', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci', 'sha256' => hash( 'sha256', $sql ), 'bytes' => strlen( $sql ) ),
 		'files'         => array( 'root' => 'wp-content/', 'count' => count( $files ), 'bytes' => 0, 'checksums' => 'checksums.sha256', 'checksumsSha256' => hash( 'sha256', $sums ) ),
 	);
+	// reuse: path => contents of files the live site already has; they are
+	// listed in reuse.sha256 and left out of the zip.
+	$reuse_list = null;
+	if ( isset( $opts['reuse'] ) ) {
+		ksort( $opts['reuse'] );
+		$reuse_list = '';
+		$reuse_b    = 0;
+		foreach ( $opts['reuse'] as $p => $c ) {
+			$reuse_list .= hash( 'sha256', $c ) . '  ' . $p . "\n";
+			$reuse_b    += strlen( $c );
+		}
+		$manifest['files'] += array( 'reuse' => 'reuse.sha256', 'reuseSha256' => hash( 'sha256', $reuse_list ), 'reuseCount' => count( $opts['reuse'] ), 'reuseBytes' => $reuse_b );
+		if ( isset( $opts['reuseList'] ) ) {
+			$reuse_list = $opts['reuseList']; // A list that no longer matches the manifest.
+		}
+	}
 	if ( isset( $opts['manifest'] ) ) {
 		$manifest = array_replace_recursive( $manifest, $opts['manifest'] );
 	}
@@ -150,6 +168,9 @@ function build_pkg( $dir, $name, $files, $opts = array() ) {
 	$zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE );
 	$zip->addFromString( 'manifest.json', json_encode( $manifest ) );
 	$zip->addFromString( 'checksums.sha256', $sums );
+	if ( null !== $reuse_list ) {
+		$zip->addFromString( 'reuse.sha256', $reuse_list );
+	}
 	foreach ( $all as $p => $c ) {
 		$zip->addFromString( $p, $c );
 	}
@@ -839,6 +860,103 @@ eq( Shipcove_Keep::orders_problem( $opts( array( 'woocommerce_custom_orders_tabl
 ok( false !== strpos( (string) Shipcove_Keep::orders_problem( $opts( array( 'woocommerce_custom_orders_table_enabled' => 'no' ) ) ), 'as posts' ), 'orders stored as posts cannot be kept' );
 ok( null !== Shipcove_Keep::orders_problem( $opts( array() ) ), 'without the setting, orders are posts (older WooCommerce)' );
 ok( false !== strpos( (string) Shipcove_Keep::orders_problem( $opts( array( 'woocommerce_custom_orders_table_enabled' => 'yes', 'woocommerce_custom_orders_table_data_sync_enabled' => 'yes' ) ) ), 'compatibility mode' ), 'orders also copied to posts cannot be kept' );
+
+// ---------------------------------------------------------------------------
+group( 'Sending only changed files (reuse.sha256)' );
+
+if ( ! function_exists( 'wp_mkdir_p' ) ) {
+	function wp_mkdir_p( $d ) { return is_dir( $d ) || mkdir( $d, 0777, true ); }
+}
+if ( ! function_exists( 'wp_delete_file' ) ) {
+	function wp_delete_file( $f ) { @unlink( $f ); }
+}
+$live_files = array(
+	'wp-content/themes/t/style.css' => "/* Theme Name: T */\n",
+	'wp-content/uploads/big.jpg'    => str_repeat( 'J', 3000 ),
+);
+$changed    = array( 'wp-content/themes/t/index.php' => "<?php echo 2;\n" );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta', $changed, array( 'nodb' => true, 'reuse' => $live_files ) ) );
+ok( $r['ok'], 'a package that reuses live files is accepted' . ( $r['ok'] ? '' : ': ' . implode( '; ', $v->problems ) ) );
+eq( $r['reuse'], 2, 'it counts the reused files' );
+eq( $r['files'], 3, 'files counts what goes live: sent and reused' );
+eq( $r['bytes'], strlen( $changed['wp-content/themes/t/index.php'] ) + 20 + 3000, 'bytes counts both too, for the disk check' );
+eq( $r['dirs'], array( 'themes', 'uploads' ), 'a folder with only reused files is still replaced' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-onlyreuse', array(), array( 'nodb' => true, 'reuse' => $live_files ) ) );
+ok( $r['ok'] && 'files' === Shipcove_Package_Validator::scope_of( $r['manifest'], $r['files'] ), 'a files-only package where nothing changed still has something to publish' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-dup', $changed, array( 'reuse' => $live_files + $changed ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'also in the zip' ), 'a file both sent and reused is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-escape', $changed, array( 'reuse' => array( 'wp-content/themes/../../wp-config.php' => 'x' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'cannot be published' ), 'a reused path outside the deployable folders is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-dropin', $changed, array( 'reuse' => array( 'wp-content/db.php' => 'x' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'cannot be published' ), 'a reused path the package could not deploy (a drop-in) is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-receiver', $changed, array( 'reuse' => array( 'wp-content/plugins/shipcove-receiver/x.php' => 'x' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'cannot be published' ), 'the receiver plugin cannot be reused into staging' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-media-php', $changed, array( 'reuse' => array( 'wp-content/uploads/shell.php' => 'x' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'cannot be published' ), 'an executable file in uploads cannot be reused either' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-hash', $changed, array( 'reuse' => $live_files, 'reuseList' => "garbage\n" ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'reuse.sha256 does not match' ), 'a reuse list that differs from the manifest is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-count', $changed, array( 'reuse' => $live_files, 'manifest' => array( 'files' => array( 'reuseCount' => 9 ) ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'reuseCount' ), 'a reuse count that differs from the list is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-parent', array( 'wp-content/themes/t' => 'file' ), array( 'reuse' => array( 'wp-content/themes/t/a.css' => 'x' ) ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'inside a path that is a file' ), 'a reused file under a path the zip has as a file is rejected' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-nolist', $changed, array( 'reuse' => $live_files, 'tweak' => function ( $zip ) { $zip->deleteName( 'reuse.sha256' ); } ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'no reuse.sha256' ), 'a manifest that lists reuse.sha256 needs the file' );
+
+list( $r, $v ) = validate_pkg( build_pkg( $dir, 'delta-unannounced', $changed, array( 'tweak' => function ( $zip ) { $zip->addFromString( 'reuse.sha256', '' ); } ) ) );
+ok( ! $r['ok'] && has_problem( $v, 'does not mention it' ), 'a reuse.sha256 the manifest does not mention is rejected' );
+
+$m = json_decode( '{"schemaVersion":1,"sourceUrl":"http://localhost:8881","tablePrefix":"wp_","files":{"root":"wp-content/","checksums":"checksums.sha256","checksumsSha256":"' . str_repeat( 'a', 64 ) . '","reuse":"other.txt","reuseSha256":"x","reuseCount":-1}}', true );
+eq( count( Shipcove_Package_Validator::validate_manifest( $m ) ), 4, 'the manifest\'s reuse fields are each checked' );
+
+// Copying reused files from the live site into staging.
+$live   = tmpdir();
+$staged = tmpdir();
+foreach ( $live_files as $p => $c ) {
+	$f = $live . '/' . substr( $p, strlen( 'wp-content/' ) );
+	wp_mkdir_p( dirname( $f ) );
+	file_put_contents( $f, $c );
+}
+$list = array();
+foreach ( $live_files as $p => $c ) {
+	$list[ $p ] = hash( 'sha256', $c );
+}
+$state = array();
+$calls = 0;
+$done  = Shipcove_File_Ops::reuse( $live, $staged, $list, $state, function () use ( &$calls ) { return ++$calls <= 1; } );
+ok( ! $done && 1 === $state['ri'], 'copying stops when the time slice is over and remembers where it was' );
+$done = Shipcove_File_Ops::reuse( $live, $staged, $list, $state, function () { return true; } );
+ok( $done && 2 === $state['reused'] && 3020 === $state['reusedBytes'], 'the next slice finishes the copy' );
+eq( file_get_contents( $staged . '/uploads/big.jpg' ), $live_files['wp-content/uploads/big.jpg'], 'the copy matches the live file' );
+ok( is_file( $live . '/uploads/big.jpg' ), 'the live file is left where it was' );
+
+$stale = function ( $list, $label ) use ( $live ) {
+	$st  = array();
+	$err = null;
+	try {
+		Shipcove_File_Ops::reuse( $live, tmpdir(), $list, $st, function () { return true; } );
+	} catch ( Shipcove_Delta_Stale $e ) {
+		$err = $e;
+	}
+	ok( null !== $err && false !== strpos( $err->getMessage(), 'Nothing on the live site was changed' ), $label );
+};
+$stale( array( 'wp-content/uploads/big.jpg' => hash( 'sha256', 'something else' ) ), 'a live file that changed stops the job with the "send everything" error' );
+$stale( array( 'wp-content/uploads/gone.jpg' => hash( 'sha256', 'x' ) ), 'a live file that is gone stops the job the same way' );
+if ( function_exists( 'symlink' ) && @symlink( $live . '/uploads/big.jpg', $live . '/uploads/link.jpg' ) ) {
+	$stale( array( 'wp-content/uploads/link.jpg' => hash( 'sha256', $live_files['wp-content/uploads/big.jpg'] ) ), 'a symlink on the live site is never followed' );
+}
+eq( Shipcove_Delta_Stale::CODE, 'shipcove_delta_stale', 'the job reports the error code the app looks for' );
+eq( Shipcove_Jobs::to_api( array( 'id' => 'j', 'kind' => 'deploy', 'status' => 'failed', 'step' => 'extract', 'progress' => 0.1, 'message' => '', 'created_at' => 0, 'updated_at' => 0, 'finished_at' => 0, 'total_size' => 1, 'total_chunks' => 0, 'source_url' => '', 'target_url' => '', 'error' => 'x', 'rollback_of' => '', 'rolled_back_by' => '', 'state' => array( 'errorCode' => 'shipcove_delta_stale' ) ) )['errorCode'], 'shipcove_delta_stale', 'the job\'s API answer carries errorCode' );
 
 // ---------------------------------------------------------------------------
 echo "\n" . $GLOBALS['passed'] . ' passed, ' . count( $GLOBALS['failed'] ) . " failed\n";

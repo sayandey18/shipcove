@@ -37,11 +37,20 @@ export interface DeployRequest {
   excludePatterns?: string[];
   /** Where the engine may write the export package. */
   workDir: string;
+  /**
+   * What the last publish of this site put on this target (wp-content path to
+   * SHA-256). With it, only files that changed since are uploaded.
+   */
+  liveTree?: Record<string, string>;
 }
 
 export interface DeployOutcome {
   deploymentId?: string;
   backupId?: string;
+  /** What the live site has now, to pass as `liveTree` next time. Only from a publish of a Studio site. */
+  liveTree?: Record<string, string>;
+  /** Files that were not uploaded because the live site already had them. */
+  reusedFiles?: number;
 }
 
 export interface RollbackRequest {

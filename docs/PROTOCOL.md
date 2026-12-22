@@ -157,7 +157,7 @@ All paths below are relative to the namespace root `/shipcove/v1`.
   "diskFreeBytes": 123456789,
   "activeJob": null,
   "maintenance": false,
-  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables", "files-only"],
+  "capabilities": ["chunked-upload", "rollback", "preserve-users", "put-or-post-chunks", "keep-tables", "files-only", "delta-upload"],
   "problems": []
 }
 ```
@@ -260,7 +260,9 @@ to the user when the job ends.
 
 When finished: `status` is `completed` or `failed`, `done` is `true`. On failure
 `error` holds a message and `reverted` tells whether production was restored
-(`true`) or never touched (`untouched: true`). If another request is already
+(`true`) or never touched (`untouched: true`). `errorCode` (plugin 1.3.0) names
+the reason when the client should act on it; the only one so far is
+`shipcove_delta_stale` (§4.5). If another request is already
 running a slice of the same job the server answers `202` with the same body
 and `"busy": true`; wait 2 s and call again.
 
@@ -269,7 +271,7 @@ Steps of a deploy, in order (names are stable, use them for UI):
 | Step | What happens | Production affected? |
 |---|---|---|
 | `preflight` | Re-hash the package, check disk space and DB privileges | No |
-| `extract` | Extract `wp-content/` into a staging dir, verifying every SHA-256 | No |
+| `extract` | Extract `wp-content/` into a staging dir, verifying every SHA-256; then copy the files listed in `reuse.sha256` (§4.5) from the live site, verifying each one | No |
 | `db_import` | Import `database.sql` into temporary tables (`wpt<6 chars>_` prefix) | No |
 | `db_prepare` | Rename prefixed keys, carry over Shipcove settings, fix plugins list | No |
 | `db_replace` | Serialization-safe search/replace source URL → production URL | No |
@@ -315,7 +317,7 @@ Query (optional, not signed): `logsAfter` (log id, default 0), `logLimit` (defau
   "totalSize": 52428800, "receivedChunks": 7, "totalChunks": 7, "missingChunks": [],
   "sourceUrl": "http://localhost:8881", "targetUrl": "https://example.com",
   "options": { "preserveUsers": false },
-  "error": null, "reverted": false,
+  "error": null, "errorCode": null, "reverted": false,
   "backup": { "available": true, "filesAvailable": true, "database": true, "dbBytes": 1234567, "dirs": ["plugins","themes","uploads"] },
   "rollbackOf": null, "rolledBackBy": null,
   "warnings": [],
@@ -390,6 +392,7 @@ attributes is rejected) and no special files.
 manifest.json
 checksums.sha256
 database.sql
+reuse.sha256                    (optional, §4.5)
 wp-content/index.php            (optional)
 wp-content/themes/…
 wp-content/plugins/…
@@ -469,7 +472,7 @@ The server decides per path:
 | `wp-content/plugins/sqlite-database-integration/**` | Deployed, but removed from `active_plugins` (see §6.3) |
 | `.php .phtml .php3-8 .phar .pht .phps .shtml .cgi .pl .py .sh .asp .aspx .jsp` files, `.htaccess`, `.user.ini`, `web.config` under `uploads/`, `languages/` or `fonts/` | Skipped with a warning (no executable code in media) |
 | any other `wp-content/<name>` | Skipped with a warning |
-| anything outside `wp-content/` other than the three root files | **Rejected** |
+| anything outside `wp-content/` other than the root files above (and `reuse.sha256`, §4.5) | **Rejected** |
 
 The engine should exclude what is skipped anyway, to keep packages small.
 
@@ -485,6 +488,40 @@ The engine should exclude what is skipped anyway, to keep packages small.
 | Upload chunk size | min(8 MiB, ½ `post_max_size`), at least 256 KiB | `SHIPCOVE_CHUNK_BYTES` |
 
 ---
+
+### 4.5 `reuse.sha256`: sending only changed files
+
+Plugin 1.3.0, capability `delta-upload`. A client that knows what an earlier
+publish put on the live site may leave unchanged files out of the zip and list
+them in `reuse.sha256` instead, in the same format as `checksums.sha256`. The
+manifest's `files` object then also has:
+
+```json
+"reuse": "reuse.sha256",
+"reuseSha256": "<hex sha256 of reuse.sha256>",
+"reuseCount": 4210,
+"reuseBytes": 734003200
+```
+
+`files.count` and `files.bytes` still describe only the files in the zip, and
+`checksums.sha256` does not list `reuse.sha256`. Every listed path must be one
+the package could deploy (§4.3 action "Deployed"), may not also be in the zip,
+and may not be inside a path that is a file. Its top folder counts as present
+in the package, so it is replaced as a whole like any other (§4.3).
+
+During `extract`, after the zip's files, the server copies each listed file from
+the same path on the live site into the staging folder, hashing it as it reads
+it. If one is missing, is a symlink, can't be read or has another SHA-256, the
+job fails before anything goes live, with `untouched: true` and
+`errorCode: "shipcove_delta_stale"`; the client should then publish again with
+every file in the zip. A copied file is a real copy (never a link), so the
+backup of the folders moved aside stays exactly what was live.
+
+The client decides what to leave out. Shipcove's engine remembers, per target,
+the SHA-256 of every file its last successful publish put live, and forgets it
+after a rollback or a resumed job. A wrong guess only costs the second upload.
+Without the capability, a client sends every file; an older plugin refuses a
+`reuse.sha256` at the top level of the zip.
 
 ## 5. `database.sql` dialect
 
@@ -709,6 +746,11 @@ replaces them, and a package's `plugins/wpship-receiver/` and
 ---
 
 ## Changelog
+
+- **v1, revision 6** (2026-12-22), additive: a package may leave out files the
+  live site already has and list them in `reuse.sha256` (§4.5); capability
+  `delta-upload`; failed jobs report `errorCode`, `shipcove_delta_stale` when a
+  listed file differs on the live site (§3.5, §3.6). Plugin 1.3.0.
 
 - **v1, revision 5** (2026-12-22), additive: a package may leave out the
   database (`db` left out of the manifest, no `database.sql`) for a files-only

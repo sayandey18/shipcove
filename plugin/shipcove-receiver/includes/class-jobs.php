@@ -335,6 +335,7 @@ class Shipcove_Jobs {
 			'targetUrl'      => $job['target_url'],
 			'options'        => isset( $state['options'] ) ? (object) $state['options'] : (object) array(),
 			'error'          => $job['error'] ? $job['error'] : null,
+			'errorCode'      => isset( $state['errorCode'] ) && is_string( $state['errorCode'] ) ? $state['errorCode'] : null,
 			'reverted'       => ! empty( $state['reverted'] ),
 			'untouched'      => ! empty( $state['untouched'] ),
 			'backup'         => $backup ? array(

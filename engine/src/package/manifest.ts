@@ -25,12 +25,23 @@ export interface PackageManifest {
     bytes: number;
     checksums: 'checksums.sha256';
     checksumsSha256: string;
+    /**
+     * Files left out of the zip because the live site already has them
+     * (PROTOCOL.md §4.5, plugin 1.3.0). The server copies each one from the
+     * live site and checks its SHA-256 before anything goes live. `count` and
+     * `bytes` above describe only the files in the zip.
+     */
+    reuse?: 'reuse.sha256';
+    reuseSha256?: string;
+    reuseCount?: number;
+    reuseBytes?: number;
   };
 }
 
 export const MANIFEST_FILE = 'manifest.json';
 export const CHECKSUMS_FILE = 'checksums.sha256';
 export const DATABASE_FILE = 'database.sql';
+export const REUSE_FILE = 'reuse.sha256';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 /** The receiver's own pattern for wpVersion and phpVersion. */
@@ -81,6 +92,12 @@ export function validateManifest(value: unknown): PackageManifest {
     }
     if (!Number.isSafeInteger(files.count) || (files.count as number) < 0) problems.push('files.count must be an integer');
     if (!Number.isSafeInteger(files.bytes) || (files.bytes as number) < 0) problems.push('files.bytes must be an integer');
+    if ('reuse' in files) {
+      if (files.reuse !== REUSE_FILE) problems.push(`files.reuse must be ${REUSE_FILE}`);
+      if (typeof files.reuseSha256 !== 'string' || !HEX64.test(files.reuseSha256)) problems.push('files.reuseSha256 must be 64 lowercase hex characters');
+      if (!Number.isSafeInteger(files.reuseCount) || (files.reuseCount as number) < 0) problems.push('files.reuseCount must be an integer');
+      if (!Number.isSafeInteger(files.reuseBytes) || (files.reuseBytes as number) < 0) problems.push('files.reuseBytes must be an integer');
+    }
   }
   if (problems.length > 0) {
     throw new ShipcoveError('PACKAGE_INVALID', `manifest.json is invalid: ${problems.join('; ')}.`, { details: { problems } });
@@ -113,13 +130,13 @@ export function formatChecksums(entries: { path: string; sha256: string }[]): st
     .join('');
 }
 
-export function parseChecksums(text: string): Map<string, string> {
+export function parseChecksums(text: string, file: string = CHECKSUMS_FILE): Map<string, string> {
   const map = new Map<string, string>();
   for (const line of text.split('\n')) {
     if (!line) continue;
     const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line);
-    if (!match?.[1] || !match[2]) throw new ShipcoveError('PACKAGE_INVALID', `Bad line in ${CHECKSUMS_FILE}: ${line.slice(0, 100)}`);
-    if (map.has(match[2])) throw new ShipcoveError('PACKAGE_INVALID', `Duplicate path in ${CHECKSUMS_FILE}: ${match[2]}`);
+    if (!match?.[1] || !match[2]) throw new ShipcoveError('PACKAGE_INVALID', `Bad line in ${file}: ${line.slice(0, 100)}`);
+    if (map.has(match[2])) throw new ShipcoveError('PACKAGE_INVALID', `Duplicate path in ${file}: ${match[2]}`);
     map.set(match[2], match[1]);
   }
   return map;

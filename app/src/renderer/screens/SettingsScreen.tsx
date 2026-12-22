@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   Sun,
   WifiOff,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { call, errorPayload, getApi } from '../api';
@@ -175,6 +176,12 @@ function GeneralTab() {
             <Callout tone="info">Publishing and rolling back always ask first, because they replace your live site.</Callout>
           </div>
         </SettingRow>
+        <SettingRow
+          icon={Zap}
+          label="Send only the files that changed"
+          help="When you publish a site again, Shipcove uploads only the files that changed since its last publish from this computer. The live site copies the rest from itself and checks each one first. If something changed on the live site, Shipcove sends every file instead. Needs Shipcove Receiver 1.3.0 or newer."
+          control={<PrefSwitch name="sendChangedFilesOnly" label="Send only the files that changed" />}
+        />
       </Section>
     </div>
   );

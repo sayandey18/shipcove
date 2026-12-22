@@ -76,6 +76,11 @@ should work in theory. It is updated with each release.
   database-only publish can switch on a plugin or theme the live site doesn't
   have (WordPress turns it off again) and can point at images that were only
   uploaded in Studio. Publish everything when both changed.
+- **Sending only changed files works from one computer at a time.** Shipcove
+  remembers what its own last publish put on each live site. A publish from a
+  second computer, or after a rollback, sends every file once. The server still
+  needs room for a full copy of each folder it replaces, because unchanged
+  files are copied, not linked, so the backup stays exactly what was live.
 
 - **Multisite is not supported.**
 - WordPress core files and `wp-config.php` on production are not updated;

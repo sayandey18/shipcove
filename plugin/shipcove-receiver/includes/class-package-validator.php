@@ -19,7 +19,7 @@ class Shipcove_Package_Validator {
 	const MEDIA_DIRS       = array( 'uploads', 'languages', 'fonts' );
 	const SKIP_DROPINS     = array( 'db.php', 'object-cache.php', 'advanced-cache.php' );
 	const SKIP_DIRS        = array( 'database', 'cache', 'upgrade' );
-	const META_FILES       = array( 'manifest.json', 'checksums.sha256', 'database.sql' );
+	const META_FILES       = array( 'manifest.json', 'checksums.sha256', 'database.sql', 'reuse.sha256' );
 	const EXEC_EXT_PATTERN = '/\.(php[0-9]?|phtml|phar|pht|phps|shtml|cgi|pl|py|sh|asp|aspx|jsp)$/i';
 	const MAX_MANIFEST     = 1048576;
 	const MAX_CHECKSUMS    = 67108864;
@@ -134,10 +134,10 @@ class Shipcove_Package_Validator {
 			if ( 'wp-content' === $trim && $is_dir ) {
 				return array( 'dir', '' );
 			}
-			return array( 'reject', 'only manifest.json, checksums.sha256, database.sql and wp-content/ are allowed at the top level' );
+			return array( 'reject', 'only manifest.json, checksums.sha256, database.sql, reuse.sha256 and wp-content/ are allowed at the top level' );
 		}
 		if ( 'wp-content' !== $segs[0] ) {
-			return array( 'reject', 'only manifest.json, checksums.sha256, database.sql and wp-content/ are allowed at the top level' );
+			return array( 'reject', 'only manifest.json, checksums.sha256, database.sql, reuse.sha256 and wp-content/ are allowed at the top level' );
 		}
 		$top = $segs[1];
 
@@ -240,6 +240,20 @@ class Shipcove_Package_Validator {
 			if ( ! isset( $f['checksumsSha256'] ) || ! is_string( $f['checksumsSha256'] ) || ! preg_match( '/^[0-9a-f]{64}$/', $f['checksumsSha256'] ) ) {
 				$p[] = 'files.checksumsSha256 must be a lowercase hex SHA-256';
 			}
+			// A package that reuses files already on the live site (PROTOCOL.md §4.5).
+			if ( array_key_exists( 'reuse', $f ) ) {
+				if ( 'reuse.sha256' !== $f['reuse'] ) {
+					$p[] = 'files.reuse must be "reuse.sha256"';
+				}
+				if ( ! isset( $f['reuseSha256'] ) || ! is_string( $f['reuseSha256'] ) || ! preg_match( '/^[0-9a-f]{64}$/', $f['reuseSha256'] ) ) {
+					$p[] = 'files.reuseSha256 must be a lowercase hex SHA-256';
+				}
+				foreach ( array( 'reuseCount', 'reuseBytes' ) as $k ) {
+					if ( ! isset( $f[ $k ] ) || ! is_int( $f[ $k ] ) || $f[ $k ] < 0 ) {
+						$p[] = 'files.' . $k . ' must be a non-negative integer';
+					}
+				}
+			}
 		}
 		return $p;
 	}
@@ -253,6 +267,17 @@ class Shipcove_Package_Validator {
 	 */
 	public static function has_database( array $m ) {
 		return isset( $m['db'] ) && is_array( $m['db'] );
+	}
+
+	/**
+	 * Whether a (validated) manifest reuses files that are already on the
+	 * live site.
+	 *
+	 * @param array $m The manifest.
+	 * @return bool
+	 */
+	public static function has_reuse( array $m ) {
+		return isset( $m['files']['reuse'] ) && 'reuse.sha256' === $m['files']['reuse'];
 	}
 
 	/**
@@ -303,8 +328,9 @@ class Shipcove_Package_Validator {
 	 * recorded.
 	 *
 	 * @param string $content The file content.
+	 * @param string $file    The file's name, for messages.
 	 */
-	public function parse_checksums( $content ) {
+	public function parse_checksums( $content, $file = 'checksums.sha256' ) {
 		$out   = array();
 		$lines = explode( "\n", $content );
 		foreach ( $lines as $i => $line ) {
@@ -313,11 +339,11 @@ class Shipcove_Package_Validator {
 				continue;
 			}
 			if ( ! preg_match( '/^([0-9a-f]{64}) [ *](.+)$/', $line, $m ) ) {
-				$this->problems[] = 'checksums.sha256 line ' . ( $i + 1 ) . ' is malformed';
+				$this->problems[] = $file . ' line ' . ( $i + 1 ) . ' is malformed';
 				return null;
 			}
 			if ( isset( $out[ $m[2] ] ) ) {
-				$this->problems[] = 'checksums.sha256 lists ' . $m[2] . ' twice';
+				$this->problems[] = $file . ' lists ' . $this->clip( $m[2] ) . ' twice';
 				return null;
 			}
 			$out[ $m[2] ] = $m[1];
@@ -349,6 +375,7 @@ class Shipcove_Package_Validator {
 			'dirs'      => array(),
 			'files'     => 0,
 			'bytes'     => 0,
+			'reuse'     => 0,
 		);
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$this->problems[] = 'The PHP zip extension (ZipArchive) is not available on this server.';
@@ -498,7 +525,7 @@ class Shipcove_Package_Validator {
 
 		if ( null !== $checksums ) {
 			$expected = $file_entries;
-			unset( $expected['manifest.json'], $expected['checksums.sha256'] );
+			unset( $expected['manifest.json'], $expected['checksums.sha256'], $expected['reuse.sha256'] );
 			$missing = array_diff_key( $expected, $checksums );
 			$extra   = array_diff_key( $checksums, $expected );
 			if ( $missing ) {
@@ -524,6 +551,17 @@ class Shipcove_Package_Validator {
 		} elseif ( ! isset( $file_entries['database.sql'] ) && ! isset( $file_entries['manifest.json'] ) ) {
 			$this->problems[] = 'The package has no database.sql.';
 		}
+		$reuse_files = 0;
+		$reuse_bytes = 0;
+		if ( $manifest && self::has_reuse( $manifest ) ) {
+			$reuse = $this->check_reuse( $zip, $file_entries, $manifest['files'], $dirs );
+			if ( null !== $reuse ) {
+				$reuse_files = count( $reuse );
+				$reuse_bytes = (int) $manifest['files']['reuseBytes'];
+			}
+		} elseif ( isset( $file_entries['reuse.sha256'] ) ) {
+			$this->problems[] = 'The package has a reuse.sha256, but manifest.json does not mention it.';
+		}
 		if ( $manifest && isset( $manifest['files']['count'] ) && is_int( $manifest['files']['count'] ) ) {
 			$wp_files = 0;
 			foreach ( $file_entries as $name => $unused ) {
@@ -540,7 +578,7 @@ class Shipcove_Package_Validator {
 		foreach ( $this->skip_counts as $reason => $info ) {
 			$this->warnings[] = 'Skipped ' . $info[0] . ' file(s): ' . $reason . ' (e.g. ' . $this->clip( $info[1] ) . ')';
 		}
-		if ( 0 === $deploy_files ) {
+		if ( 0 === $deploy_files + $reuse_files ) {
 			if ( $manifest && ! self::has_database( $manifest ) ) {
 				$this->problems[] = 'The package has neither a database nor wp-content files, so there is nothing to publish.';
 			} else {
@@ -551,11 +589,76 @@ class Shipcove_Package_Validator {
 		$result['manifest']  = $manifest;
 		$result['checksums'] = $checksums;
 		$result['dirs']      = array_values( array_intersect( self::MANAGED_DIRS, array_keys( $dirs ) ) );
-		$result['files']     = $deploy_files;
-		$result['bytes']     = $deploy_bytes;
+		$result['files']     = $deploy_files + $reuse_files;
+		$result['bytes']     = $deploy_bytes + $reuse_bytes;
+		$result['reuse']     = $reuse_files;
 		$result['total']     = $total;
 		$result['ok']        = empty( $this->problems );
 		return $result;
+	}
+
+	/**
+	 * Checks reuse.sha256: the files the package leaves out because the live
+	 * site already has them. Each must be a file the package could deploy, and
+	 * none may also be in the zip.
+	 *
+	 * @param ZipArchive $zip          The open package.
+	 * @param array      $file_entries Zip file entries, name to size.
+	 * @param array      $files        The manifest's files object.
+	 * @param array      $dirs         Top folders the package replaces; reused
+	 *                                 files add theirs.
+	 * @return array|null Path to sha256, or null with problems recorded.
+	 */
+	private function check_reuse( ZipArchive $zip, array $file_entries, array $files, array &$dirs ) {
+		if ( ! isset( $file_entries['reuse.sha256'] ) ) {
+			$this->problems[] = 'The package has no reuse.sha256, but manifest.json lists one.';
+			return null;
+		}
+		if ( $file_entries['reuse.sha256'] > self::MAX_CHECKSUMS ) {
+			$this->problems[] = 'reuse.sha256 is larger than 64 MiB.';
+			return null;
+		}
+		$raw = (string) $zip->getFromName( 'reuse.sha256' );
+		if ( hash( 'sha256', $raw ) !== $files['reuseSha256'] ) {
+			$this->problems[] = 'reuse.sha256 does not match files.reuseSha256 in the manifest.';
+			return null;
+		}
+		$before = count( $this->problems );
+		$reuse  = $this->parse_checksums( $raw, 'reuse.sha256' );
+		if ( null === $reuse ) {
+			return null;
+		}
+		if ( count( $reuse ) !== $files['reuseCount'] ) {
+			$this->problems[] = 'reuse.sha256 lists ' . count( $reuse ) . ' files but files.reuseCount is ' . $files['reuseCount'] . '.';
+		}
+		if ( count( $reuse ) > $this->limits['maxEntries'] ) {
+			$this->problems[] = 'reuse.sha256 lists more files than the limit of ' . $this->limits['maxEntries'] . '.';
+			return null;
+		}
+		foreach ( $reuse as $name => $unused ) {
+			list( $action, $detail ) = self::classify( (string) $name, $this->receiver_dir );
+			if ( 'deploy' !== $action || 0 !== strpos( (string) $name, 'wp-content/' ) ) {
+				$this->problems[] = 'reuse.sha256 lists ' . $this->clip( (string) $name ) . ', which cannot be published' . ( 'deploy' === $action ? '' : ' (' . $detail . ')' ) . '.';
+				break;
+			}
+			if ( isset( $file_entries[ $name ] ) ) {
+				$this->problems[] = 'reuse.sha256 lists ' . $this->clip( (string) $name ) . ', which is also in the zip.';
+				break;
+			}
+			$parts  = explode( '/', (string) $name );
+			$prefix = '';
+			foreach ( array_slice( $parts, 0, -1 ) as $part ) {
+				$prefix .= ( '' === $prefix ? '' : '/' ) . $part;
+				if ( isset( $file_entries[ $prefix ] ) || isset( $reuse[ $prefix ] ) ) {
+					$this->problems[] = 'reuse.sha256 lists ' . $this->clip( (string) $name ) . ', which is inside a path that is a file.';
+					break 2;
+				}
+			}
+			if ( count( $parts ) > 2 ) {
+				$dirs[ $parts[1] ] = true;
+			}
+		}
+		return count( $this->problems ) === $before ? $reuse : null;
 	}
 
 	/**

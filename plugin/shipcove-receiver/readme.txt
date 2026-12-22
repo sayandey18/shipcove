@@ -61,6 +61,7 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 = 1.3.0 =
 * A publish can send only the site's files (themes, plugins, uploads and the other wp-content folders) and leave the live database exactly as it is: not imported, not backed up, not switched. Rolling such a publish back puts back only the files.
 * A publish can also send only the database; the live wp-content folders then stay as they are. This already worked with older versions; Settings > Shipcove now shows which kind each publish was.
+* A publish can leave out files the live site already has and list them instead. The plugin copies each one from the live site and checks its SHA-256 before anything goes live; if one was edited on the live site in the meantime, the job stops without changing anything and the app sends every file.
 
 = 1.2.0 =
 * A publish can keep chosen tables from the live site, such as comments, WooCommerce orders and form entries, instead of replacing them with the Studio site's. The live rows are kept whole, with their IDs. Posts, pages and settings still always come from the Studio site.
@@ -111,7 +112,7 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 == Upgrade Notice ==
 
 = 1.3.0 =
-Adds files-only publishing. Nothing changes for a publish that sends the whole site.
+Adds files-only publishing and faster repeat publishes that upload only changed files. Nothing changes for a publish that sends the whole site.
 
 = 1.2.0 =
 Adds keeping comments, orders and form entries from the live site when you publish. Nothing changes for a publish that doesn't use it.

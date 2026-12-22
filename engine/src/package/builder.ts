@@ -16,6 +16,7 @@ import {
   CHECKSUMS_FILE,
   DATABASE_FILE,
   MANIFEST_FILE,
+  REUSE_FILE,
   formatChecksums,
   isPlainHttpUrl,
   validateManifest,
@@ -23,7 +24,7 @@ import {
   type PackageManifest,
 } from './manifest';
 import { DEFAULT_LIMITS, exceedsRatio, verifyPackage, type PackageLimits } from './verify';
-import { listZip, writeZip, type ZipFileInput } from './zip';
+import { listZip, sha256File, writeZip, type ZipFileInput } from './zip';
 
 export interface BuildPackageOptions {
   /** A site from detectStudioSites(), or just a folder plus a URL. */
@@ -41,6 +42,14 @@ export interface BuildPackageOptions {
    * only, so the live wp-content folders stay as they are).
    */
   scope?: PublishScope;
+  /**
+   * What the live site already has, path (`wp-content/...`) to SHA-256, as
+   * left by the last publish from this computer. A file whose SHA-256 is the
+   * same is left out of the zip and listed in reuse.sha256 instead, so only
+   * changed files are uploaded (needs Shipcove Receiver 1.3.0). The server
+   * checks every reused file before anything goes live.
+   */
+  reuseFrom?: ReadonlyMap<string, string>;
   /** Overrides the URL the receiver will search for. Default: `home` from the site's database. */
   sourceUrl?: string;
   limits?: Partial<PackageLimits>;
@@ -65,6 +74,14 @@ export interface BuiltPackage {
   dbExport?: { method: 'studio-cli' | 'converter'; detail: string; tables: string[]; statements: number };
   skipped: SkippedEntry[];
   warnings: string[];
+  /**
+   * Every wp-content file this package puts on the live site, sent or
+   * reused, path to SHA-256. After a successful publish it is what the live
+   * site has in the folders the package replaced.
+   */
+  tree: Map<string, string>;
+  /** Files left out of the zip because the live site already has them. */
+  reused: { files: number; bytes: number };
   /** Call when the package is no longer needed; removes the temp folder. */
   cleanup: () => Promise<void>;
 }
@@ -196,6 +213,40 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     }
     bus.phase('collect-files', 'done', `${collected.files.length} files, ${formatBytes(collected.totalBytes)}`);
 
+    // 3b. Leave out files the live site already has, when the last publish says which.
+    const reuse = new Map<string, string>();
+    let reuseBytes = 0;
+    let sendFiles = collected.files;
+    if (options.reuseFrom && options.reuseFrom.size > 0 && collected.files.length > 0) {
+      const base = options.reuseFrom;
+      sendFiles = [];
+      let done = 0;
+      for (const file of collected.files) {
+        throwIfAborted(options.signal);
+        const known = base.get(file.archivePath);
+        if (known) {
+          const { sha256, bytes } = await sha256File(file.sourcePath, options.signal);
+          if (sha256 === known && bytes === file.size) {
+            reuse.set(file.archivePath, sha256);
+            reuseBytes += bytes;
+          } else {
+            sendFiles.push(file);
+          }
+        } else {
+          sendFiles.push(file);
+        }
+        done += 1;
+        if (done % 200 === 0) bus.progress('collect-files', done, collected.files.length, 'files', 'Comparing files with the last publish');
+      }
+      bus.log(
+        'info',
+        reuse.size > 0
+          ? `${sendFiles.length} of ${collected.files.length} files changed since the last publish from this computer; only those are sent.`
+          : 'Every file changed since the last publish from this computer, so all of them are sent.',
+        'collect-files',
+      );
+    }
+
     // 4. Zip. Hashes are taken from the bytes written, then checksums and manifest go in last.
     throwIfAborted(options.signal);
     bus.phase('build-package', 'start', 'Building the package');
@@ -203,8 +254,10 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
     let manifest: PackageManifest | undefined;
     const zipFiles = [
       ...(dbStat ? [{ archivePath: DATABASE_FILE, sourcePath: dbFile, size: dbStat.size, mtime: dbStat.mtime }] : []),
-      ...collected.files,
+      ...sendFiles,
     ];
+    const reuseList = reuse.size > 0 ? Buffer.from(formatChecksums([...reuse].map(([p, sha256]) => ({ path: p, sha256 }))), 'utf8') : undefined;
+    const tree = new Map<string, string>();
     const totalBytes = zipFiles.reduce((sum, f) => sum + f.size, 0);
     const writePackage = (files: ZipFileInput[]) => writeZip({
       outFile,
@@ -219,6 +272,8 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
           formatChecksums([...hashes].map(([p, sha256]) => ({ path: p, sha256 }))),
           'utf8',
         );
+        tree.clear();
+        for (const [p, sha256] of [...hashes, ...reuse]) if (p.startsWith('wp-content/')) tree.set(p, sha256);
         manifest = validateManifest({
           schemaVersion: 1,
           generator: GENERATOR,
@@ -241,13 +296,22 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
             : {}),
           files: {
             root: 'wp-content/',
-            count: collected.files.length,
-            bytes: collected.totalBytes,
+            count: sendFiles.length,
+            bytes: sendFiles.reduce((sum, f) => sum + f.size, 0),
             checksums: CHECKSUMS_FILE,
             checksumsSha256: createHash('sha256').update(checksums).digest('hex'),
+            ...(reuseList
+              ? {
+                  reuse: REUSE_FILE,
+                  reuseSha256: createHash('sha256').update(reuseList).digest('hex'),
+                  reuseCount: reuse.size,
+                  reuseBytes,
+                }
+              : {}),
           },
         });
         return [
+          ...(reuseList ? [{ name: REUSE_FILE, data: reuseList }] : []),
           { name: CHECKSUMS_FILE, data: checksums },
           { name: MANIFEST_FILE, data: Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8') },
         ];
@@ -290,6 +354,8 @@ async function build(options: BuildPackageOptions, bus: EventBus): Promise<Built
       ...(exported && dump ? { dbExport: { method: exported.method, detail: exported.detail, tables: dump.tables, statements: dump.statements } } : {}),
       skipped: collected.skipped,
       warnings,
+      tree,
+      reused: { files: reuse.size, bytes: reuseBytes },
       cleanup,
     };
   } catch (error) {

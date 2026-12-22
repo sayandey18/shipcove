@@ -1,11 +1,12 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineAdapter } from '../src/main/engine/adapter';
 import { AppError, registerSecret } from '../src/main/errors';
 import { logFileName, logFileText } from '../src/main/log-file';
-import { createHandlers } from '../src/main/handlers';
+import { createHandlers, type HandlerDeps } from '../src/main/handlers';
+import { LiveTreeStore } from '../src/main/live-tree-store';
 import { RunManager } from '../src/main/run-manager';
 import { MAX_PUBLISH_CHOICES, sanitizePublishChoices, SettingsStore, withPublishChoice } from '../src/main/settings-store';
 import { TargetsStore } from '../src/main/targets-store';
@@ -22,7 +23,7 @@ beforeEach(async () => {
 });
 afterEach(async () => rm(dir, { recursive: true, force: true }));
 
-function setup(engine: EngineAdapter, pickLogFile?: (name: string) => Promise<string | null>) {
+function setup(engine: EngineAdapter, pickLogFile?: (name: string) => Promise<string | null>, extra: Partial<HandlerDeps> = {}) {
   const messages: RunMessage[] = [];
   const themes: string[] = [];
   const clipboardText = { value: '' };
@@ -42,6 +43,7 @@ function setup(engine: EngineAdapter, pickLogFile?: (name: string) => Promise<st
     setWindowTheme: (theme) => themes.push(theme),
     readClipboardText: () => clipboardText.value,
     ...quietExtras(),
+    ...extra,
   });
   const call = (channel: string, ...args: unknown[]) => handlers[channel]!(...args);
   const finished = () =>
@@ -445,5 +447,84 @@ describe('publishing files only or the database only', () => {
     const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
     await expect(call(IPC.deployStart, site.id, t.id, { scope: 'themes', preserveUsers: true })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(call(IPC.deployStart, site.id, t.id, { scope: 'files', preserveUsers: true, keepData: ['comments'] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});
+
+describe('sending only the files that changed', () => {
+  const SHA = (c: string) => c.repeat(64);
+
+  it('remembers what each publish put live and hands it to the next publish of the same site', async () => {
+    const liveTrees = new LiveTreeStore(path.join(dir, 'live-trees'));
+    let n = 0;
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: `dep${++n}`, liveTree: { 'wp-content/themes/t/style.css': SHA(String(n)) } }));
+    const { call, finished, messages } = setup(fakeEngine({ deploy }), undefined, { liveTrees });
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+
+    await call(IPC.deployStart, site.id, t.id, { preserveUsers: false });
+    await finished();
+    expect(deploy.mock.calls[0]![0]).not.toHaveProperty('liveTree');
+    messages.length = 0;
+    await call(IPC.deployStart, site.id, t.id, { preserveUsers: false });
+    await finished();
+    expect(deploy.mock.calls[1]![0].liveTree).toEqual({ 'wp-content/themes/t/style.css': SHA('1') });
+    expect(await liveTrees.get(t.id, site.id)).toEqual({ 'wp-content/themes/t/style.css': SHA('2') });
+
+    // A database-only publish sends no files; the engine carries the tree over to the next publish.
+    messages.length = 0;
+    await call(IPC.deployStart, site.id, t.id, { scope: 'database', preserveUsers: false });
+    await finished();
+    expect(deploy.mock.calls[2]![0].liveTree).toEqual({ 'wp-content/themes/t/style.css': SHA('2') });
+
+    // Another site's tree is never used for this one.
+    expect(await liveTrees.get(t.id, 'other-site')).toBeUndefined();
+  });
+
+  it('sends every file when the setting is off', async () => {
+    const liveTrees = new LiveTreeStore(path.join(dir, 'live-trees'));
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: 'dep1' }));
+    const { call, finished } = setup(fakeEngine({ deploy }), undefined, { liveTrees });
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await liveTrees.set(t.id, site.id, { 'wp-content/index.php': SHA('a') });
+    await call(IPC.settingsSet, { sendChangedFilesOnly: false });
+    await call(IPC.deployStart, site.id, t.id, { preserveUsers: false });
+    await finished();
+    expect(deploy.mock.calls[0]![0]).not.toHaveProperty('liveTree');
+  });
+
+  it('forgets a target after a rollback, a resumed job, or removing the target', async () => {
+    const liveTrees = new LiveTreeStore(path.join(dir, 'live-trees'));
+    const { call, finished, messages } = setup(fakeEngine(), undefined, { liveTrees });
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    const remember = () => liveTrees.set(t.id, site.id, { 'wp-content/index.php': SHA('a') });
+
+    await remember();
+    await call(IPC.rollbackStart, t.id, '01jf0000000000000000000000');
+    await finished();
+    expect(await liveTrees.get(t.id, site.id)).toBeUndefined();
+
+    await remember();
+    messages.length = 0;
+    await call(IPC.jobResume, t.id, '01jf0000000000000000000000', 'deploy');
+    await finished();
+    expect(await liveTrees.get(t.id, site.id)).toBeUndefined();
+
+    await remember();
+    await call(IPC.targetsDelete, t.id);
+    expect(await liveTrees.get(t.id, site.id)).toBeUndefined();
+  });
+
+  it('reads a damaged or foreign file as nothing remembered', async () => {
+    const liveTrees = new LiveTreeStore(path.join(dir, 'live-trees'));
+    await liveTrees.set('target-1', 'site-1', { 'wp-content/index.php': SHA('a') });
+    expect(await liveTrees.get('target-1', 'site-1')).toEqual({ 'wp-content/index.php': SHA('a') });
+    expect(await liveTrees.get('target-1', 'site-2')).toBeUndefined();
+    expect(await liveTrees.get('target-2', 'site-1')).toBeUndefined();
+    const files = await readdir(path.join(dir, 'live-trees'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^[0-9a-f]{32}\.json$/);
+    await writeFile(path.join(dir, 'live-trees', files[0]!), '{not json');
+    expect(await liveTrees.get('target-1', 'site-1')).toBeUndefined();
   });
 });

@@ -14,6 +14,7 @@ import { sanitizeSelection, withExcludeRules, withPublishChoice, type SettingsSt
 import { cleanRule, MAX_EXCLUDE_RULES, toEnginePatterns } from '../shared/exclusions';
 import type { LoginItem } from './login-item';
 import type { TargetsStore } from './targets-store';
+import type { LiveTreeStore } from './live-tree-store';
 
 export interface HandlerDeps {
   engine: EngineAdapter;
@@ -23,6 +24,8 @@ export interface HandlerDeps {
   appVersion: string;
   platform: string;
   workDir: string;
+  /** What the last publish put on each target, so the next one sends only changed files. */
+  liveTrees?: LiveTreeStore;
   /** Opens a native folder picker; null when cancelled. */
   pickFolder: () => Promise<string | null>;
   /** The receiver plugin ZIP the installer ships, if this build has one. */
@@ -170,6 +173,7 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       if (deps.runs.current()?.targetId === targetId)
         throw new AppError('RUN_IN_PROGRESS', "This target can't be removed while a publish or rollback is running on it.");
       await deps.targets.remove(targetId);
+      await deps.liveTrees?.forget(targetId).catch(() => undefined);
       await deps.settings.update((s) => ({ ...s, publishChoices: withPublishChoice(s.publishChoices, targetId, null) })).catch(() => undefined);
       return true;
     },
@@ -201,18 +205,25 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       const excludePatterns = await excludePatternsFor(sid);
       // The database steps are left out of a files-only run's step list.
       const scope = opts.scope && opts.scope !== 'full' ? { scope: opts.scope } : {};
+      const { sendChangedFilesOnly } = (await deps.settings.get()).preferences;
+      // A database-only publish sends no files, but the engine still carries the tree over for the next publish.
+      const liveTree = sendChangedFilesOnly ? await deps.liveTrees?.get(tid, sid) : undefined;
       return deps.runs.start(
         'deploy',
         tid,
         sid,
-        (onEvent, signal) =>
-          withCredentials(tid, (target) =>
+        async (onEvent, signal) => {
+          const outcome = await withCredentials(tid, (target) =>
             deps.engine.deploy(
-              { site, target, options: opts, ...(excludePatterns.length ? { excludePatterns } : {}), workDir: deps.workDir },
+              { site, target, options: opts, ...(excludePatterns.length ? { excludePatterns } : {}), workDir: deps.workDir, ...(liveTree ? { liveTree } : {}) },
               onEvent,
               signal,
             ),
-          ),
+          );
+          // Remember what is live now for the next publish; a failure here only means the next one sends everything.
+          if (outcome.liveTree) await deps.liveTrees?.set(tid, sid, outcome.liveTree).catch(() => undefined);
+          return outcome;
+        },
         scope,
       );
     },
@@ -359,7 +370,7 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       await deps.targets.get(tid);
       return deps.runs.start('rollback', tid, undefined, (onEvent, signal) =>
         withCredentials(tid, (target) =>
-          deps.engine.rollback({ target, deploymentId: did, workDir: deps.workDir }, onEvent, signal),
+          deps.engine.rollback({ target, deploymentId: did, workDir: deps.workDir }, onEvent, signal).finally(() => deps.liveTrees?.forget(tid).catch(() => undefined)),
         ),
       );
     },
@@ -374,7 +385,9 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
         tid,
         undefined,
         (onEvent, signal) =>
-          withCredentials(tid, (target) => deps.engine.resume({ target, deploymentId: jid, workDir: deps.workDir }, onEvent, signal)),
+          withCredentials(tid, (target) =>
+            deps.engine.resume({ target, deploymentId: jid, workDir: deps.workDir }, onEvent, signal).finally(() => deps.liveTrees?.forget(tid).catch(() => undefined)),
+          ),
         { resumes: jid },
       );
     },

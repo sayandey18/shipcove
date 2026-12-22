@@ -24,6 +24,8 @@ export interface Preferences {
   autoCheckUpdates: boolean;
   /** Offer test releases (GitHub pre-releases). Every Shipcove release is one for now. */
   includePrereleases: boolean;
+  /** Upload only the files that changed since the last publish from this computer (Receiver 1.3.0). */
+  sendChangedFilesOnly: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
@@ -35,6 +37,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   confirmRemovals: true,
   autoCheckUpdates: true,
   includePrereleases: true,
+  sendChangedFilesOnly: true,
 });
 
 /** The Studio site and target host chosen last, restored when rememberLastSelection is on. */
@@ -51,6 +54,7 @@ const BOOLEAN_KEYS = [
   'confirmRemovals',
   'autoCheckUpdates',
   'includePrereleases',
+  'sendChangedFilesOnly',
 ] as const satisfies ReadonlyArray<keyof Preferences>;
 
 export function isThemePreference(value: unknown): value is ThemePreference {

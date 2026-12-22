@@ -263,6 +263,91 @@ export async function runChecks(ctx, checks) {
 
   // ------------------------------- files only, then the database only
   await scopeScenario(ctx, check);
+
+  // --------------------------------- sending only the files that changed
+  await changedFilesScenario(ctx, check);
+}
+
+// A publish after a publish sends only the files that changed; the live site
+// copies the rest from itself and checks each one. When a file on the live
+// site was edited in between, nothing is changed by that first try and every
+// file is sent instead. Runs the same way through the engine and the app,
+// which both remember what the last publish put live.
+async function changedFilesScenario(ctx, check) {
+  const { engine, credentials, source, sourceUrl, targetUrl, caFile } = ctx;
+  const client = new ShipcoveClient({ ...credentials, caFile });
+  const theme = source.options.stylesheet;
+  const local = (name) => path.join(ctx.sitePath, 'wp-content', 'themes', theme, name);
+  const live = (name) => `themes/${theme}/${name}`;
+  const sha = (text) => createHash('sha256').update(text).digest('hex');
+  const names = ['delta-changed.css', 'delta-stable.css', 'delta-gone.css', 'delta-new.css'];
+  const write = (name, text) => fs.writeFileSync(local(name), text);
+  const cleanup = () => names.forEach((n) => fs.rmSync(local(n), { force: true }));
+  // The engine path always remembers; the app keeps its data between these publishes, as a person's would.
+  const publish = async (label, remember = true) => {
+    try {
+      const res = await engine.deploy({ sitePath: ctx.sitePath, sourceUrl, targetUrl, credentials, scope: 'files', remember });
+      check(`changed files: ${label} reports success`, res.ok === true, res.summary || '');
+      return res;
+    } catch (err) {
+      check(`changed files: ${label} reports success`, false, String(err.message || err));
+      return null;
+    }
+  };
+  const sentAndReused = async (id) => {
+    const job = await client.request('GET', `/deployments/${id}`, { query: '?logsAfter=0&logLimit=500' });
+    const line = (job.data?.logs || []).map((l) => l.message).find((m) => /^Changed files only:/.test(m)) || '';
+    const m = /(\d+) files were sent; (\d+) unchanged files/.exec(line);
+    return m ? { sent: Number(m[1]), reused: Number(m[2]), line } : { sent: null, reused: 0, line: line || 'no "Changed files only" line in the server log' };
+  };
+
+  // 1. A publish that the next one can build on.
+  write('delta-changed.css', '/* version 1 */\n');
+  write('delta-stable.css', '/* never changes on this computer */\n');
+  write('delta-gone.css', '/* removed before the next publish */\n');
+  const first = await publish('first publish', false);
+  if (!first) return cleanup();
+
+  // 2. Change one file, add one, remove one: only the first two are sent.
+  write('delta-changed.css', '/* version 2 */\n');
+  write('delta-new.css', '/* new */\n');
+  fs.rmSync(local('delta-gone.css'), { force: true });
+  const second = await publish('publish of changed files');
+  if (!second) return cleanup();
+  const counts = await sentAndReused(second.id);
+  check('changed files: only the changed and new files were uploaded, the rest was copied on the server', counts.sent !== null && counts.sent <= 3 && counts.reused > 20, counts.line);
+  const after = ctx.snapshot('target-after-changed-files');
+  check('changed files: the changed file has its new content', ctx.targetFileSha(live('delta-changed.css')) === sha('/* version 2 */\n'));
+  check('changed files: the new file arrived', ctx.targetFileSha(live('delta-new.css')) === sha('/* new */\n'));
+  check('changed files: the removed file is gone from the live site', ctx.targetFileSha(live('delta-gone.css')) === null);
+  check('changed files: unchanged files are all still there, byte for byte', ctx.targetFileSha(live('delta-stable.css')) === sha('/* never changes on this computer */\n') && after.files.child_theme_functions_sha256 === source.files.child_theme_functions_sha256 && after.files.fixture_plugin_present === true && sameJson(after.files.plugins.filter((p) => p !== credentials.pluginFolder).sort(), source.files.plugins.filter((p) => p !== credentials.pluginFolder).sort()));
+  const home = httpsGet(`${targetUrl}/`, caFile);
+  check('changed files: the site serves', home.status === 200, `HTTP ${home.status}`);
+
+  // 3. Someone edits a file on the live site; the next publish must not trust it.
+  ctx.putTargetFile(live('delta-stable.css'), '/* edited on the live site */\n');
+  write('delta-changed.css', '/* version 3 */\n');
+  const third = await publish('publish after a live edit');
+  if (!third) return cleanup();
+  const list = await client.request('GET', '/deployments', { query: '?page=1&perPage=5' });
+  const items = list.data?.items || [];
+  const at = items.findIndex((j) => j.id === third.id);
+  const firstTry = at >= 0 ? items[at + 1] : undefined;
+  check('changed files: the first try stopped before changing anything, and said why', !!firstTry && firstTry.status === 'failed' && firstTry.errorCode === 'shipcove_delta_stale' && firstTry.untouched === true && firstTry.id !== second.id, firstTry ? `${firstTry.status} ${firstTry.errorCode} ${String(firstTry.error).slice(0, 160)}` : 'no first try in the history');
+  const full = await sentAndReused(third.id);
+  check('changed files: then every file was sent', full.sent === null && full.reused === 0, full.line);
+  check('changed files: the live edit was replaced by the Studio file', ctx.targetFileSha(live('delta-stable.css')) === sha('/* never changes on this computer */\n') && ctx.targetFileSha(live('delta-changed.css')) === sha('/* version 3 */\n'));
+  const home2 = httpsGet(`${targetUrl}/`, caFile);
+  check('changed files: the site serves after sending everything', home2.status === 200, `HTTP ${home2.status}`);
+
+  // 4. Rolling back that publish puts back exactly what was live, the live edit included.
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: third });
+    check('changed files: rollback puts back what was live before', rb.ok === true && ctx.targetFileSha(live('delta-stable.css')) === sha('/* edited on the live site */\n') && ctx.targetFileSha(live('delta-changed.css')) === sha('/* version 2 */\n') && ctx.targetFileSha(live('delta-new.css')) === sha('/* new */\n'), rb.summary || '');
+  } catch (err) {
+    check('changed files: rollback puts back what was live before', false, String(err.message || err));
+  }
+  cleanup();
 }
 
 // "What to publish": files only leaves the live database exactly as it is,

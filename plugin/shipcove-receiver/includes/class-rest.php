@@ -250,7 +250,7 @@ class Shipcove_REST {
 		global $wp_version;
 		$active = Shipcove_Jobs::active();
 		$db     = Shipcove_DB::server_info();
-		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables', 'files-only' );
+		$caps   = array( 'chunked-upload', 'rollback', 'preserve-users', 'put-or-post-chunks', 'keep-tables', 'files-only', 'delta-upload' );
 		$prob   = array();
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			$prob[] = 'The PHP zip extension is missing.';
@@ -550,6 +550,7 @@ class Shipcove_REST {
 			'bytes'   => $res['bytes'],
 			'total'   => $res['total'],
 			'entries' => $entries,
+			'reuse'   => $res['reuse'],
 		);
 		$state['warnings'] = $warnings;
 		$state['scope']    = Shipcove_Package_Validator::scope_of( $res['manifest'], $res['files'] );
@@ -563,6 +564,9 @@ class Shipcove_REST {
 			)
 		);
 		Shipcove_Jobs::log( $job['id'], 'info', 'Package verified: ' . $res['files'] . ' files (' . Shipcove_Util::human_bytes( $res['bytes'] ) . ') in ' . ( $res['dirs'] ? implode( ', ', $res['dirs'] ) : 'no folders' ) . '.' );
+		if ( $res['reuse'] > 0 ) {
+			Shipcove_Jobs::log( $job['id'], 'info', 'Changed files only: ' . ( $res['files'] - $res['reuse'] ) . ' files were sent; ' . $res['reuse'] . ' unchanged files will be copied from the live site and checked.' );
+		}
 		if ( 'files' === $state['scope'] ) {
 			Shipcove_Jobs::log( $job['id'], 'info', 'Files only: the live database is left as it is.' );
 		} elseif ( 'database' === $state['scope'] ) {
