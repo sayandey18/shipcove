@@ -257,6 +257,56 @@ export async function runChecks(ctx, checks) {
 
   // ------------------------------- deploy keeping production's comments
   await keepCommentsScenario(ctx, check);
+
+  // ------------------------------------------ the "Don't publish" list
+  await dontPublishScenario(ctx, check);
+}
+
+// The site's "Don't publish" list: a file it names stays on this computer,
+// and a whole folder it names (uploads) is left out of the package, so the
+// live site keeps its own copy untouched.
+async function dontPublishScenario(ctx, check) {
+  const { engine, credentials, source, sourceUrl, targetUrl, caFile } = ctx;
+  const theme = source.options.stylesheet;
+  const psd = path.join(ctx.sitePath, 'wp-content', 'themes', theme, 'design-draft.psd');
+  fs.writeFileSync(psd, 'not for the live site');
+  ctx.putTargetFile('uploads/live-only/marker.txt', 'uploaded on the live site');
+  const markerSha = ctx.targetFileSha('uploads/live-only/marker.txt');
+  const start = ctx.snapshot('target-before-dont-publish');
+  let res;
+  try {
+    res = await engine.deploy({
+      sitePath: ctx.sitePath,
+      sourceUrl,
+      targetUrl,
+      credentials,
+      preserveUsers: true,
+      exclude: { rules: ['*.psd', 'uploads/'], patterns: ['*.psd', '/wp-content/uploads/'], keptFolders: ['uploads'] },
+    });
+    check("don't publish: deploy reports success", res.ok === true, res.summary || '');
+  } catch (err) {
+    check("don't publish: deploy reports success", false, String(err.message || err));
+    fs.rmSync(psd, { force: true });
+    return;
+  }
+  const after = ctx.snapshot('target-after-dont-publish');
+  check("don't publish: a file on the list is not on the live site", ctx.targetFileSha(`themes/${theme}/design-draft.psd`) === null);
+  check("don't publish: the rest of the theme arrived", after.files.child_theme_functions_sha256 === source.files.child_theme_functions_sha256 && after.options.stylesheet === theme);
+  check("don't publish: a folder on the list is left as it is on the live site", ctx.targetFileSha('uploads/live-only/marker.txt') === markerSha && !!markerSha);
+  const studioOnly = source.media.find((m) => !start.media.some((s) => s.file === m.file));
+  check("don't publish: nothing from the Studio site's uploads was sent", !studioOnly || ctx.targetFileSha(`uploads/${studioOnly.file}`) === null, studioOnly ? studioOnly.file : 'no Studio-only media file to look for');
+  check("don't publish: posts and pages match Studio", sameJson(postSet(after), postSet(source)));
+  const page = httpsGet(`${targetUrl}/about-studio-source/`, caFile);
+  check("don't publish: published site serves", page.status === 200 && page.body.includes('marker-from-studio'), `HTTP ${page.status}`);
+  try {
+    const rb = await engine.rollback({ targetUrl, credentials, deployment: res });
+    const rolled = ctx.snapshot('target-after-dont-publish-rollback');
+    check("don't publish: rollback restores the live site, its own uploads included", rb.ok === true && sameJson(postSet(rolled), postSet(start)) && ctx.targetFileSha('uploads/live-only/marker.txt') === markerSha && sameJson(rolled.files.themes, start.files.themes), rb.summary || '');
+  } catch (err) {
+    check("don't publish: rollback restores the live site, its own uploads included", false, String(err.message || err));
+  } finally {
+    fs.rmSync(psd, { force: true });
+  }
 }
 
 function uploadDetail(res) {

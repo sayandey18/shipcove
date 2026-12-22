@@ -10,7 +10,8 @@ import { KEEP_GROUP_INFO, type ConnectionResult, type DeployOptions, type KeepGr
 import type { EngineAdapter, TargetCredentials } from './engine/adapter';
 import type { RunManager } from './run-manager';
 import { logFileName, logFileText, MAX_LOG_CHARS } from './log-file';
-import { sanitizeSelection, withPublishChoice, type SettingsStore } from './settings-store';
+import { sanitizeSelection, withExcludeRules, withPublishChoice, type SettingsStore } from './settings-store';
+import { cleanRule, MAX_EXCLUDE_RULES, toEnginePatterns } from '../shared/exclusions';
 import type { LoginItem } from './login-item';
 import type { TargetsStore } from './targets-store';
 
@@ -91,6 +92,15 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
     }
   };
 
+  /** A site's "Don't publish" list as the engine's patterns. */
+  const excludePatternsFor = async (siteId: string): Promise<string[]> => toEnginePatterns((await deps.settings.get()).excludeRules[siteId] ?? []);
+
+  const knownSite = (siteId: string): StudioSite => {
+    const site = knownSites.get(siteId);
+    if (!site) throw new AppError('SITE_NOT_FOUND', 'That site is no longer in the list. Refresh the sites and pick it again.');
+    return site;
+  };
+
   const settingsView = async (): Promise<SettingsView> => {
     const s = await deps.settings.get();
     return {
@@ -130,6 +140,19 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
     },
 
     [IPC.sitesPickFolder]: async () => deps.pickFolder(),
+
+    [IPC.sitesExcludeRules]: async (rawSite) => {
+      const siteId = idArg(rawSite);
+      return (await deps.settings.get()).excludeRules[siteId] ?? [];
+    },
+
+    [IPC.sitesSetExcludeRules]: async (rawSite, rawRules) => {
+      const siteId = idArg(rawSite);
+      knownSite(siteId);
+      const rules = excludeRulesArg(rawRules);
+      await deps.settings.update((s) => ({ ...s, excludeRules: withExcludeRules(s.excludeRules, siteId, rules) }));
+      return rules;
+    },
 
     [IPC.targetsList]: async () => deps.targets.list(),
 
@@ -172,18 +195,25 @@ export function createHandlers(deps: HandlerDeps): Record<string, Handler> {
       const sid = idArg(siteId);
       const tid = idArg(targetId);
       const opts = deployOptionsArg(options);
-      const site = knownSites.get(sid);
-      if (!site) throw new AppError('SITE_NOT_FOUND', 'That site is no longer in the list. Refresh the sites and pick it again.');
+      const site = knownSite(sid);
       await deps.targets.get(tid); // fails early if the target is gone
+      // Read from this computer's settings, never from the page.
+      const excludePatterns = await excludePatternsFor(sid);
       return deps.runs.start('deploy', tid, sid, (onEvent, signal) =>
-        withCredentials(tid, (target) => deps.engine.deploy({ site, target, options: opts, workDir: deps.workDir }, onEvent, signal)),
+        withCredentials(tid, (target) =>
+          deps.engine.deploy(
+            { site, target, options: opts, ...(excludePatterns.length ? { excludePatterns } : {}), workDir: deps.workDir },
+            onEvent,
+            signal,
+          ),
+        ),
       );
     },
 
     [IPC.publishPreview]: async (siteId) => {
-      const site = knownSites.get(idArg(siteId));
-      if (!site) throw new AppError('SITE_NOT_FOUND', 'That site is no longer in the list. Refresh the sites and pick it again.');
-      return deps.engine.previewPublish(site, AbortSignal.timeout(120_000));
+      const site = knownSite(idArg(siteId));
+      const excludePatterns = await excludePatternsFor(site.id);
+      return deps.engine.previewPublish(site, AbortSignal.timeout(120_000), excludePatterns.length ? excludePatterns : undefined);
     },
 
     [IPC.runCancel]: async (runId) => {
@@ -367,6 +397,19 @@ function stringArg(value: unknown, name: string, max: number): string {
 function idArg(value: unknown): string {
   if (!isValidId(value)) throw new AppError('INVALID_INPUT', 'Invalid id.');
   return value;
+}
+
+/** A "Don't publish" list from the page: strings only, every one usable, within the limits. */
+function excludeRulesArg(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_EXCLUDE_RULES) throw new AppError('INVALID_INPUT', `Keep the list to ${MAX_EXCLUDE_RULES} rules or fewer.`);
+  const rules: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') throw new AppError('INVALID_INPUT', 'Invalid rule.');
+    const result = cleanRule(raw);
+    if ('problem' in result) throw new AppError('INVALID_INPUT', `“${raw.slice(0, 80)}”: ${result.problem}`);
+    if (!rules.includes(result.rule)) rules.push(result.rule);
+  }
+  return rules;
 }
 
 function deployOptionsArg(value: unknown): DeployOptions {

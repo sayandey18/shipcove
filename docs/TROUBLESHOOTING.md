@@ -84,8 +84,8 @@ Receiver (the old name) needs Shipcove Receiver 1.1.0 or newer.
 **The publish is bigger than the live site accepts** (2 GB unless the site
 sets `SHIPCOVE_MAX_PACKAGE_BYTES`). The publish preview lists the largest
 files: remove old backups, videos or unused plugins from the Studio site's
-`wp-content`, or leave folders out with a `.deployignore` file (gitignore
-syntax) in the site's folder.
+`wp-content`, or leave them out with **Studio sites → Don't publish…** (or a
+`.deployignore` file, gitignore syntax, in the site's folder).
 
 ### NETWORK and TIMEOUT
 

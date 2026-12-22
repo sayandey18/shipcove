@@ -37,6 +37,8 @@ export type EngineModule = Pick<
   | 'cancelDeployment'
   | 'history'
   | 'isShipcoveError'
+  | 'DEPLOYIGNORE_REASON'
+  | 'USER_EXCLUDED_REASON'
 >;
 
 type EngineEventIn = engine.EngineEvent;
@@ -74,7 +76,7 @@ const HINTS: Record<string, string> = {
   EXPORT_FAILED: 'Make sure the site runs in WordPress Studio, then try again. The log has the details.',
   DB_UNSUPPORTED: 'This site\'s database type is not supported for publishing.',
   DB_CONVERSION_FAILED: 'The local database could not be converted for MySQL. The log names the table that failed.',
-  PACKAGE_TOO_LARGE: 'Remove large files from wp-content (old backups, videos), or raise the upload limit in the plugin settings on the live site.',
+  PACKAGE_TOO_LARGE: "Remove large files from wp-content (old backups, videos) or add them to the site's Don't publish list on Studio sites, or raise the upload limit on the live site.",
   PACKAGE_INVALID: 'The package failed its safety checks. The log says which file.',
   CONFIG_INVALID: 'Check the target settings.',
   INSECURE_URL: 'The live site address must start with https://.',
@@ -180,6 +182,7 @@ export class RealEngine implements EngineAdapter {
           localUrl: site.localUrl,
           phpVersion: site.phpVersion,
         },
+        ...(request.excludePatterns?.length ? { build: { excludePatterns: request.excludePatterns } } : {}),
         preserveUsers: request.options.preserveUsers,
         keepTables: this.mod.keepTablesFor(request.options.keepData ?? []),
         onEvent: (event) => translate.handle(event),
@@ -190,17 +193,30 @@ export class RealEngine implements EngineAdapter {
     return { deploymentId: result.deploymentId };
   }
 
-  async previewPublish(site: StudioSite, signal?: AbortSignal): Promise<PublishPreview> {
-    const preview = await this.call(() => this.mod.previewPackage({ sitePath: site.path, ...(signal ? { signal } : {}) }));
+  async previewPublish(site: StudioSite, signal?: AbortSignal, excludePatterns?: string[]): Promise<PublishPreview> {
+    const preview = await this.call(() =>
+      this.mod.previewPackage({
+        sitePath: site.path,
+        ...(excludePatterns?.length ? { excludePatterns } : {}),
+        ...(signal ? { signal } : {}),
+      }),
+    );
     // The ones worth a warning first, so a cut-short list still shows them.
     const skipped = [...preview.skipped]
       .sort((a, b) => Number(!!b.warn) - Number(!!a.warn))
       .slice(0, PREVIEW_SKIPPED_MAX)
       .map((s) => ({ path: s.archivePath, reason: s.reason, warn: !!s.warn }));
+    const byRule = new Set([this.mod.DEPLOYIGNORE_REASON, this.mod.USER_EXCLUDED_REASON]);
+    const keptLiveFolders = preview.skipped
+      .filter((s) => byRule.has(s.reason) && /^wp-content\/[^/]+\/$/.test(s.archivePath))
+      .map((s) => s.archivePath.slice('wp-content/'.length, -1));
+    const excludedByList = preview.skipped.filter((s) => s.reason === this.mod.USER_EXCLUDED_REASON).length;
     return {
       files: preview.files,
       skipped,
       skippedTotal: preview.skipped.length,
+      ...(keptLiveFolders.length ? { keptLiveFolders } : {}),
+      ...(excludedByList ? { excludedByList } : {}),
       database: { tables: preview.database.tables.length, sqliteBytes: preview.database.sqliteBytes },
       keepGroups: this.mod.keepGroupsFor(preview.database.tables, preview.tablePrefix),
     };

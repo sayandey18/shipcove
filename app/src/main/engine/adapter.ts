@@ -33,6 +33,8 @@ export interface DeployRequest {
   site: StudioSite;
   target: TargetCredentials;
   options: DeployOptions;
+  /** The site's "Don't publish" list as engine patterns (relative to the site folder). */
+  excludePatterns?: string[];
   /** Where the engine may write the export package. */
   workDir: string;
 }
@@ -75,7 +77,7 @@ export interface EngineAdapter {
    * why, database tables), worked out on this computer without exporting or
    * uploading anything.
    */
-  previewPublish(site: StudioSite, signal?: AbortSignal): Promise<PublishPreview>;
+  previewPublish(site: StudioSite, signal?: AbortSignal, excludePatterns?: string[]): Promise<PublishPreview>;
   /**
    * Newest first. `backupAvailable` must be true only when the server reports
    * both backup.available and backup.filesAvailable (PROTOCOL.md 3.6, 3.8).

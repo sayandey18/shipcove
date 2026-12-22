@@ -23,6 +23,8 @@ export const IPC = {
   sitesAddPath: 'shipcove:sites:add-path',
   sitesRemovePath: 'shipcove:sites:remove-path',
   sitesPickFolder: 'shipcove:sites:pick-folder',
+  sitesExcludeRules: 'shipcove:sites:exclude-rules',
+  sitesSetExcludeRules: 'shipcove:sites:set-exclude-rules',
   targetsList: 'shipcove:targets:list',
   targetsCreate: 'shipcove:targets:create',
   targetsUpdate: 'shipcove:targets:update',
@@ -101,6 +103,10 @@ export interface ShipcoveApi {
   addSitePath(path: string): Promise<IpcResult<DetectResult>>;
   removeSitePath(path: string): Promise<IpcResult<DetectResult>>;
   pickSiteFolder(): Promise<IpcResult<string | null>>;
+  /** A Studio site's "Don't publish" list: rules relative to wp-content, in gitignore syntax. Empty when it has none. */
+  excludeRules(siteId: string): Promise<IpcResult<string[]>>;
+  /** Saves a site's "Don't publish" list (an empty list removes it) and returns it as saved. */
+  setExcludeRules(siteId: string, rules: string[]): Promise<IpcResult<string[]>>;
   listTargets(): Promise<IpcResult<TargetPublic[]>>;
   createTarget(input: TargetInput): Promise<IpcResult<TargetPublic>>;
   updateTarget(id: string, input: TargetInput): Promise<IpcResult<TargetPublic>>;

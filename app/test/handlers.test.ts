@@ -371,3 +371,50 @@ describe('publish choices on disk', () => {
     expect(Object.keys(withPublishChoice(kept, 'new', { preserveUsers: false }))).toHaveLength(MAX_PUBLISH_CHOICES);
   });
 });
+
+describe("a site's Don't publish list", () => {
+  it('is empty at first, saves cleaned rules, and is sent with the preview and the publish', async () => {
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: 'dep1' }));
+    const previewPublish = vi.fn<EngineAdapter['previewPublish']>(async () => ({ files: { count: 0, bytes: 0, byFolder: [], largest: [] }, skipped: [], skippedTotal: 0, database: { tables: 0, sqliteBytes: 0 }, keepGroups: [] }));
+    const { call, finished } = setup(fakeEngine({ deploy, previewPublish }));
+    await call(IPC.sitesDetect);
+    expect(await call(IPC.sitesExcludeRules, site.id)).toEqual([]);
+    expect(await call(IPC.sitesSetExcludeRules, site.id, ['wp-content\\uploads\\backups\\', '*.psd', '*.psd'])).toEqual(['uploads/backups/', '*.psd']);
+    expect(await call(IPC.sitesExcludeRules, site.id)).toEqual(['uploads/backups/', '*.psd']);
+
+    await call(IPC.publishPreview, site.id);
+    expect(previewPublish.mock.calls[0]![2]).toEqual(['/wp-content/uploads/backups/', '*.psd']);
+
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.deployStart, site.id, t.id, { preserveUsers: true });
+    await finished();
+    expect(deploy.mock.calls[0]![0]).toMatchObject({ excludePatterns: ['/wp-content/uploads/backups/', '*.psd'] });
+
+    // Emptying the list removes it; the next publish sends no patterns.
+    expect(await call(IPC.sitesSetExcludeRules, site.id, [])).toEqual([]);
+    expect((await new SettingsStore(path.join(dir, 'settings.json')).get()).excludeRules).toEqual({});
+  });
+
+  it('sends no patterns for a site without a list', async () => {
+    const deploy = vi.fn<EngineAdapter['deploy']>(async () => ({ deploymentId: 'dep1' }));
+    const { call, finished } = setup(fakeEngine({ deploy }));
+    await call(IPC.sitesDetect);
+    const t = (await call(IPC.targetsCreate, targetInput)) as { id: string };
+    await call(IPC.deployStart, site.id, t.id, { preserveUsers: true });
+    await finished();
+    expect(deploy.mock.calls[0]![0]).not.toHaveProperty('excludePatterns');
+  });
+
+  it('refuses rules it cannot use, too many rules, and sites it does not know', async () => {
+    const { call } = setup(fakeEngine({}));
+    await call(IPC.sitesDetect);
+    await expect(call(IPC.sitesSetExcludeRules, site.id, ['../wp-config.php'])).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.sitesSetExcludeRules, site.id, ['*'])).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.sitesSetExcludeRules, site.id, [7])).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.sitesSetExcludeRules, site.id, 'uploads/')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.sitesSetExcludeRules, site.id, Array.from({ length: 101 }, (_, i) => `f${i}`))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(call(IPC.sitesSetExcludeRules, 'other-site', ['*.psd'])).rejects.toMatchObject({ code: 'SITE_NOT_FOUND' });
+    await expect(call(IPC.sitesExcludeRules, '../x')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(await call(IPC.sitesExcludeRules, site.id)).toEqual([]);
+  });
+});

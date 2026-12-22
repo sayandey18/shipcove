@@ -8,6 +8,11 @@ import type { AppErrorPayload, PublishPreview as Preview } from '../../shared/ty
 
 const SHOWN_PER_REASON = 5;
 
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -80,6 +85,19 @@ function PreviewBody({ preview: p, showSkipped, onToggle }: { preview: Preview; 
             <span className="font-medium text-ink">database</span> {p.database.tables} tables
           </li>
         </ul>
+      {p.keptLiveFolders?.length ? (
+        <p className="text-small text-ink-2">
+          The live site keeps its own <span className="font-medium text-ink">{joinNames(p.keptLiveFolders)}</span>{' '}
+          {p.keptLiveFolders.length === 1 ? 'folder' : 'folders'}: .deployignore or this site's Don't publish list leaves{' '}
+          {p.keptLiveFolders.length === 1 ? 'it' : 'them'} out.
+        </p>
+      ) : null}
+      {p.excludedByList ? (
+        <p className="text-small text-ink-2">
+          This site's Don't publish list leaves out {p.excludedByList.toLocaleString('en-US')} {p.excludedByList === 1 ? 'item' : 'items'}. Change it on
+          Studio sites.
+        </p>
+      ) : null}
       {warnings.map((g) => (
         <p key={g.reason} className="flex items-start gap-2 text-small text-warning-ink">
           <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
