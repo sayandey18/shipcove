@@ -82,7 +82,7 @@ export async function createEngineAdapter({ root, work, caFile, phpVersion }) {
     },
 
     // Replace a Studio-style site with the live site. The database import goes
-    // through e2e/studio-standin, which does what `studio wp sqlite import` does.
+    // through e2e/studio-standin, which does what `studio import` does.
     async pull({ sitePath, sourceUrl, credentials, uploads = true, backupRoot }) {
       const res = await call('pull', { sitePath, sourceUrl, connection: connectionOf(credentials), uploads, backupRoot, studioCli: path.join(HERE, '..', 'studio-standin', 'cli', 'main.mjs') });
       if (!res.ok) throw failed(res);

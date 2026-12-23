@@ -30,6 +30,7 @@ export type ShipcoveErrorCode =
   | 'ROLLBACK_FAILED'
   | 'PULL_FAILED'
   | 'IMPORT_FAILED'
+  | 'IMPORT_UNSUPPORTED'
   | 'CANCELLED';
 
 export class ShipcoveError extends Error {

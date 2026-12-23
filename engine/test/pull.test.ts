@@ -123,7 +123,7 @@ describe('pulling the live site into a Studio site', () => {
     await mkdir(path.join(cliDir, 'cli'), { recursive: true });
     await writeFile(
       path.join(cliDir, 'cli', 'main.mjs'),
-      `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(path.join(work, 'cli-calls.txt'))}, JSON.stringify(process.argv.slice(2)) + '\\n');\nif (process.env.SHIPCOVE_TEST_IMPORT_FAILS) { console.error('Error: the import broke'); process.exit(1); }\n`,
+      `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(path.join(work, 'cli-calls.txt'))}, JSON.stringify(process.argv.slice(2)) + '\\n');\nif (process.env.SHIPCOVE_TEST_IMPORT_MISSING) { console.error('Error: Unknown argument: import'); process.exit(1); }\nif (process.env.SHIPCOVE_TEST_IMPORT_FAILS) { console.error('Error: the import broke'); process.exit(1); }\n`,
     );
   });
   afterAll(async () => {
@@ -138,6 +138,7 @@ describe('pulling the live site into a Studio site', () => {
     current = exportArchive();
     await rm(path.join(work, 'cli-calls.txt'), { force: true });
     delete process.env.SHIPCOVE_TEST_IMPORT_FAILS;
+    delete process.env.SHIPCOVE_TEST_IMPORT_MISSING;
     receiver(['chunked-upload', 'rollback', 'files-only', 'delta-upload', 'export']);
   });
 
@@ -213,8 +214,11 @@ describe('pulling the live site into a Studio site', () => {
     expect(existsSync(path.join(content, 'db.php'))).toBe(true);
     const cliCalls = (await readFile(path.join(work, 'cli-calls.txt'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as string[]);
     expect(cliCalls).toHaveLength(1);
-    expect(cliCalls[0]!.slice(0, 3)).toEqual(['wp', 'sqlite', 'import']);
-    expect(cliCalls[0]!.slice(-2)).toEqual(['--path', site]);
+    expect(cliCalls[0]).toHaveLength(4);
+    expect(cliCalls[0]![0]).toBe('import');
+    expect(cliCalls[0]![1]).toMatch(/shipcove-pull-[^/\\]+[/\\]staging[/\\]database\.sql$/);
+    expect(cliCalls[0]![2]).toBe('--path');
+    expect(cliCalls[0]![3]).toBe(site);
     expect(deleted).toEqual(['exp1']);
     expect(result).toMatchObject({ sourceUrl: LIVE_URL, localUrl: LOCAL_URL, files: 4, tables: 1, dirs: ['themes', 'plugins', 'mu-plugins', 'uploads'] });
     // The copy holds the old folders and the database.
@@ -238,6 +242,13 @@ describe('pulling the live site into a Studio site', () => {
     process.env.SHIPCOVE_TEST_IMPORT_FAILS = '1';
     const before = await snapshot(site);
     await expect(pull()).rejects.toMatchObject({ code: 'IMPORT_FAILED', message: expect.stringContaining('the import broke') });
+    expect(await snapshot(site)).toEqual(before);
+  });
+
+  it('reports when Studio is too old to import, and puts the site back', async () => {
+    process.env.SHIPCOVE_TEST_IMPORT_MISSING = '1';
+    const before = await snapshot(site);
+    await expect(pull()).rejects.toMatchObject({ code: 'IMPORT_UNSUPPORTED', message: expect.stringContaining('import') });
     expect(await snapshot(site)).toEqual(before);
   });
 
