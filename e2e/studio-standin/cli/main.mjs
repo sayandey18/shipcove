@@ -1,7 +1,7 @@
 // A stand-in for WordPress Studio's CLI, for the end-to-end suite only.
 //
 // The real CLI ships inside Studio, which can't run in CI. A pull calls it as
-//   studio wp sqlite import <file.sql> --path <site>
+//   studio import <file.sql> --path <site>
 // and this stand-in does the same job: it runs the dump through the SQLite
 // Database Integration of the Studio-style site, inside the e2e "source"
 // container (the site folder is under e2e/work, mounted there as /e2e-work).
@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const at = args.indexOf('--path');
 const site = at >= 0 ? args[at + 1] : process.cwd();
 
-if (args[0] !== 'wp' || args[1] !== 'sqlite' || args[2] !== 'import' || !args[3]) {
+if (args[0] !== 'import' || !args[1]) {
   console.error(`studio stand-in: unsupported command: ${args.join(' ')}`);
   process.exit(2);
 }
@@ -30,7 +30,7 @@ if (rel.startsWith('..') || path.isAbsolute(rel)) {
 }
 // The dump lives in the engine's temp folder; hand it to the container through e2e/work.
 const copy = path.join(WORK, 'standin-import.sql');
-fs.copyFileSync(args[3], copy);
+fs.copyFileSync(args[1], copy);
 const res = spawnSync(
   'docker',
   ['compose', '-f', path.join(E2E, 'docker-compose.yml'), 'exec', '-T', 'source', 'php', '/e2e/php/sqlite-import.php', `/e2e-work/${rel.split(path.sep).join('/')}`, '/e2e-work/standin-import.sql'],

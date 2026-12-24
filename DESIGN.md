@@ -187,7 +187,7 @@ a one-off element in a screen.
 
 | Component | Notes |
 |---|---|
-| `Button` | Variants `primary`, `secondary`, `danger`, `ghost`, `link`; sizes `sm` (32 px), `md` (36 px), `lg` (48 px, the hero "Publish to live site"). All sizes use `text-body` (14 px) except `sm` (`text-small`); `lg` is taller, not bigger text. `busy` shows a spinner and disables. Optional leading `icon`. One primary button per view. |
+| `Button` | Variants `primary`, `secondary`, `danger`, `ghost`, `link`; sizes `sm` (32 px), `md` (36 px), `lg` (48 px). All sizes use `text-body` (14 px) except `sm` (`text-small`); `lg` is taller, not bigger text. `busy` shows a spinner and disables. Optional leading `icon`. One primary button per view. |
 | `IconButton` | Icon-only; `label` is required and becomes `aria-label` and the tooltip. |
 | `Card` | `rounded-lg border-line bg-surface`, flat. The basic container. |
 | `PageHeader` | Page `h1` at `text-h2` size, a one-sentence description (max 880 px), optional actions on the right. Every screen starts with one. |
