@@ -249,7 +249,7 @@ function TargetCard({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Tooltip tip={engineWired ? null : 'Needs the deployment engine'} align="end">
-            <Button onClick={onTest} busy={testing} disabled={!engineWired || locked} className={testing ? '!border-primary/40 !bg-primary-tint !text-primary' : ''}>
+            <Button onClick={onTest} busy={testing} disabled={!engineWired || locked} className={testing ? 'border-primary/40! bg-primary-tint! text-primary!' : ''}>
               {testing ? 'Testing…' : 'Test connection'}
             </Button>
           </Tooltip>
@@ -296,7 +296,7 @@ function RowMenu({ name, disabled, onRemove }: { name: string; disabled: boolean
     <div ref={ref} className="relative">
       <IconButton icon={Ellipsis} label={`More actions for ${name}`} size={36} onClick={() => setOpen((v) => !v)} disabled={disabled} aria-haspopup="menu" aria-expanded={open} />
       {open && (
-        <div role="menu" aria-label={`More actions for ${name}`} className="absolute top-full right-0 z-30 mt-1 w-[132px] animate-pop rounded-lg border border-line bg-surface p-1 shadow-pop">
+        <div role="menu" aria-label={`More actions for ${name}`} className="absolute top-full right-0 z-30 mt-1 w-33 animate-pop rounded-lg border border-line bg-surface p-1 shadow-pop">
           <button
             type="button"
             role="menuitem"

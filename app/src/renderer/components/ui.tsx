@@ -93,7 +93,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
         <h1 className="text-h2 font-semibold text-ink">{title}</h1>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
-      {description && <p className="mt-1 max-w-[880px] text-body text-ink-2">{description}</p>}
+      {description && <p className="mt-1 max-w-220 text-body text-ink-2">{description}</p>}
     </div>
   );
 }
@@ -268,8 +268,8 @@ export function EmptyState({
   square?: boolean;
 }) {
   return (
-    <Card className={`flex flex-col items-center px-8 text-center ${square ? 'py-[68px]' : 'py-10'}`}>
-      <IconTile icon={icon} size={square ? 64 : 56} tone="primary" className={square ? '!rounded-xl' : '!rounded-full'} />
+    <Card className={`flex flex-col items-center px-8 text-center ${square ? 'py-17' : 'py-10'}`}>
+      <IconTile icon={icon} size={square ? 64 : 56} tone="primary" className={square ? 'rounded-xl!' : 'rounded-full!'} />
       <p className="mt-4 text-h2 font-semibold text-ink">{title}</p>
       {children && <div className="mt-1.5 max-w-md text-body text-ink-2">{children}</div>}
       {actions && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{actions}</div>}
@@ -480,7 +480,7 @@ export function Tooltip({ tip, children, align = 'center' }: { tip: ReactNode; c
       <span
         id={id}
         role="tooltip"
-        className={`pointer-events-none invisible absolute top-full z-40 mt-1.5 w-max max-w-[440px] rounded-md bg-tooltip px-2 py-1 text-caption font-medium text-white opacity-0 shadow-pop transition-opacity group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100 ${
+        className={`pointer-events-none invisible absolute top-full z-40 mt-1.5 w-max max-w-110 rounded-md bg-tooltip px-2 py-1 text-caption font-medium text-white opacity-0 shadow-pop transition-opacity group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100 ${
           align === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2'
         }`}
       >
@@ -568,7 +568,7 @@ export function KeyValue({ items }: { items: Array<[string, ReactNode]> }) {
       {items.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-small text-ink-2">{k}</dt>
-          <dd className="mt-1 min-w-0 break-words text-ink">{v}</dd>
+          <dd className="mt-1 min-w-0 wrap-break-word text-ink">{v}</dd>
         </div>
       ))}
     </dl>
