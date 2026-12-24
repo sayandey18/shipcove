@@ -108,7 +108,7 @@ class Shipcove_SQL_Dumper {
 					if ( ! $create ) {
 						throw new RuntimeException( 'Cannot read the structure of ' . $table . '.' );
 					}
-					$out = self::out_name( $state, $table );
+					$out  = self::out_name( $state, $table );
 					$lead = 'CREATE TABLE ' . $qt;
 					if ( $out !== $table ) {
 						if ( 0 !== strpos( $create, $lead ) ) {
@@ -187,9 +187,9 @@ class Shipcove_SQL_Dumper {
 	/**
 	 * Writes a table's rows as INSERT statements until time runs out.
 	 *
-	 * @param resource $fh       The open dump file.
-	 * @param array    $state    Dump state.
-	 * @param string   $table    The table.
+	 * @param resource      $fh       The open dump file.
+	 * @param array         $state    Dump state.
+	 * @param string        $table    The table.
 	 * @param callable      $has_time  Returns false when the slice is over.
 	 * @param callable|null $transform See step().
 	 * @return bool True when the table is done.
@@ -221,7 +221,7 @@ class Shipcove_SQL_Dumper {
 			foreach ( $fields as $f ) {
 				$cols[] = '`' . str_replace( '`', '``', $f->name ) . '`';
 			}
-			$names   = array();
+			$names = array();
 			foreach ( $fields as $f ) {
 				$names[] = $f->name;
 			}

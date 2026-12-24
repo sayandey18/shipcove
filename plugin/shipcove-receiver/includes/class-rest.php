@@ -803,8 +803,8 @@ class Shipcove_REST {
 	 * @return WP_REST_Response
 	 */
 	public static function index( WP_REST_Request $request ) {
-		$page                 = max( 1, (int) $request->get_param( 'page' ) );
-		$per_page             = $request->get_param( 'perPage' ) ? (int) $request->get_param( 'perPage' ) : 20;
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = $request->get_param( 'perPage' ) ? (int) $request->get_param( 'perPage' ) : 20;
 		// Exports have their own endpoints; older apps only know deployments and rollbacks.
 		list( $jobs, $total ) = Shipcove_Jobs::page( $page, $per_page, array( 'export' ) );
 		$items                = array();

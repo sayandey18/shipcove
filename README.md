@@ -119,8 +119,8 @@ over a signed HTTPS API:
   entries made on the live site can stay as they are while everything else is
   replaced (needs Shipcove Receiver 1.2.0).
 - **Signed and checked.** Every request is signed with HMAC-SHA256, every file
-  in a package is checked against its checksum, and only plain `CREATE TABLE`
-  and `INSERT` statements are accepted from a package.
+  in a package is checked against its checksum, and only plain `DROP TABLE`,
+  `CREATE TABLE`, `INSERT` and `REPLACE` statements are accepted from a package.
 - **Maintenance page for visitors** during the few seconds of the swap, while
   administrators keep access to wp-admin.
 - **Permalinks keep working** after a publish: rewrite rules are rebuilt
@@ -646,7 +646,7 @@ creates the tag and publishes the release (a pre-release by default), then
 downloads every file again to verify it.
 
 - The tag is `v` + the app version in `app/package.json` (for example `v0.3.0`).
-- The plugin has its own version (currently 1.3.0), set in the plugin header,
+- The plugin has its own version (currently 1.3.1), set in the plugin header,
   `SHIPCOVE_RECEIVER_VERSION` and `readme.txt`.
 - The release text comes from `docs/release-notes/<tag>.md`, which must exist.
 - Every release so far is a pre-release while Shipcove is being tested.

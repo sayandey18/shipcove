@@ -8,7 +8,7 @@ back. The wire protocol is in [`docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 ## Install it on your live site
 
-1. Download `dist/shipcove-receiver-1.3.0.zip` from this repository.
+1. Download `dist/shipcove-receiver-1.3.1.zip` from this repository.
 2. In your site's WordPress admin: **Plugins → Add New → Upload Plugin**, choose
    the ZIP, then **Activate**.
 3. Open **Settings → Shipcove**. Under **Server checks** on the **Status** tab

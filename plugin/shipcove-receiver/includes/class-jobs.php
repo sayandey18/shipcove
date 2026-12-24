@@ -203,11 +203,11 @@ class Shipcove_Jobs {
 		foreach ( $without_kinds as $kind ) {
 			$where .= ( '' === $where ? ' WHERE ' : ' AND ' ) . $wpdb->prepare( 'kind <> %s', $kind );
 		}
-		$rows     = $wpdb->get_results(
+		$rows  = $wpdb->get_results(
 			$wpdb->prepare( 'SELECT * FROM ' . esc_sql( self::t() ) . $where . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d', $per_page, ( $page - 1 ) * $per_page ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from prepare() pieces above.
 			ARRAY_A
 		);
-		$total    = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . esc_sql( self::t() ) . $where ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from prepare() pieces above.
+		$total = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . esc_sql( self::t() ) . $where ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from prepare() pieces above.
 		return array( array_map( array( __CLASS__, 'decode' ), (array) $rows ), $total );
 	}
 

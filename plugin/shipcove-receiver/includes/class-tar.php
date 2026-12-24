@@ -28,7 +28,7 @@ class Shipcove_Tar {
 	 * @return string One or more 512-byte blocks.
 	 */
 	public static function file_header( $name, $size, $mtime ) {
-		$pax = array();
+		$pax                         = array();
 		list( $ustar_name, $prefix ) = self::split_name( $name );
 		if ( null === $ustar_name ) {
 			$pax['path'] = $name;
@@ -99,12 +99,16 @@ class Shipcove_Tar {
 	 * @return string
 	 */
 	private static function pax_record( $key, $value ) {
-		$rest = ' ' . $key . '=' . $value . "\n";
-		$len  = strlen( $rest ) + 1;
-		while ( strlen( $len . $rest ) !== $len ) {
+		$rest      = ' ' . $key . '=' . $value . "\n";
+		$len       = strlen( $rest ) + 1;
+		$line      = $len . $rest;
+		$line_size = strlen( $line );
+		while ( $line_size !== $len ) {
 			++$len;
+			$line      = $len . $rest;
+			$line_size = strlen( $line );
 		}
-		return $len . $rest;
+		return $line;
 	}
 
 	/**
@@ -118,20 +122,20 @@ class Shipcove_Tar {
 	 * @return string
 	 */
 	private static function header( $name, $size, $mtime, $type, $prefix ) {
-		$h  = str_pad( $name, 100, "\0" );
-		$h .= self::octal( 0644, 8 );
-		$h .= self::octal( 0, 8 );
-		$h .= self::octal( 0, 8 );
-		$h .= self::octal( $size, 12 );
-		$h .= self::octal( max( 0, (int) $mtime ), 12 );
-		$h .= str_repeat( ' ', 8 ); // Checksum, filled in below.
-		$h .= $type;
-		$h .= str_repeat( "\0", 100 ); // Link name.
-		$h .= "ustar\0" . '00';
-		$h .= str_repeat( "\0", 32 ) . str_repeat( "\0", 32 ); // User and group names.
-		$h .= self::octal( 0, 8 ) . self::octal( 0, 8 ); // Device numbers.
-		$h .= str_pad( $prefix, 155, "\0" );
-		$h  = str_pad( $h, self::BLOCK, "\0" );
+		$h   = str_pad( $name, 100, "\0" );
+		$h  .= self::octal( 0644, 8 );
+		$h  .= self::octal( 0, 8 );
+		$h  .= self::octal( 0, 8 );
+		$h  .= self::octal( $size, 12 );
+		$h  .= self::octal( max( 0, (int) $mtime ), 12 );
+		$h  .= str_repeat( ' ', 8 ); // Checksum, filled in below.
+		$h  .= $type;
+		$h  .= str_repeat( "\0", 100 ); // Link name.
+		$h  .= "ustar\0" . '00';
+		$h  .= str_repeat( "\0", 32 ) . str_repeat( "\0", 32 ); // User and group names.
+		$h  .= self::octal( 0, 8 ) . self::octal( 0, 8 ); // Device numbers.
+		$h  .= str_pad( $prefix, 155, "\0" );
+		$h   = str_pad( $h, self::BLOCK, "\0" );
 		$sum = 0;
 		for ( $i = 0; $i < self::BLOCK; $i++ ) {
 			$sum += ord( $h[ $i ] );

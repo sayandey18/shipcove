@@ -56,8 +56,8 @@ treat every change as one that can break a live website.
 ## Every PHP change ships a new plugin version
 
 Follow `.claude/skills/build-plugin-zip/SKILL.md`: bump `Version:` and
-`SHIPCOVE_RECEIVER_VERSION`, update `readme.txt` (Stable tag, the ZIP name under
-Installation, a Changelog entry) and the ZIP name in `plugin/README.md`,
+`SHIPCOVE_RECEIVER_VERSION`, update `readme.txt` (Stable tag and a Changelog
+entry; keep Installation free of versioned ZIP names) and the ZIP name in `plugin/README.md`,
 remove the old ZIP and `.sha256`, rebuild with `bash plugin/scripts/build-zip.sh`,
 and commit the new ZIP and `.sha256`. CI fails if the committed ZIP does not
 match the source.

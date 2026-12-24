@@ -3,7 +3,7 @@
  * Plugin Name:       Shipcove Receiver
  * Plugin URI:        https://github.com/sayandey18/shipcove
  * Description:       Receives signed deployments from the Shipcove desktop app (WordPress Studio → this site) over HTTPS, with backups and rollback.
- * Version:           1.3.0
+ * Version:           1.3.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Sayan Dey
@@ -29,10 +29,11 @@ if ( defined( 'SHIPCOVE_RECEIVER_VERSION' ) ) {
 // installed or listed as active never loads next to this one.
 define( 'SHIPCOVE_OLD_RECEIVER_LOADED', defined( 'WPSHIP_RECEIVER_VERSION' ) );
 if ( ! defined( 'WPSHIP_RECEIVER_VERSION' ) ) {
-	define( 'WPSHIP_RECEIVER_VERSION', '1.3.0' );
+	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Old WPShip name.
+	define( 'WPSHIP_RECEIVER_VERSION', '1.3.1' );
 }
 
-define( 'SHIPCOVE_RECEIVER_VERSION', '1.3.0' );
+define( 'SHIPCOVE_RECEIVER_VERSION', '1.3.1' );
 define( 'SHIPCOVE_PROTOCOL', 1 );
 define( 'SHIPCOVE_RECEIVER_FILE', __FILE__ );
 define( 'SHIPCOVE_RECEIVER_DIR', __DIR__ );
