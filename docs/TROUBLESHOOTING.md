@@ -129,7 +129,8 @@ it keeps timing out, the host may be overloaded: try again in a few minutes.
 | **Pull from live…** is greyed out | The Studio site doesn't use SQLite, or a publish, rollback or pull is running | Pulling works with Studio's SQLite sites only; wait for the run to finish |
 | `PROTOCOL_MISMATCH`: "Pulling the live site needs Shipcove Receiver 1.3.0" | The live site has an older Shipcove Receiver | Update the plugin on the live site (Target hosts → Save plugin ZIP) |
 | `STUDIO_CLI_NOT_FOUND` | Shipcove couldn't find WordPress Studio's command-line tool, which imports the database | Install or update WordPress Studio and open it once, or set `SHIPCOVE_STUDIO_CLI` to its `cli/main.mjs` |
-| `IMPORT_FAILED` | WordPress Studio refused the live database | The Studio site is put back as it was. Update Studio and try again; the log shows what Studio said |
+| `IMPORT_FAILED` | WordPress Studio refused the live database | The Studio site is put back as it was. The log shows what Studio said; try the pull again |
+| `IMPORT_UNSUPPORTED` | WordPress Studio is too old to import a database | Update WordPress Studio, then try the pull again |
 | `PULL_FAILED` with "arrived damaged" | A part of the export changed on the way | Pull again. Nothing was changed |
 | "Not enough disk space for the export" | The live server has no room for the export file | Free space on the server, or turn off **Bring the live site's media** |
 | `BUSY` | A publish or rollback is running on the live site | Wait for it, then pull again |

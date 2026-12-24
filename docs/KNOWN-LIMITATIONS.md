@@ -35,13 +35,23 @@ should work in theory. It is updated with each release.
   development build on Linux, not from the packaged `.deb` or AppImage.
 - **Pulling into Studio is tested without Studio's own import.** A pull ends
   with WordPress Studio's command-line tool importing the live database
-  (`studio wp sqlite import`). CI can't run Studio, so the end-to-end suite
+  (`studio import <file>.sql`). CI can't run Studio, so the end-to-end suite
   imports the same file through the same SQLite Database Integration plugin
   with a small stand-in for that one command. Everything before the import
   (the export on the live server, the download, the checks, the copy kept for
   Undo, the file swap) and Undo itself run for real, through the engine and by
   pressing the app's buttons. Pull into a real Studio site by hand before
   relying on it.
+- **A pull leaves an extra Studio checkpoint.** Before `studio import` changes
+  the site, WordPress Studio saves its own "Before import" checkpoint (unless
+  automatic checkpoints are off). That checkpoint snapshots the site after
+  Shipcove has already swapped the live files in, so it is not a clean copy of
+  the Studio site before the pull — use Shipcove's own Undo pull for that.
+- **The pull's database import is not timed out.** Once `studio import` has
+  started, Shipcove never cuts it off (killing the command would leave PHP
+  still writing to the SQLite database). A hung import runs until it exits on
+  its own; Stop and Quit wait for it to finish and then put the Studio site
+  back, rather than abandoning it.
 - **Linux packages are tested on Ubuntu 24.04 only.** Other distributions
   (Fedora, Arch, Debian) have not been tried. WordPress Studio's own Linux
   build (a `.deb` only, since mid-2026) has not been run in tests either; the

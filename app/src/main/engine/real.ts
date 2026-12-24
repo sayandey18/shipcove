@@ -96,7 +96,8 @@ const HINTS: Record<string, string> = {
   BACKUP_GONE: 'The backup for this deployment has been removed from the server, so it cannot be rolled back.',
   DISK_FULL: 'The live server is out of disk space. Free some space in your hosting control panel, then try again.',
   PULL_FAILED: 'The Studio site was left as it was. Try the pull again; the log has the details.',
-  IMPORT_FAILED: 'The Studio site was put back as it was. Update WordPress Studio, then try the pull again; the log has what Studio said.',
+  IMPORT_FAILED: 'The Studio site was put back as it was. Try the pull again; the log has what Studio said.',
+  IMPORT_UNSUPPORTED: 'Update WordPress Studio, then try the pull again. The log has what Studio said.',
 };
 
 export class RealEngine implements EngineAdapter {

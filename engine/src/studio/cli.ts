@@ -228,12 +228,23 @@ export interface RunCliOptions {
   timeoutMs?: number;
   onLine?: (line: string, stream: 'stdout' | 'stderr') => void;
   env?: NodeJS.ProcessEnv;
+  /**
+   * Once the process has started, wait for it to exit on its own instead of
+   * killing it when `signal` aborts or `timeoutMs` passes. Use it for a step
+   * that must not be cut off mid-write (a database import): the timeout is not
+   * armed at all, and an abort only records that a stop was requested.
+   */
+  waitForExit?: boolean;
+  /** Called when `signal` aborts while `waitForExit` is set. */
+  onAbort?: () => void;
 }
 
 export interface RunCliResult {
   exitCode: number;
   stdout: string;
   stderr: string;
+  /** True when the caller asked to stop and the process was left to finish. */
+  aborted: boolean;
 }
 
 /** Runs `node main.mjs <args>` with no shell. Output is streamed line by line. */
@@ -275,12 +286,22 @@ export function runStudioCli(cli: StudioCli, args: string[], options: RunCliOpti
     child.stdout.on('data', (chunk: Buffer) => feed('stdout', chunk));
     child.stderr.on('data', (chunk: Buffer) => feed('stderr', chunk));
 
-    const timeout = setTimeout(() => {
-      child.kill();
-      reject(new ShipcoveError('TIMEOUT', `The Studio CLI did not finish within ${Math.round((options.timeoutMs ?? 0) / 1000)} seconds.`));
-    }, options.timeoutMs ?? 30 * 60_000);
+    let aborted = false;
+    // With waitForExit, the caller is not allowed to cut the process off, so no
+    // kill timer is armed and the abort only records that a stop was requested.
+    const timeout = options.waitForExit
+      ? undefined
+      : setTimeout(() => {
+          child.kill();
+          reject(new ShipcoveError('TIMEOUT', `The Studio CLI did not finish within ${Math.round((options.timeoutMs ?? 0) / 1000)} seconds.`));
+        }, options.timeoutMs ?? 30 * 60_000);
 
     const onAbort = () => {
+      if (options.waitForExit) {
+        aborted = true;
+        options.onAbort?.();
+        return;
+      }
       child.kill();
       reject(new ShipcoveError('CANCELLED', 'The operation was cancelled.'));
     };
@@ -298,7 +319,7 @@ export function runStudioCli(cli: StudioCli, args: string[], options: RunCliOpti
         const rest = stripAnsi(buffers[stream]).trim();
         if (rest) options.onLine?.(rest, stream);
       }
-      resolve({ exitCode: code ?? 1, stdout, stderr });
+      resolve({ exitCode: code ?? 1, stdout, stderr, aborted });
     });
   });
 }

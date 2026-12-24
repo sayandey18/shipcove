@@ -17,7 +17,7 @@ function guardWith(over: Partial<RunGuardDeps> = {}) {
       current = null;
     },
     whenIdle: async (ms) => {
-      calls.push(`wait ${ms}`);
+      calls.push(`wait ${ms ?? 'forever'}`);
     },
     confirmQuit: async () => true,
     quit: () => calls.push('quit'),
@@ -94,6 +94,39 @@ describe('RunGuard: quitting during a run', () => {
   it('names what is running in its question', () => {
     expect(quitPrompt('deploy')).toMatchObject({ message: 'Quit while a publish is running?', buttons: ['Keep publishing', 'Stop the publish and quit'] });
     expect(quitPrompt('rollback')).toMatchObject({ message: 'Quit while a rollback is running?', buttons: ['Keep rolling back', 'Stop the rollback and quit'] });
+    expect(quitPrompt('pull')).toMatchObject({ message: 'Quit while a pull is running?', buttons: ['Keep pulling', 'Stop the pull and quit'] });
+    expect(quitPrompt('pull').detail).toContain('waits for the import to finish');
+  });
+
+  it('waits for a pull to end without the stop cap, then quits', async () => {
+    const { guard, calls, setCurrent } = guardWith();
+    setCurrent({ runId: 'p1', kind: 'pull', targetId: 't1', startedAt: '2026-12-20T10:00:00Z' });
+    expect(guard.requestQuit()).toBe(false);
+    await vi.waitFor(() => expect(calls).toContain('quit'));
+    expect(calls).toEqual(['cancel p1', 'wait forever', 'quit']);
+  });
+
+  it('does not quit a stopping pull until it ends, and ignores a second quit request', async () => {
+    let release!: () => void;
+    const confirmQuit = vi.fn(async () => true);
+    const { guard, calls, setCurrent } = guardWith({
+      confirmQuit,
+      whenIdle: (ms) => {
+        calls.push(`wait ${ms ?? 'forever'}`);
+        return new Promise<void>((resolve) => (release = resolve));
+      },
+    });
+    setCurrent({ runId: 'p1', kind: 'pull', targetId: 't1', startedAt: '2026-12-20T10:00:00Z' });
+    expect(guard.requestQuit()).toBe(false);
+    await vi.waitFor(() => expect(calls).toContain('wait forever'));
+    // Still stopping: a second quit must not prompt again or quit.
+    expect(guard.requestQuit()).toBe(false);
+    expect(confirmQuit).toHaveBeenCalledTimes(1);
+    expect(calls).not.toContain('quit');
+    // The pull ends; only then does Shipcove quit.
+    release();
+    await vi.waitFor(() => expect(calls).toContain('quit'));
+    expect(calls).toEqual(['cancel p1', 'wait forever', 'quit']);
   });
 });
 

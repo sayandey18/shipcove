@@ -6,8 +6,8 @@ export interface RunGuardDeps {
   current: () => RunStarted | null;
   /** Asks the run to stop at the next safe point (RunManager.cancel). */
   cancel: (runId: string) => void;
-  /** Resolves once no run is active, or after `timeoutMs`, whichever comes first. */
-  whenIdle: (timeoutMs: number) => Promise<unknown>;
+  /** Resolves once no run is active, or after `timeoutMs`. Without a timeout it waits for the run to end, however long that takes. */
+  whenIdle: (timeoutMs?: number) => Promise<unknown>;
   /** Asks the user whether to quit while a run is going. True means quit. */
   confirmQuit: (kind: RunKind) => Promise<boolean>;
   /** Really quits (app.quit()). Called again after the user said yes. */
@@ -32,6 +32,7 @@ export const STOP_WAIT_MS = 15_000;
 export class RunGuard {
   private blockerId: number | null = null;
   private asking = false;
+  private stopping = false;
   private quitConfirmed = false;
 
   constructor(private readonly deps: RunGuardDeps) {}
@@ -72,6 +73,8 @@ export class RunGuard {
    */
   requestQuit(): boolean {
     if (this.quitConfirmed) return true;
+    // Already stopping: keep the app open and don't ask again.
+    if (this.stopping) return false;
     const run = this.deps.current();
     if (!run) return true;
     if (!this.asking) void this.ask(run);
@@ -89,7 +92,7 @@ export class RunGuard {
       this.asking = false;
     }
     if (!yes) return;
-    this.quitConfirmed = true;
+    this.stopping = true;
     // The run may have ended while the question was up.
     const still = this.deps.current();
     if (still) {
@@ -98,14 +101,27 @@ export class RunGuard {
       } catch {
         // It finished in the meantime.
       }
-      await this.deps.whenIdle(STOP_WAIT_MS);
+      // A pull must not be abandoned mid-import: wait for it to end, however
+      // long it takes. Other runs wind down within a cap.
+      await this.deps.whenIdle(still.kind === 'pull' ? undefined : STOP_WAIT_MS);
     }
+    this.quitConfirmed = true;
     this.deps.quit();
   }
 }
 
 /** The words of the "quit while running?" question. */
 export function quitPrompt(kind: RunKind): { title: string; message: string; detail: string; buttons: [string, string] } {
+  if (kind === 'pull') {
+    return {
+      title: 'Shipcove',
+      message: 'Quit while a pull is running?',
+      detail:
+        'Quitting stops the pull. If it is importing the database, Shipcove waits for the import to finish and puts the Studio site back as it was before quitting. ' +
+        'Nothing on the live site changes.',
+      buttons: ['Keep pulling', 'Stop the pull and quit'],
+    };
+  }
   const what = kind === 'deploy' ? 'publish' : 'rollback';
   return {
     title: 'Shipcove',

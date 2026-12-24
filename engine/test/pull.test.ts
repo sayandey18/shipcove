@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { isAllowedPath, pullSite, restorePull } from '../src/pull/pull';
 import { listTar } from '../src/pull/tar';
 import { makeStudioSite } from './helpers/site';
@@ -123,7 +123,7 @@ describe('pulling the live site into a Studio site', () => {
     await mkdir(path.join(cliDir, 'cli'), { recursive: true });
     await writeFile(
       path.join(cliDir, 'cli', 'main.mjs'),
-      `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(path.join(work, 'cli-calls.txt'))}, JSON.stringify(process.argv.slice(2)) + '\\n');\nif (process.env.SHIPCOVE_TEST_IMPORT_FAILS) { console.error('Error: the import broke'); process.exit(1); }\n`,
+      `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(path.join(work, 'cli-calls.txt'))}, JSON.stringify(process.argv.slice(2)) + '\\n');\nif (process.env.SHIPCOVE_TEST_IMPORT_MISSING) { console.error('Error: Unknown argument: import'); process.exit(1); }\nif (process.env.SHIPCOVE_TEST_IMPORT_FAILS) { console.error('Error: the import broke'); process.exit(1); }\nif (process.env.SHIPCOVE_TEST_IMPORT_HOLD) { fs.writeFileSync(${JSON.stringify(path.join(work, 'import-ready.txt'))}, '1'); while (!fs.existsSync(${JSON.stringify(path.join(work, 'import-release.txt'))})) { await new Promise((r) => setTimeout(r, 25)); } }\n`,
     );
   });
   afterAll(async () => {
@@ -137,8 +137,16 @@ describe('pulling the live site into a Studio site', () => {
     damageChunk = false;
     current = exportArchive();
     await rm(path.join(work, 'cli-calls.txt'), { force: true });
+    await rm(path.join(work, 'import-ready.txt'), { force: true });
+    await rm(path.join(work, 'import-release.txt'), { force: true });
     delete process.env.SHIPCOVE_TEST_IMPORT_FAILS;
+    delete process.env.SHIPCOVE_TEST_IMPORT_MISSING;
+    delete process.env.SHIPCOVE_TEST_IMPORT_HOLD;
     receiver(['chunked-upload', 'rollback', 'files-only', 'delta-upload', 'export']);
+  });
+  afterEach(async () => {
+    // Never leave a held mock import running if a test failed mid-way.
+    await writeFile(path.join(work, 'import-release.txt'), '1').catch(() => undefined);
   });
 
   function receiver(capabilities: string[]) {
@@ -213,8 +221,11 @@ describe('pulling the live site into a Studio site', () => {
     expect(existsSync(path.join(content, 'db.php'))).toBe(true);
     const cliCalls = (await readFile(path.join(work, 'cli-calls.txt'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as string[]);
     expect(cliCalls).toHaveLength(1);
-    expect(cliCalls[0]!.slice(0, 3)).toEqual(['wp', 'sqlite', 'import']);
-    expect(cliCalls[0]!.slice(-2)).toEqual(['--path', site]);
+    expect(cliCalls[0]).toHaveLength(4);
+    expect(cliCalls[0]![0]).toBe('import');
+    expect(cliCalls[0]![1]).toMatch(/shipcove-pull-[^/\\]+[/\\]staging[/\\]database\.sql$/);
+    expect(cliCalls[0]![2]).toBe('--path');
+    expect(cliCalls[0]![3]).toBe(site);
     expect(deleted).toEqual(['exp1']);
     expect(result).toMatchObject({ sourceUrl: LIVE_URL, localUrl: LOCAL_URL, files: 4, tables: 1, dirs: ['themes', 'plugins', 'mu-plugins', 'uploads'] });
     // The copy holds the old folders and the database.
@@ -239,6 +250,34 @@ describe('pulling the live site into a Studio site', () => {
     const before = await snapshot(site);
     await expect(pull()).rejects.toMatchObject({ code: 'IMPORT_FAILED', message: expect.stringContaining('the import broke') });
     expect(await snapshot(site)).toEqual(before);
+  });
+
+  it('reports when Studio is too old to import, and puts the site back', async () => {
+    process.env.SHIPCOVE_TEST_IMPORT_MISSING = '1';
+    const before = await snapshot(site);
+    await expect(pull()).rejects.toMatchObject({ code: 'IMPORT_UNSUPPORTED', message: expect.stringContaining('import') });
+    expect(await snapshot(site)).toEqual(before);
+  });
+
+  it('keeps the swap in place and restores only after the import exits, when stopped', async () => {
+    process.env.SHIPCOVE_TEST_IMPORT_HOLD = '1';
+    const controller = new AbortController();
+    const before = await snapshot(site);
+    let settled = false;
+    const promise = pull({ signal: controller.signal });
+    void promise.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await waitFor(() => existsSync(path.join(work, 'import-ready.txt')), 5000);
+    controller.abort();
+    // The import is still holding; give the abort a moment to be handled.
+    await sleep(80);
+    expect(settled).toBe(false);
+    expect(await snapshot(site)).not.toEqual(before); // still swapped, not restored
+    await writeFile(path.join(work, 'import-release.txt'), '1');
+    await expect(promise).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(await snapshot(site)).toEqual(before); // restored after the import exited
   });
 
   it('changes nothing when a downloaded piece is damaged, and deletes the export on the server', async () => {
@@ -278,4 +317,16 @@ async function snapshot(root: string): Promise<Record<string, string>> {
   };
   await walk(root);
   return out;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitFor(cond: () => boolean, timeoutMs: number): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) throw new Error('timed out waiting');
+    await sleep(20);
+  }
 }

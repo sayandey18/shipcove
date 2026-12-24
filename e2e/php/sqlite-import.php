@@ -1,6 +1,6 @@
 <?php
 /**
- * What `studio wp sqlite import <file>` does, for the end-to-end suite: runs a
+ * What `studio import <file.sql>` does, for the end-to-end suite: runs a
  * MySQL dump through a Studio-style site's SQLite Database Integration.
  * Usage: php sqlite-import.php <site root> <file.sql>
  */
