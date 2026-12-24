@@ -9,5 +9,5 @@ Upload them after the plugin is approved:
   `../shipcove-receiver/readme.txt`
 
 The icons come from `brand/shipcove-logo.svg`. The banners use the same logo.
-The screenshots are the fake-data reference images from
-`docs/design/studio-frame/`.
+The screenshots are real captures of Shipcove Receiver 1.3.1 on WordPress 7.2
+using fake data.
