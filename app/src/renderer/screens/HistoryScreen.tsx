@@ -381,7 +381,7 @@ function TargetPicker({ items, target, onPick, disabled }: { items: PickItem[]; 
           aria-expanded={open}
           aria-haspopup="listbox"
           aria-controls={open ? id : undefined}
-          className={`inline-flex h-10 max-w-[300px] items-center gap-2.5 rounded-lg border bg-surface px-3.5 text-body text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:text-ink-4 ${
+          className={`inline-flex h-10 max-w-75 items-center gap-2.5 rounded-lg border bg-surface px-3.5 text-body text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:text-ink-4 ${
             target ? 'border-line' : 'border-primary'
           }`}
         >
@@ -403,8 +403,8 @@ function TargetPicker({ items, target, onPick, disabled }: { items: PickItem[]; 
 
 function NoDeployments({ target, onPublish }: { target: TargetPublic; onPublish: () => void }) {
   return (
-    <Card className="flex flex-col items-center px-8 py-[68px] text-center">
-      <span className="flex h-[52px] w-[52px] items-center justify-center rounded-lg bg-surface-2 text-ink-2" aria-hidden="true">
+    <Card className="flex flex-col items-center px-8 py-17 text-center">
+      <span className="flex h-13 w-13 items-center justify-center rounded-lg bg-surface-2 text-ink-2" aria-hidden="true">
         <Clock size={24} />
       </span>
       <p className="mt-4 text-h2 font-semibold text-ink">No deployments yet</p>
@@ -445,8 +445,8 @@ function JobRow({
   return (
     <li className={`group relative flex items-center gap-4 border-line py-3 pr-4 pl-10 ${last ? '' : 'border-b'} ${fresh ? 'bg-success-tint' : ''}`}>
       {/* The timeline: a dot per job joined by a thin line. */}
-      <span className={`absolute left-[19px] w-px bg-line ${first ? 'top-[22px]' : 'top-0'} ${last ? 'h-[22px]' : 'bottom-0'}`} aria-hidden="true" />
-      <span className={`absolute top-[19px] left-4 h-[7px] w-[7px] rounded-full ring-4 ring-surface ${DOT[tone]} ${fresh ? 'ring-success-tint' : ''}`} aria-hidden="true" />
+      <span className={`absolute left-4.75 w-px bg-line ${first ? 'top-5.5' : 'top-0'} ${last ? 'h-5.5' : 'bottom-0'}`} aria-hidden="true" />
+      <span className={`absolute top-4.75 left-4 h-1.75 w-1.75 rounded-full ring-4 ring-surface ${DOT[tone]} ${fresh ? 'ring-success-tint' : ''}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-small text-ink-2">{formatLongDateTime(e.createdAt)}</p>
         <p className="mt-0.5 flex min-w-0 items-center gap-2 text-body font-semibold text-ink">

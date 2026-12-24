@@ -242,7 +242,7 @@ function ProgressBlock({ run, compact, dense }: { run: RunView; compact: boolean
   return (
     <div>
       <div className={`flex items-center gap-4 ${compact ? '' : 'items-end'}`}>
-        <p className={`font-semibold tracking-tight text-ink tabular-nums ${compact ? 'text-[30px] leading-9' : 'text-[36px] leading-[44px]'}`}>
+        <p className={`font-semibold tracking-tight text-ink tabular-nums ${compact ? 'text-[30px] leading-9' : 'text-[36px] leading-11'}`}>
           {percent}
           <span className="font-normal text-ink-3">%</span>
         </p>
@@ -305,9 +305,9 @@ function StepRow({ step, progress, compact, cozy }: { step: StepView; progress?:
           ? 'font-semibold text-danger-ink'
           : 'text-ink-2';
   return (
-    <li className={`flex items-center gap-2 rounded-md px-2 ${compact ? 'min-h-[18px]' : cozy ? 'min-h-6' : 'min-h-8'} ${running ? 'bg-primary-tint' : ''}`}>
+    <li className={`flex items-center gap-2 rounded-md px-2 ${compact ? 'min-h-4.5' : cozy ? 'min-h-6' : 'min-h-8'} ${running ? 'bg-primary-tint' : ''}`}>
       <StepIcon status={step.status} />
-      <span className={`w-[236px] shrink-0 truncate text-small ${labelCls}`}>{step.label || labelFor(step.id)}</span>
+      <span className={`w-59 shrink-0 truncate text-small ${labelCls}`}>{step.label || labelFor(step.id)}</span>
       {detail && (
         <span className={`min-w-0 flex-1 truncate text-small ${running ? 'text-primary-ink' : 'text-ink-2'}`} title={detail}>
           {detail}
@@ -347,7 +347,7 @@ function StepIcon({ status }: { status: StepView['status'] }) {
     default:
       return (
         <span className={base} aria-label="pending">
-          <span className="h-[7px] w-[7px] rounded-full border-[1.5px] border-ink-4" />
+          <span className="h-1.75 w-1.75 rounded-full border-[1.5px] border-ink-4" />
         </span>
       );
   }
@@ -363,7 +363,7 @@ function StepsSummary({ run, done, total, open, onToggle }: { run: RunView; done
       <div className="flex h-12 items-center gap-3 pr-3 pl-4">
         <List size={16} className="text-ink-3" aria-hidden="true" />
         <p className="flex-1 text-body text-ink-2">{beforeTransfer ? 'Stopped before transfer' : `${done} of ${total} steps complete`}</p>
-        <Button variant="ghost" size="sm" className="!text-primary hover:!bg-primary-tint" iconRight={open ? ChevronUp : ChevronDown} onClick={onToggle} aria-expanded={open}>
+        <Button variant="ghost" size="sm" className="text-primary! hover:bg-primary-tint!" iconRight={open ? ChevronUp : ChevronDown} onClick={onToggle} aria-expanded={open}>
           {open ? 'Hide steps' : `Show all ${total} steps`}
         </Button>
       </div>
@@ -535,7 +535,7 @@ function NothingChanged() {
 function ResultHead({ icon, tone, title, children }: { icon: typeof Check; tone: 'good' | 'bad' | 'neutral'; title: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-4">
-      <IconTile icon={icon} tone={tone} size={56} className="!rounded-full" />
+      <IconTile icon={icon} tone={tone} size={56} className="rounded-full!" />
       <div className="min-w-0">
         <h3 className="text-[22px] leading-7 font-semibold tracking-tight text-ink">{title}</h3>
         <p className="mt-1 text-body text-ink-2">{children}</p>
@@ -686,7 +686,7 @@ function LogDrawer({ run, open, onToggle }: { run: RunView; open: boolean; onTog
           </div>
           <div
             ref={ref}
-            className="max-h-56 min-h-24 overflow-auto border-t border-terminal-line px-4 py-2.5 font-mono text-[12px] leading-[18px]"
+            className="max-h-56 min-h-24 overflow-auto border-t border-terminal-line px-4 py-2.5 font-mono text-[12px] leading-4.5"
             tabIndex={0}
             aria-label="Deployment log"
           >

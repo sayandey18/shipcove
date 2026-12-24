@@ -197,7 +197,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
       todo: 'Create a site in WordPress Studio, or add a site folder if Studio keeps it somewhere else.',
       done: siteCount === 0 ? null : siteCount === 1 && site ? `${site.name} found` : `${siteCount} Studio sites found`,
       button: (primary: boolean) => (
-        <Button variant={primary ? 'primary' : 'secondary'} onClick={() => setScreen('sites')} className="min-w-[154px]">
+        <Button variant={primary ? 'primary' : 'secondary'} onClick={() => setScreen('sites')} className="min-w-38.5">
           Open Studio sites
         </Button>
       ),
@@ -209,7 +209,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
       // Only what Shipcove can see: a working connection proves the plugin is installed.
       done: tested ? 'Receiver plugin installed' : targetList.length > 0 ? 'Access key added' : pluginSavedTo ? 'Plugin ZIP saved' : null,
       button: (primary: boolean) => (
-        <Button variant={primary ? 'primary' : 'secondary'} onClick={() => void plugin.save()} busy={plugin.busy} className="min-w-[154px]">
+        <Button variant={primary ? 'primary' : 'secondary'} onClick={() => void plugin.save()} busy={plugin.busy} className="min-w-38.5">
           Save plugin ZIP…
         </Button>
       ),
@@ -221,7 +221,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
       done: targetList.length === 0 ? null : targetList.length === 1 ? `${targetList[0]!.name} added` : `${targetList.length} targets added`,
       button: (primary: boolean) => (
         <Tooltip tip={storageOk ? null : 'Needs secure storage'}>
-          <Button variant={primary ? 'primary' : 'secondary'} onClick={() => openTargetForm({ kind: 'add' })} disabled={!storageOk} className="min-w-[154px]">
+          <Button variant={primary ? 'primary' : 'secondary'} onClick={() => openTargetForm({ kind: 'add' })} disabled={!storageOk} className="min-w-38.5">
             Add target
           </Button>
         </Tooltip>
@@ -260,7 +260,7 @@ function SetupChecklist({ site, siteCount, targetList }: { site: StudioSite | nu
               >
                 {i + 1}
               </span>
-              {s.done ? <IconTile icon={Check} tone="good" size={36} /> : <IconTile icon={s.icon} tone={isNext ? 'primary' : 'neutral'} size={36} className={isNext ? '!bg-surface' : ''} />}
+              {s.done ? <IconTile icon={Check} tone="good" size={36} /> : <IconTile icon={s.icon} tone={isNext ? 'primary' : 'neutral'} size={36} className={isNext ? 'bg-surface!' : ''} />}
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 text-body font-semibold text-ink">
                   {s.title}
@@ -351,7 +351,7 @@ function PublishCard({ site, target, preserveUsers, onPublish }: { site: StudioS
             <div className="flex w-10 shrink-0 justify-center self-stretch">
               <span className="w-0.5 bg-linear-to-b from-line to-primary" />
             </div>
-            <span className="inline-flex h-[22px] items-center gap-1 rounded-full border border-line bg-surface px-2 text-caption font-medium text-ink-2">
+            <span className="inline-flex h-5.5 items-center gap-1 rounded-full border border-line bg-surface px-2 text-caption font-medium text-ink-2">
               <Lock size={12} /> Sent over HTTPS
             </span>
           </div>
@@ -597,7 +597,7 @@ function CheckMark({ state }: { state: CheckState }) {
   const Icon = state === 'pass' ? Check : state === 'note' ? Info : X;
   const label = state === 'pass' ? 'Passed' : state === 'note' ? 'Note' : 'Needs fixing';
   return (
-    <span className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${look}`} role="img" aria-label={label}>
+    <span className={`flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full ${look}`} role="img" aria-label={label}>
       <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
     </span>
   );
@@ -635,7 +635,7 @@ function ActionRail({ site, target, preserveUsers, onPublish }: { site: StudioSi
       ) : (
         site &&
         target && (
-          <p className="mt-4 text-body text-ink-2 [overflow-wrap:anywhere]">
+          <p className="mt-4 text-body text-ink-2 wrap-anywhere">
             <span className="font-semibold text-ink">{site.name}</span> will replace the live site at{' '}
             <span className="font-semibold text-ink">{target.productionUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>.
           </p>

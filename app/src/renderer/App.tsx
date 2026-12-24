@@ -33,7 +33,7 @@ export function App() {
         <div className="mr-2 mb-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface">
           <FrameHeader screen={screen} setScreen={setScreen} />
           <main className="min-h-0 flex-1 overflow-y-auto" id="main">
-            <div className="max-w-[1080px] px-7 pt-6 pb-10">
+            <div className="max-w-270 px-7 pt-6 pb-10">
               <EngineBanner />
               {screen === 'publish' && <PublishScreen />}
               {screen === 'sites' && <SitesScreen />}
@@ -154,7 +154,7 @@ function Sidebar() {
         </div>
         <div className="flex items-center justify-between">
           <p className="text-caption text-chrome-ink-2">{info.data ? `Version ${info.data.version}` : ' '}</p>
-          <div className="flex h-[26px] items-center gap-0.5 rounded-full bg-chrome-2 p-0.5" role="group" aria-label="Theme">
+          <div className="flex h-6.5 items-center gap-0.5 rounded-full bg-chrome-2 p-0.5" role="group" aria-label="Theme">
             {(
               [
                 ['system', Monitor, 'System theme'],
@@ -169,7 +169,7 @@ function Sidebar() {
                 aria-pressed={themePref === t}
                 title={label}
                 onClick={() => void setPreference({ theme: t })}
-                className={`flex h-[22px] w-[22px] items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+                className={`flex h-5.5 w-5.5 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
                   themePref === t ? 'bg-chrome text-chrome-ink' : 'text-chrome-ink-2 hover:text-chrome-ink'
                 }`}
               >
@@ -384,7 +384,7 @@ function ToastView() {
     <div
       key={toast.id}
       role="status"
-      className={`fixed right-8 bottom-6 z-40 flex min-w-[216px] animate-toast items-center gap-3 rounded-lg border bg-surface py-2.5 pr-2 pl-3 shadow-pop ${
+      className={`fixed right-8 bottom-6 z-40 flex min-w-54 animate-toast items-center gap-3 rounded-lg border bg-surface py-2.5 pr-2 pl-3 shadow-pop ${
         good ? 'border-success-line' : info ? 'border-primary-tint' : 'border-danger-line'
       }`}
     >

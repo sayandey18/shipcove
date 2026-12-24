@@ -610,7 +610,7 @@ function UpdateStatusCard({
             </>
           }
           extra={
-            <div className="mt-3 pl-[54px]">
+            <div className="mt-3 pl-13.5">
               <CodeChip code={s.code} />
             </div>
           }
@@ -759,7 +759,7 @@ function AboutTab() {
             {rows.map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-ink-3">{k}</dt>
-                <dd className="min-w-0 font-medium break-words text-ink">{v}</dd>
+                <dd className="min-w-0 font-medium wrap-break-word text-ink">{v}</dd>
               </div>
             ))}
           </dl>
@@ -772,7 +772,7 @@ function AboutTab() {
             </Button>
           </div>
         </Card>
-        <div className="flex flex-col gap-4 min-[1100px]:w-[400px] min-[1100px]:shrink-0">
+        <div className="flex flex-col gap-4 min-[1100px]:w-100 min-[1100px]:shrink-0">
           <Card as="div">
             <ul aria-label="Links" className="divide-y divide-line">
               {ABOUT_LINKS.map((l) => (
