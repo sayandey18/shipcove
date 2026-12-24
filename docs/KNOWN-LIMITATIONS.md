@@ -33,15 +33,15 @@ should work in theory. It is updated with each release.
   working, a Studio site in `~/Studio` found) and the `.deb` installed and
   removed in CI on Ubuntu 24.04. The app-driven publish runs from the app's
   development build on Linux, not from the packaged `.deb` or AppImage.
-- **Pulling into Studio is tested without Studio's own import.** A pull ends
-  with WordPress Studio's command-line tool importing the live database
-  (`studio import <file>.sql`). CI can't run Studio, so the end-to-end suite
-  imports the same file through the same SQLite Database Integration plugin
-  with a small stand-in for that one command. Everything before the import
-  (the export on the live server, the download, the checks, the copy kept for
-  Undo, the file swap) and Undo itself run for real, through the engine and by
-  pressing the app's buttons. Pull into a real Studio site by hand before
-  relying on it.
+- **Pulling into Studio is tested by hand on Windows with a real Studio site,
+  using a development build:** a normal pull, **Undo pull**, **Stop** during the
+  import, **Quit** from the tray during the import, and closing the window during
+  the import. A failed import was not forced by hand. CI can't run Studio, so the
+  automated end-to-end suite imports the same file through the same SQLite
+  Database Integration plugin with a small stand-in for the `studio import`
+  command. Everything before the import (the export on the live server, the
+  download, the checks, the copy kept for Undo, the file swap) and Undo itself
+  run for real, through the engine and by pressing the app's buttons.
 - **A pull leaves an extra Studio checkpoint.** Before `studio import` changes
   the site, WordPress Studio saves its own "Before import" checkpoint (unless
   automatic checkpoints are off). That checkpoint snapshots the site after
