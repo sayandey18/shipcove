@@ -163,7 +163,7 @@ function HeroButton({ site, target, onPublish, setup }: { site: StudioSite | nul
   const blocker = useBlocker(site, target, !!setup);
   return (
     <div className={`flex flex-col gap-2 ${setup ? 'mt-6 items-start' : 'mt-6 items-center'}`}>
-      <Button variant="primary" size="lg" icon={Rocket} onClick={onPublish} disabled={!!blocker} className={setup ? '' : 'min-w-44'}>
+      <Button variant="primary" icon={Rocket} onClick={onPublish} disabled={!!blocker} className={setup ? '' : 'min-w-44'}>
         Publish to live site
       </Button>
       <p className="text-body text-ink-2">{blocker ? blocker.text : 'Production is backed up first. You can roll back from History.'}</p>
@@ -642,7 +642,7 @@ function ActionRail({ site, target, preserveUsers, onPublish }: { site: StudioSi
         )
       )}
 
-      <Button variant="primary" size="lg" icon={Rocket} onClick={onPublish} disabled={!!blocker} className="mt-4 w-full">
+      <Button variant="primary" icon={Rocket} onClick={onPublish} disabled={!!blocker} className="mt-4 w-full">
         Publish to live site
       </Button>
       {blocker?.action && (

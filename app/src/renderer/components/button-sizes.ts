@@ -2,7 +2,7 @@ export type Size = 'sm' | 'md' | 'lg';
 
 /**
  * Button heights and text. Every size uses the normal body text (14 px) except
- * `sm`; `lg` (the hero "Publish to live site") is taller, not bigger text.
+ * `sm`; `lg` is taller, not bigger text.
  */
 export const BUTTON_SIZES: Record<Size, string> = {
   sm: 'h-8 px-3 text-small gap-1.5 rounded-lg',
