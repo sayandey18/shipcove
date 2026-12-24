@@ -35,10 +35,11 @@ export class RunManager {
     private readonly listener: RunListener = {},
   ) {}
 
-  /** Resolves once no run is active, or after `timeoutMs`. True when idle. */
-  async whenIdle(timeoutMs: number): Promise<boolean> {
+  /** Resolves once no run is active, or after `timeoutMs`. Without a timeout it waits for the run to end, however long that takes. */
+  async whenIdle(timeoutMs?: number): Promise<boolean> {
     const run = this.active;
     if (!run) return true;
+    if (timeoutMs === undefined) return run.done.then(() => true);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), timeoutMs);

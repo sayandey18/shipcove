@@ -169,7 +169,8 @@ async function pullWith(options: PullOptions, bus: EventBus): Promise<PullResult
 
     bus.phase('pull-import', 'start', 'Importing the live database with WordPress Studio');
     try {
-      await importDatabase(cli, sitePath, path.join(staging, 'database.sql'), bus, signal);
+      const stopped = await importDatabase(cli, sitePath, path.join(staging, 'database.sql'), bus, signal);
+      if (stopped) throw new ShipcoveError('CANCELLED', 'The operation was cancelled.');
     } catch (error) {
       bus.log('warn', 'Putting the Studio site back as it was before the pull.', 'pull-import');
       await restoreFrom(backupDir, record).catch((e: unknown) => bus.log('error', `Could not put the Studio site back: ${(e as Error).message}. The copy is in ${backupDir}.`, 'pull-import'));
@@ -400,12 +401,29 @@ async function restoreFrom(backupDir: string, record: BackupRecord, keepBackup =
   }
 }
 
-async function importDatabase(cli: StudioCli, sitePath: string, sqlFile: string, bus: EventBus, signal: AbortSignal | undefined): Promise<void> {
+/**
+ * Imports the dump with Studio's own CLI. The import is never cut off: once it
+ * has started, a stop request is only recorded and the process is left to run
+ * to the end, so a half-written database is never left behind. Returns true
+ * when the caller asked to stop while the import ran.
+ */
+async function importDatabase(cli: StudioCli, sitePath: string, sqlFile: string, bus: EventBus, signal: AbortSignal | undefined): Promise<boolean> {
   const result = await runStudioCli(cli, ['import', sqlFile, '--path', sitePath], {
     cwd: sitePath,
     signal,
+    waitForExit: true,
+    onAbort: () => bus.log('info', 'Stopping after the import finishes.', 'pull-import'),
     onLine: (line) => bus.log('debug', `studio: ${line}`, 'pull-import'),
   });
+  if (result.aborted) {
+    // A stop was asked for, but the import still ran to the end. If it also
+    // failed, keep the error in the log before the Studio site is put back.
+    if (result.exitCode !== 0) {
+      const tail = `${result.stderr}\n${result.stdout}`.trim().split('\n').slice(-6).join(' ');
+      bus.log('error', `WordPress Studio could not import the live database (exit code ${result.exitCode}). ${tail}`.trim(), 'pull-import');
+    }
+    return true;
+  }
   if (result.exitCode !== 0) {
     const output = `${result.stderr}\n${result.stdout}`;
     const tail = output.trim().split('\n').slice(-6).join(' ');
@@ -420,6 +438,7 @@ async function importDatabase(cli: StudioCli, sitePath: string, sqlFile: string,
       details: { exitCode: result.exitCode },
     });
   }
+  return false;
 }
 
 /** True when Studio's CLI does not know the `import` command at all (too old). */

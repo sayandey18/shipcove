@@ -110,6 +110,13 @@ export function PullDialog({ site, onClose }: { site: StudioSite; onClose: () =>
           )
         }
       >
+        {current.cancelRequested && (
+          <p className="mb-3 text-small text-ink-2">
+            {current.steps.find((s) => s.status === 'running')?.id === 'pull_import'
+              ? 'Stopping after the import finishes'
+              : 'Stopping…'}
+          </p>
+        )}
         <PullProgress run={current} />
         {finished?.status === 'succeeded' && !undone && (
           <div className="mt-4">

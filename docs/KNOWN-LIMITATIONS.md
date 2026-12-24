@@ -47,6 +47,11 @@ should work in theory. It is updated with each release.
   automatic checkpoints are off). That checkpoint snapshots the site after
   Shipcove has already swapped the live files in, so it is not a clean copy of
   the Studio site before the pull — use Shipcove's own Undo pull for that.
+- **The pull's database import is not timed out.** Once `studio import` has
+  started, Shipcove never cuts it off (killing the command would leave PHP
+  still writing to the SQLite database). A hung import runs until it exits on
+  its own; Stop and Quit wait for it to finish and then put the Studio site
+  back, rather than abandoning it.
 - **Linux packages are tested on Ubuntu 24.04 only.** Other distributions
   (Fedora, Arch, Debian) have not been tried. WordPress Studio's own Linux
   build (a `.deb` only, since mid-2026) has not been run in tests either; the
