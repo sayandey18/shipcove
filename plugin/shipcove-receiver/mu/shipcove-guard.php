@@ -145,19 +145,27 @@ if ( ! defined( 'SHIPCOVE_GUARD_LOADED' ) ) {
 			header( 'Cache-Control: no-store' );
 		}
 		// Self-contained: no WordPress functions, fonts or files from the site,
-		// because files are being swapped while this page is shown. No credit line
-		// or logo: a public page must not advertise the plugin.
+		// because files are being swapped while this page is shown. The logo is
+		// inline SVG; there is no credit line.
 		echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Updating</title>'
 			. '<style>'
 			. '*{box-sizing:border-box}'
 			. 'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;color:#1e1e1e;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}'
 			. 'main{width:100%;max-width:440px;text-align:center}'
+			. '.logo{display:block;width:64px;height:64px;margin:0 auto 20px}'
 			. 'h1{margin:0;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.01em}'
 			. 'p{margin:12px 0 0;font-size:16px;line-height:24px;color:#50575e}'
 			. '@media (prefers-color-scheme:dark){body{background:#1e1e1e;color:#f0f0f0}p{color:#a7aaad}}'
 			. '@media (max-width:480px){h1{font-size:24px;line-height:32px}}'
 			. '</style>'
 			. '</head><body><main>'
+			. '<svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64" role="img" aria-label="Shipcove">'
+			. '<defs><linearGradient id="shipcove-logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>'
+			. '<rect width="512" height="512" rx="116" fill="url(#shipcove-logo-bg)"/>'
+			. '<path d="M242 84Q156 170 132 292H242Z" fill="#fff" fill-opacity=".78"/>'
+			. '<path d="M270 84Q356 170 380 292H270Z" fill="#fff"/>'
+			. '<path d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z" fill="#fff"/>'
+			. '</svg>'
 			. '<h1>We are updating this site.</h1><p>It will be back in a few minutes. Thank you for your patience.</p>'
 			. '</main></body></html>';
 		exit;

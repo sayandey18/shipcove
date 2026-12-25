@@ -112,13 +112,15 @@ class Shipcove_Admin {
 	 * The Shipcove logo (brand/shipcove-logo.svg in the repository) as inline SVG,
 	 * so the page needs no image file.
 	 *
-	 * @param int $size Width and height in pixels.
+	 * @param int    $size     Width and height in pixels.
+	 * @param string $gradient The SVG gradient id, unique on the page.
 	 */
-	public static function logo( $size = 36 ) {
-		$size = (int) $size;
+	public static function logo( $size = 36, $gradient = 'shipcove-logo-bg' ) {
+		$size     = (int) $size;
+		$gradient = preg_replace( '/[^a-z0-9_-]/i', '', (string) $gradient );
 		return '<svg class="shipcove-logo__svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="' . $size . '" height="' . $size . '" aria-hidden="true" focusable="false">'
-			. '<defs><linearGradient id="shipcove-logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>'
-			. '<rect width="512" height="512" rx="116" fill="url(#shipcove-logo-bg)"/>'
+			. '<defs><linearGradient id="' . $gradient . '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>'
+			. '<rect width="512" height="512" rx="116" fill="url(#' . $gradient . ')"/>'
 			. '<path d="M242 84Q156 170 132 292H242Z" fill="#fff" fill-opacity=".78"/>'
 			. '<path d="M270 84Q356 170 380 292H270Z" fill="#fff"/>'
 			. '<path d="M96 322H416L380 398Q372 414 354 414H158Q140 414 132 398Z" fill="#fff"/>'
@@ -594,6 +596,7 @@ class Shipcove_Admin {
 				<h2 id="shipcove-visitor-title" class="shipcove-section__title"><?php esc_html_e( 'What visitors see', 'shipcove-receiver' ); ?></h2>
 			</div>
 			<div class="shipcove-panel shipcove-preview" aria-hidden="true">
+				<span class="shipcove-preview__logo"><?php echo self::logo( 56, 'shipcove-logo-bg-preview' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 				<p class="shipcove-preview__title"><?php esc_html_e( 'We are updating this site.', 'shipcove-receiver' ); ?></p>
 				<p class="shipcove-preview__text"><?php esc_html_e( 'It will be back in a few minutes. Thank you for your patience.', 'shipcove-receiver' ); ?></p>
 			</div>

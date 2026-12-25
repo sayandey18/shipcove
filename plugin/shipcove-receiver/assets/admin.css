@@ -415,6 +415,18 @@
 	text-align: center;
 }
 
+.shipcove-preview__logo {
+	display: block;
+	width: 56px;
+	height: 56px;
+	margin: 0 auto 16px;
+}
+
+.shipcove-preview__logo .shipcove-logo__svg {
+	width: 56px;
+	height: 56px;
+}
+
 .shipcove-admin .shipcove-preview__title {
 	font-size: 18px;
 	line-height: 26px;

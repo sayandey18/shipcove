@@ -28,7 +28,7 @@ The Shipcove desktop app is free and open source: https://github.com/sayandey18/
 
 == Privacy ==
 
-The plugin contacts no other server, has no tracking and shows no credit on your public pages. It only answers requests signed with an access key that you create on your own site.
+The plugin contacts no other server and has no tracking. It only answers requests signed with an access key that you create on your own site. During a deployment, visitors briefly see a maintenance page that shows the Shipcove logo.
 
 * It records when each access key was last used, and from which IP address, so you can spot a key you do not recognise. It also counts failed sign-ins by IP address to block guessing. Both stay in this site's database.
 * When you choose "Pull from live" in the desktop app, the plugin sends a copy of this site's database and content, including user accounts, to that app on your computer. Nothing is sent anywhere else.
@@ -82,7 +82,7 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 == Changelog ==
 
 = 1.3.1 =
-* Documentation and packaging updates for the WordPress.org Plugin Directory. Nothing changes in how deployments, backups, rollbacks or Pull from live work.
+* Documentation and packaging updates for the WordPress.org Plugin Directory, and the maintenance page shows the Shipcove logo again. Nothing changes in how deployments, backups, rollbacks or Pull from live work.
 
 = 1.3.0 =
 * A publish can send only the site's files (themes, plugins, uploads and the other wp-content folders) and leave the live database exactly as it is: not imported, not backed up, not switched. Rolling such a publish back puts back only the files.
@@ -110,7 +110,7 @@ wp-config.php, the db.php drop-in, the SQLite database file, and PHP or server c
 == Upgrade Notice ==
 
 = 1.3.1 =
-Documentation and packaging updates for the WordPress.org Plugin Directory. No change in how the plugin works.
+Documentation and packaging updates for the WordPress.org Plugin Directory, and the maintenance page shows the Shipcove logo. No change in how deployments, backups, rollbacks or Pull from live work.
 
 = 1.3.0 =
 Adds files-only publishing, faster repeat publishes that upload only changed files, and copying this site into WordPress Studio. Nothing changes for a publish that sends the whole site.
