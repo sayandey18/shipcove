@@ -14,10 +14,12 @@
   every file's SHA-256 against `checksums.sha256`. Paths with `..`, absolute
   paths, symlinks, files outside `wp-content/`, executable files in `uploads/`,
   and zip bombs (size, entry count and compression-ratio limits) are refused.
-- **Restricted SQL.** The database file is parsed by the plugin and only plain
-  `CREATE TABLE`/`INSERT` statements for the site's own tables are run (no
-  `GRANT`, `LOAD DATA`, triggers, procedures or `SELECT`). Import goes into
-  temporary tables first.
+- **Restricted SQL.** The database file is parsed by the plugin, not executed as-is.
+  Only `DROP TABLE`, `CREATE TABLE`, `INSERT` and `REPLACE` statements for tables
+  with the site's own prefix and literal values are run (no `GRANT`, `LOAD DATA`,
+  triggers, procedures or `SELECT`). A few harmless session statements such as
+  `SET`, lock/unlock, transaction markers and `ALTER TABLE ... DISABLE/ENABLE KEYS`
+  are ignored. Import goes into temporary tables first.
 - **Serialized data is never unserialized.** URL replacement parses PHP
   serialized strings without `unserialize()`, so no PHP objects are created.
 - **Backups outside the web root** where the hosting account has a `private` folder next to the web root (Plesk does);

@@ -28,7 +28,7 @@ class Shipcove_Runner {
 	// Files only (PROTOCOL.md §3.5): the live database is neither imported nor backed up nor switched.
 	const STEPS_DEPLOY_FILES   = array( 'preflight', 'extract', 'swap', 'cleanup' );
 	const STEPS_ROLLBACK_FILES = array( 'preflight', 'swap', 'cleanup' );
-	const WEIGHTS        = array(
+	const WEIGHTS              = array(
 		'preflight'  => 2,
 		'extract'    => 25,
 		'db_import'  => 25,
@@ -38,8 +38,8 @@ class Shipcove_Runner {
 		'swap'       => 5,
 		'cleanup'    => 6,
 	);
-	const MAX_CRASHES    = 3;
-	const SQLITE_PLUGIN  = 'sqlite-database-integration/load.php';
+	const MAX_CRASHES          = 3;
+	const SQLITE_PLUGIN        = 'sqlite-database-integration/load.php';
 
 	/**
 	 * The job record.

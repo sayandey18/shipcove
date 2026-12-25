@@ -18,9 +18,9 @@ always gives the same bytes.
    bumped since the last release, keep it and just rebuild.
 2. `plugin/shipcove-receiver/shipcove-receiver.php`: the ` * Version:` header
    **and** `define( 'SHIPCOVE_RECEIVER_VERSION', '…' )`.
-3. `plugin/shipcove-receiver/readme.txt`: `Stable tag:`, the ZIP file name in
-   the Installation section, and a new `= <version> =` Changelog entry in
-   plain words.
+3. `plugin/shipcove-receiver/readme.txt`: `Stable tag:` and a new
+   `= <version> =` Changelog entry in plain words. Keep the Installation
+   instructions free of versioned ZIP filenames.
 4. `plugin/README.md`: the ZIP file name.
    And `app/src/shared/receiver.ts`: `BUNDLED_RECEIVER_VERSION`. The app
    compares it with the version each live site reports and asks people with an

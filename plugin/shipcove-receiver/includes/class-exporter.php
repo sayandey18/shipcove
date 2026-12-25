@@ -165,12 +165,14 @@ class Shipcove_Exporter {
 		}
 		fseek( $fh, $offset );
 		$data = '';
-		while ( strlen( $data ) < $length && ! feof( $fh ) ) {
-			$part = fread( $fh, $length - strlen( $data ) );
+		$have = 0;
+		while ( $have < $length && ! feof( $fh ) ) {
+			$part = fread( $fh, $length - $have );
 			if ( false === $part || '' === $part ) {
 				break;
 			}
 			$data .= $part;
+			$have += strlen( $part );
 		}
 		fclose( $fh );
 		Shipcove_Jobs::update( $job['id'], array( 'message' => 'Downloading the export.' ) );
@@ -379,6 +381,7 @@ class Shipcove_Exporter {
 	 * Lists the wp-content files to export, the same ones a publish deploys.
 	 *
 	 * @return bool
+	 * @throws RuntimeException When a folder or file cannot be read or there is not enough disk space.
 	 */
 	private function step_scan() {
 		$sub     = isset( $this->st['sub'] ) && is_array( $this->st['sub'] ) ? $this->st['sub'] : array();
@@ -529,13 +532,21 @@ class Shipcove_Exporter {
 			foreach ( $tables as $t ) {
 				$names[ $t ] = $local . substr( $t, strlen( $live ) );
 			}
-			$sub = Shipcove_SQL_Dumper::start( $file, $tables, 'utf8mb4', array( 'names' => $names, 'plain' => true ) );
+			$sub = Shipcove_SQL_Dumper::start(
+				$file,
+				$tables,
+				'utf8mb4',
+				array(
+					'names' => $names,
+					'plain' => true,
+				)
+			);
 			$this->log( 'info', 'Exporting ' . count( $tables ) . ' tables.' );
 		}
 		Shipcove_DB::q( 'SET NAMES utf8mb4' );
-		$transform = self::transform( $live, $local, $this->st['liveUrl'], $this->job['target_url'], Shipcove_Runner::receiver_basename() );
-		$self      = $this;
-		$done      = Shipcove_SQL_Dumper::step(
+		$transform       = self::transform( $live, $local, $this->st['liveUrl'], $this->job['target_url'], Shipcove_Runner::receiver_basename() );
+		$self            = $this;
+		$done            = Shipcove_SQL_Dumper::step(
 			$file,
 			$sub,
 			function () use ( $self ) {
@@ -586,7 +597,7 @@ class Shipcove_Exporter {
 				if ( 'active_plugins' === $name ) {
 					$plugins = @unserialize( (string) $row[ $col['option_value'] ], array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- The site's own option; no classes allowed.
 					if ( is_array( $plugins ) ) {
-						$plugins = array_values(
+						$plugins                     = array_values(
 							array_filter(
 								$plugins,
 								function ( $p ) use ( $receiver ) {
@@ -640,7 +651,10 @@ class Shipcove_Exporter {
 			);
 		}
 		// Discard anything a crashed slice wrote after the last saved point.
-		foreach ( array( $tar => 'tar', $sums => 'sums' ) as $file => $key ) {
+		foreach ( array(
+			$tar  => 'tar',
+			$sums => 'sums',
+		) as $file => $key ) {
 			clearstatcache( true, $file );
 			if ( filesize( $file ) > $sub[ $key ] ) {
 				$h = fopen( $file, 'r+b' );

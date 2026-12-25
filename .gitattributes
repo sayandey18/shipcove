@@ -1,0 +1,9 @@
+# Text files check out with LF line endings on every platform, so the committed
+# release ZIP, shell scripts and container-mounted e2e files are byte-identical
+# when built or run on Windows or Linux.
+*.sh text eol=lf
+e2e/** text eol=lf
+plugin/shipcove-receiver/** text eol=lf
+plugin/shipcove-receiver/assets/fonts/*.woff2 binary
+plugin/dist/*.zip binary
+plugin/dist/*.sha256 text eol=lf
