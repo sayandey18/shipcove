@@ -26,8 +26,7 @@ final class Shipcove_Site_Admin {
 		}
 		check_admin_referer( 'shipcove_site_test' );
 		Shipcove_Site_Revalidate::queue( array( 'type' => 'settings' ) );
-		Shipcove_Site_Revalidate::flush();
-		Shipcove_Site_Revalidate::deliver();
+		Shipcove_Site_Revalidate::deliver_now();
 		wp_safe_redirect( admin_url( 'options-general.php?page=shipcove-site' ) );
 		exit;
 	}

@@ -7,7 +7,7 @@ description: Run Shipcove's Docker end-to-end suite (Studio-style SQLite source 
 
 ## Needs
 
-Docker with Compose v2, Node 22, Python 3, git, openssl, curl, unzip, and PHP
+Docker with Compose v2, Node 24, Python 3, git, openssl, curl, unzip, and PHP
 with the zip extension (to build the plugin ZIP). Ports 8443 and 8881 free.
 For `--via-app` on Linux: `xvfb-run`, `dbus` and `gnome-keyring` (see
 `e2e/scripts/with-desktop.sh`).

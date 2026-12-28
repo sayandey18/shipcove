@@ -33,7 +33,7 @@ maintainer will arrange a private way to share them.
 
 ## Set up
 
-You need Node.js 22.5 or newer, PHP 7.4 or newer (8.x recommended), and, for
+You need Node.js 24.x, PHP 7.4 or newer (8.x recommended), and, for
 the end-to-end suite, Docker with Compose v2. The full list is in the
 [README](README.md#development-setup).
 

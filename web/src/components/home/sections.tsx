@@ -282,25 +282,10 @@ function How({ c }: { c: HomeContent }) {
 }
 
 function SecuritySection({ c, settings }: { c: HomeContent; settings: Settings }) {
-  // A security seal in the style of the How it works step markers: a lit
-  // shield core inside two faint rings, with a slow light on the outer ring.
-  const badge = (
-    <div className="seal" aria-hidden="true">
-      <span className="seal-glow" />
-      <span className="seal-ring" />
-      <span className="seal-ring seal-ring-in" />
-      <span className="seal-arc" />
-      <span className="seal-dot" />
-      <span className="seal-dot seal-dot-b" />
-      <span className="seal-core">
-        <Icon name="shield" size={32} color="#ffffff" strokeWidth={1.75} />
-      </span>
-    </div>
-  );
   return (
     <section id="security" className="pz psec" style={{ overflow: "hidden" }}>
       <div className="wrap" style={{ position: "relative" }}>
-        <Phead n={4} head={c.security} center before={badge} />
+        <Phead n={4} head={c.security} center />
         <div className="gc secgrid">
           {c.security_items.map((item) => (
             <div key={item.title}>

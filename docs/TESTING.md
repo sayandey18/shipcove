@@ -22,7 +22,7 @@ A job is skipped if its component's folder is missing. The end-to-end run driven
 
 ## End-to-end suite
 
-Requirements: Docker with Compose v2, Node 22, Python 3, `git`, `openssl`,
+Requirements: Docker with Compose v2, Node 24, Python 3, `git`, `openssl`,
 `curl`, `unzip`, and PHP + Composer if the plugin ZIP must be built.
 
 ```bash

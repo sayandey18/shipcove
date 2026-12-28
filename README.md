@@ -21,7 +21,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 ![Linux 64-bit](https://img.shields.io/badge/desktop-Linux%2064--bit-FCC624?logo=linux&logoColor=black)
 ![WordPress 6.0+](https://img.shields.io/badge/WordPress-6.0%2B-21759B?logo=wordpress&logoColor=white)
 ![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white)
-![Node.js 22.5+](https://img.shields.io/badge/Node.js-22.5%2B-5FA04E?logo=nodedotjs&logoColor=white)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E?logo=nodedotjs&logoColor=white)
 ![Electron 45](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
@@ -313,7 +313,7 @@ strings. Details are in [docs/SETUP.md](docs/SETUP.md#moving-from-wpship).
 
 | Tool | Version | Needed for |
 |---|---|---|
-| [Node.js](https://nodejs.org/) | 22.5 or newer (the engine uses `node:sqlite`) | Engine, app, installer, end-to-end suite |
+| [Node.js](https://nodejs.org/) | 24.x (the engine uses `node:sqlite`) | Engine, app, installer, end-to-end suite |
 | PHP | 7.4 or newer (8.x recommended) | Receiver plugin tests |
 | [Composer](https://getcomposer.org/) | | Optional: `composer test` and `composer lint` for the plugin |
 | [Docker](https://docs.docker.com/) with Compose v2 | | End-to-end suite |
@@ -507,10 +507,9 @@ request and on pushes to `main` and `shipcove/**` branches:
 | Windows installer: build, silent install, launch, uninstall | Windows |
 | Linux packages: build the `.deb` and AppImage, install the `.deb`, launch both (engine, keyring, a Studio site in `~/Studio`), remove the `.deb` | Ubuntu |
 
-Every pull request also gets security checks: CodeQL, Semgrep, dependency
-review and an optional Claude security review
-([docs/SECURITY-CHECKS.md](docs/SECURITY-CHECKS.md)). A pull request is ready
-to merge only when every check is green.
+Every pull request also gets security checks: CodeQL, Semgrep and dependency
+review ([docs/SECURITY-CHECKS.md](docs/SECURITY-CHECKS.md)). A pull request is
+ready to merge only when every check is green.
 
 ## Project structure
 
@@ -558,7 +557,7 @@ how a publish works, from Studio detection to the server's swap.
 | Area | Technology |
 |---|---|
 | Desktop app | Electron 45, React 19, Tailwind CSS v4, Vite, Lucide icons, TypeScript (strict) |
-| Engine | TypeScript on Node.js 22.5+ (`node:sqlite`), `yazl` / `yauzl` for ZIPs, `ignore` for `.deployignore` |
+| Engine | TypeScript on Node.js 24.x (`node:sqlite`), `yazl` / `yauzl` for ZIPs, `ignore` for `.deployignore` |
 | Receiver plugin | PHP 7.4+ WordPress plugin, REST API under `shipcove/v1` |
 | Protocol | HTTPS with HMAC-SHA256 signed requests ([docs/PROTOCOL.md](docs/PROTOCOL.md)) |
 | Installer | electron-builder (NSIS for Windows x64; `.deb` and AppImage for Linux x64) |

@@ -11,7 +11,7 @@ const common = {
   bundle: true,
   platform: 'node',
   format: 'cjs',
-  target: 'node22',
+  target: 'node24',
   sourcemap: false,
   logLevel: 'info',
   // Electron is provided at runtime. Add native modules the engine uses here.
