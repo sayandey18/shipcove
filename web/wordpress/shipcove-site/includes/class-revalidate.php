@@ -121,6 +121,27 @@ final class Shipcove_Site_Revalidate {
 		}
 	}
 
+	/**
+	 * Saves this request's queued events and delivers them immediately, without
+	 * ending the HTTP response. The admin "Send a test notification" button uses
+	 * this so the redirect that follows still reaches the browser on PHP-FPM and
+	 * LiteSpeed hosts, where flush() ends the response first. $pending is always
+	 * cleared so the shutdown flush() cannot send the same events again.
+	 */
+	public static function deliver_now(): void {
+		if ( ! self::$pending ) {
+			return;
+		}
+		$queue = get_option( self::QUEUE, array() );
+		$queue = is_array( $queue ) ? $queue : array();
+		foreach ( self::$pending as $key => $event ) {
+			$queue[ $key ] = $event;
+		}
+		self::$pending = array();
+		update_option( self::QUEUE, $queue, false );
+		self::deliver();
+	}
+
 	/** Sends everything queued so far in one signed message. Retries with growing waits. */
 	public static function deliver( int $attempt = 1 ): void {
 		$queue = get_option( self::QUEUE, array() );
