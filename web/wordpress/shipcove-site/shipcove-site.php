@@ -46,5 +46,3 @@ Shipcove_Site_Preview::init();
 Shipcove_Site_Contact::init();
 Shipcove_Site_Admin::init();
 Shipcove_Site_CLI::init();
-
-register_activation_hook( __FILE__, array( 'Shipcove_Site_Content_Types', 'activate' ) );

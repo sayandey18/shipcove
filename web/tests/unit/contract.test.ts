@@ -43,11 +43,11 @@ const keysDeep = (o: unknown, p = ""): string[] =>
     : [];
 
 const pages = {
-  group_sc_home: (({ features, steps, security_items, faqs, ...rest }) => (void [features, steps, security_items, faqs], rest))(defaultHome),
-  group_sc_download: (({ builds, ...rest }) => (void builds, rest))(defaultDownload),
-  group_sc_about: (({ promises, people, ...rest }) => (void [promises, people], rest))(defaultAbout),
-  group_sc_contact: (({ ways, ...rest }) => (void ways, rest))(defaultContact),
-  group_sc_privacy: (({ storage, body_html, modified, ...rest }) => (void [storage, body_html, modified], rest))(defaultPrivacy),
+  group_sc_home: (({ faqs, ...rest }) => (void faqs, rest))(defaultHome),
+  group_sc_download: defaultDownload,
+  group_sc_about: (({ people, ...rest }) => (void people, rest))(defaultAbout),
+  group_sc_contact: defaultContact,
+  group_sc_privacy: (({ body_html, modified, ...rest }) => (void [body_html, modified], rest))(defaultPrivacy),
   group_sc_settings: defaultSettings,
 };
 
@@ -62,8 +62,7 @@ describe("SCF field groups match the content model", () => {
     });
   }
 
-  it("cards, questions and people", () => {
-    expect(groups.group_sc_card!.map((f) => f.name).sort()).toEqual(["badge", "body", "icon", "link_label", "link_url", "visual"]);
+  it("questions and people", () => {
     expect(groups.group_sc_faq!.map((f) => f.name)).toEqual(["answer"]);
     expect(groups.group_sc_person!.map((f) => f.name).sort()).toEqual(["bio", "github_url", "photo", "role"]);
   });

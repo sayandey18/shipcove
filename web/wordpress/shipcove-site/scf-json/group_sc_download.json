@@ -116,6 +116,111 @@
             "key": "field_sc_download_app"
         },
         {
+            "name": "builds",
+            "label": "App builds",
+            "type": "repeater",
+            "layout": "block",
+            "button_label": "Add build",
+            "collapsed": "field_sc_download_builds_title",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Title",
+                    "type": "text",
+                    "key": "field_sc_download_builds_title"
+                },
+                {
+                    "name": "body",
+                    "label": "Text",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_download_builds_body"
+                },
+                {
+                    "name": "icon",
+                    "label": "Icon",
+                    "type": "select",
+                    "choices": {
+                        "": "None",
+                        "check": "check",
+                        "arrow": "arrow",
+                        "rocket": "rocket",
+                        "shield": "shield",
+                        "undo": "undo",
+                        "users": "users",
+                        "folder": "folder",
+                        "server": "server",
+                        "lock": "lock",
+                        "key": "key",
+                        "file": "file",
+                        "db": "db",
+                        "upload": "upload",
+                        "eye_off": "eye_off",
+                        "pause": "pause",
+                        "swap": "swap",
+                        "chev": "chev",
+                        "plus": "plus",
+                        "menu": "menu",
+                        "github": "github",
+                        "windows": "windows",
+                        "linux": "linux",
+                        "mail": "mail",
+                        "bug": "bug",
+                        "idea": "idea",
+                        "globe": "globe",
+                        "code": "code",
+                        "heart": "heart",
+                        "terminal": "terminal",
+                        "x": "x",
+                        "alert": "alert",
+                        "close": "close"
+                    },
+                    "allow_null": 1,
+                    "ui": 0,
+                    "return_format": "value",
+                    "key": "field_sc_download_builds_icon"
+                },
+                {
+                    "name": "visual",
+                    "label": "Visual or slot",
+                    "type": "select",
+                    "choices": {
+                        "": "None (plain card)",
+                        "windows": "Download: Windows build",
+                        "deb": "Download: .deb build",
+                        "appimage": "Download: AppImage build"
+                    },
+                    "allow_null": 1,
+                    "ui": 0,
+                    "return_format": "value",
+                    "instructions": "Picks the picture or place this card gets on its page. Layout stays in code.",
+                    "key": "field_sc_download_builds_visual"
+                },
+                {
+                    "name": "badge",
+                    "label": "Badge",
+                    "type": "text",
+                    "key": "field_sc_download_builds_badge"
+                },
+                {
+                    "name": "link_label",
+                    "label": "Link or button text",
+                    "type": "text",
+                    "key": "field_sc_download_builds_link_label"
+                },
+                {
+                    "name": "link_url",
+                    "label": "Link",
+                    "type": "text",
+                    "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+                    "key": "field_sc_download_builds_link_url"
+                }
+            ],
+            "instructions": "The download cards for each operating system, in order.",
+            "key": "field_sc_download_builds"
+        },
+        {
             "name": "plugin",
             "label": "Receiver plugin section",
             "type": "group",
@@ -289,7 +394,7 @@
         "the_content"
     ],
     "active": true,
-    "description": "Versions, file names, sizes and links come from the newest GitHub release. The three builds are Cards.",
+    "description": "Versions, file names, sizes and links come from the newest GitHub release. The three builds are repeaters on this page.",
     "show_in_rest": 1,
-    "modified": 1766102400
+    "modified": 1798440667
 }

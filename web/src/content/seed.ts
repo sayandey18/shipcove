@@ -27,11 +27,11 @@ function toBlocks(html: string): string {
 }
 
 export function buildSeed() {
-  const { features, steps, security_items, faqs, ...home } = defaultHome;
-  const { builds, ...download } = defaultDownload;
-  const { promises, people, ...about } = defaultAbout;
-  const { ways, ...contact } = defaultContact;
-  const { storage, body_html, modified: _modified, ...privacy } = defaultPrivacy;
+  const { faqs, ...home } = defaultHome;
+  const download = defaultDownload;
+  const { people, ...about } = defaultAbout;
+  const contact = defaultContact;
+  const { body_html, modified: _modified, ...privacy } = defaultPrivacy;
   void _modified;
   return {
     settings: defaultSettings,
@@ -49,15 +49,6 @@ export function buildSeed() {
       about: { title: "About", fields: { ...about, story: { ...about.story, paragraphs: rows(about.story.paragraphs) } } },
       contact: { title: "Contact", fields: { ...contact, form: { ...contact.form, topics: rows(contact.form.topics) } } },
       privacy: { title: "Privacy", content: toBlocks(body_html), fields: { ...privacy, in_short: rows(privacy.in_short) } },
-    },
-    cards: {
-      "home-features": features,
-      "home-steps": steps,
-      "home-security": security_items,
-      "download-builds": builds,
-      "about-promises": promises,
-      "contact-ways": ways,
-      "privacy-storage": storage,
     },
     faqs,
     people,

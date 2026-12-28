@@ -6,7 +6,6 @@ export const tags = {
   settings: "wp:settings",
   menus: "wp:menus",
   page: (slug: string) => `wp:page:${slug}`,
-  cards: (placement: string) => `wp:cards:${placement}`,
   faqs: "wp:faqs",
   people: "wp:people",
 } as const;
@@ -21,8 +20,10 @@ const MAX_BATCH = 100;
  * Which cache tags a change from WordPress clears. Null when the event is not
  * understood. The plugin sends one of:
  *   { type: "settings" } | { type: "menus" } | { type: "page", slug }
- *   | { type: "card", placements: string[] } | { type: "faq" } | { type: "person" }
+ *   | { type: "faq" } | { type: "person" }
  *   | { type: "batch", events: [...] }   (up to 100 events, no nested batches)
+ * A page's card arrays are Secure Custom Fields repeaters on the page, so a
+ * card edit is a page change and clears the page's tag.
  */
 export function tagsForEvent(event: unknown): string[] | null {
   if (!event || typeof event !== "object") return null;
@@ -34,10 +35,6 @@ export function tagsForEvent(event: unknown): string[] | null {
       return [tags.menus];
     case "page":
       return typeof e.slug === "string" && SLUG.test(e.slug) ? [tags.page(e.slug)] : null;
-    case "card": {
-      const list = Array.isArray(e.placements) ? e.placements.filter((p): p is string => typeof p === "string" && SLUG.test(p)) : [];
-      return list.length ? list.map(tags.cards) : null;
-    }
     case "faq":
       return [tags.faqs];
     case "person":

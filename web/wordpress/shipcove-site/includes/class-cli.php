@@ -1,13 +1,16 @@
 <?php
 /**
- * WP-CLI command that loads the approved website copy (seed/content.json,
- * made from web/src/content/defaults.ts) into WordPress:
+ * WP-CLI commands:
  *
  *   wp shipcove-site seed [<file>]
+ *     Loads the approved website copy (seed/content.json, made from
+ *     web/src/content/defaults.ts). Safe to run again: pages, questions and
+ *     people are updated in place; the two menus and the contact form are
+ *     rebuilt.
  *
- * Safe to run again: pages, cards, questions and people are updated in place,
- * matched by slug or title; the two menus and the contact form are rebuilt.
- * Use it on a fresh install, locally or on the live CMS.
+ *   wp shipcove-site migrate-cards [--dry-run] [--force]
+ *     Copies the old Cards post type into the new page repeaters, in order,
+ *     then removes the old cards and placements from the database.
  *
  * @package ShipcoveSite
  */
@@ -19,6 +22,7 @@ final class Shipcove_Site_CLI {
 	public static function init(): void {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			WP_CLI::add_command( 'shipcove-site seed', array( __CLASS__, 'seed' ) );
+			WP_CLI::add_command( 'shipcove-site migrate-cards', array( __CLASS__, 'migrate_cards' ) );
 		}
 	}
 
@@ -43,7 +47,6 @@ final class Shipcove_Site_CLI {
 			WP_CLI::error( "Can't read $file" );
 		}
 
-		Shipcove_Site_Content_Types::activate();
 		$synced = Shipcove_Site_Fields::sync();
 		WP_CLI::log( 'Field groups imported from scf-json: ' . count( $synced ) );
 
@@ -84,7 +87,7 @@ final class Shipcove_Site_CLI {
 			return (int) wp_insert_post( wp_slash( $post ), true );
 		};
 
-		// Pages, one per website route.
+		// Pages, one per website route. Their card lists are repeaters saved with the fields.
 		$page_ids = array();
 		foreach ( $data['pages'] as $slug => $page ) {
 			$id = $upsert( 'page', $page['title'], array( 'post_content' => $page['content'] ?? '' ), $slug );
@@ -94,17 +97,6 @@ final class Shipcove_Site_CLI {
 		}
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $page_ids['home'] ?? 0 );
-
-		// Cards, in order, with their placement.
-		foreach ( $data['cards'] as $placement => $cards ) {
-			foreach ( $cards as $i => $card ) {
-				$id = $upsert( 'sc_card', $card['title'], array( 'menu_order' => $i ), $placement . '-' . sanitize_title( $card['title'] ) );
-				wp_set_object_terms( $id, $placement, 'sc_placement' );
-				unset( $card['title'] );
-				$save_fields( 'card', $card, $id );
-			}
-			WP_CLI::log( "Cards $placement: " . count( $cards ) );
-		}
 
 		foreach ( $data['faqs'] as $i => $faq ) {
 			$id = $upsert( 'sc_faq', $faq['question'], array( 'menu_order' => $i ) );
@@ -163,11 +155,11 @@ final class Shipcove_Site_CLI {
 			}
 			return (int) wp_create_nav_menu( $name );
 		};
-		$primary = $fresh_menu( 'Website header' );
+		$primary = $fresh_menu( 'Header menu' );
 		foreach ( $data['menus']['primary'] as $item ) {
 			$add_item( $primary, $item['label'], $item['url'] );
 		}
-		$footer = $fresh_menu( 'Website footer' );
+		$footer = $fresh_menu( 'Footer menu' );
 		foreach ( $data['menus']['footer'] as $group ) {
 			// A group heading isn't a link on the website; give it the group's first link rather than '#'.
 			$parent = $add_item( $footer, $group['title'], $group['items'][0]['url'] ?? '/' );
@@ -178,7 +170,7 @@ final class Shipcove_Site_CLI {
 		set_theme_mod( 'nav_menu_locations', array( 'primary' => $primary, 'footer' => $footer ) );
 		WP_CLI::log( 'Menus: header and footer' );
 
-		// The Contact Form 7 form. Messages go to the contact email in Site settings.
+		// The Contact Form 7 form. Messages go to the contact email in Global.
 		$cf = $data['contact_form'];
 		$existing = WPCF7_ContactForm::find( array( 'title' => $cf['title'] ) );
 		$form     = $existing ? $existing[0] : WPCF7_ContactForm::get_template( array( 'title' => $cf['title'] ) );
@@ -220,9 +212,190 @@ final class Shipcove_Site_CLI {
 		WP_CLI::log( "Contact form: #$form_id (recipient $recipient)" );
 
 		$save_fields( 'settings', $data['settings'], 'option' );
-		WP_CLI::log( 'Site settings saved' );
+		WP_CLI::log( 'Global settings saved' );
 
 		flush_rewrite_rules();
 		WP_CLI::success( 'Seeded the approved website content.' );
+	}
+
+	/**
+	 * Copies the old Cards post type into the page repeaters and removes it.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Report what would be copied and deleted, without changing anything.
+	 *
+	 * [--force]
+	 * : Overwrite a repeater that already has rows.
+	 *
+	 * @param array<int, string> $args Positional arguments.
+	 * @param array<string, mixed> $assoc_args Named arguments.
+	 */
+	public static function migrate_cards( array $args, array $assoc_args ): void {
+		unset( $args );
+		if ( ! function_exists( 'update_field' ) ) {
+			WP_CLI::error( 'Secure Custom Fields must be active.' );
+		}
+		$dry_run = (bool) ( WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false ) );
+		$force   = (bool) ( WP_CLI\Utils\get_flag_value( $assoc_args, 'force', false ) );
+
+		if ( $dry_run ) {
+			WP_CLI::log( 'Dry run: nothing will be written or deleted.' );
+		}
+
+		// The old post type and taxonomy are no longer registered, so register
+		// them for this command to let WordPress read and delete their data.
+		if ( ! post_type_exists( 'sc_card' ) ) {
+			register_post_type(
+				'sc_card',
+				array(
+					'public'   => false,
+					'show_ui'  => false,
+					'supports' => array( 'title' ),
+				)
+			);
+		}
+		if ( ! taxonomy_exists( 'sc_placement' ) ) {
+			register_taxonomy(
+				'sc_placement',
+				'sc_card',
+				array(
+					'public'       => false,
+					'show_ui'      => false,
+					'hierarchical' => true,
+				)
+			);
+		}
+
+		// Ensure the page field groups (with their repeaters) are imported.
+		Shipcove_Site_Fields::sync();
+
+		$all_cards = get_posts(
+			array(
+				'post_type'   => 'sc_card',
+				'post_status' => 'any',
+				'numberposts' => -1,
+				'orderby'     => array( 'menu_order' => 'ASC', 'ID' => 'ASC' ),
+			)
+		);
+
+		$by_placement = array();
+		$drafts       = array();
+		$unplaced     = array();
+		$multi        = array();
+		$unknown      = array();
+
+		foreach ( $all_cards as $post ) {
+			$terms = wp_get_object_terms( $post->ID, 'sc_placement', array( 'fields' => 'slugs' ) );
+			$terms = is_array( $terms ) ? array_values( array_filter( $terms, 'is_string' ) ) : array();
+			$label = sprintf( '#%d %s', $post->ID, $post->post_title );
+			if ( 'publish' !== $post->post_status ) {
+				$drafts[] = "$label ({$post->post_status})";
+				continue;
+			}
+			if ( 0 === count( $terms ) ) {
+				$unplaced[] = $label;
+				continue;
+			}
+			if ( count( $terms ) > 1 ) {
+				$multi[] = "$label (" . implode( ', ', $terms ) . ')';
+				continue;
+			}
+			if ( ! isset( Shipcove_Site_Config::REPEATERS[ $terms[0] ] ) ) {
+				$unknown[] = "$label ({$terms[0]})";
+				continue;
+			}
+			$by_placement[ $terms[0] ][] = $post;
+		}
+
+		$affected = array();
+		$migrated = 0;
+		foreach ( Shipcove_Site_Config::REPEATERS as $placement => $target ) {
+			$page = get_page_by_path( $target['page'] );
+			if ( ! $page ) {
+				WP_CLI::warning( "$placement: page '{$target['page']}' not found, skipped." );
+				continue;
+			}
+			$rows     = $by_placement[ $placement ] ?? array();
+			$existing = get_field( $target['field'], $page->ID );
+			if ( is_array( $existing ) && count( $existing ) > 0 && ! $force ) {
+				WP_CLI::warning( "$placement: repeater '{$target['field']}' already has " . count( $existing ) . ' row(s), skipped (use --force to overwrite).' );
+				continue;
+			}
+			$out = array();
+			foreach ( $rows as $post ) {
+				$out[] = array(
+					'title'      => html_entity_decode( get_the_title( $post ), ENT_QUOTES ),
+					'body'       => (string) get_post_meta( $post->ID, 'body', true ),
+					'icon'       => (string) get_post_meta( $post->ID, 'icon', true ),
+					'visual'     => (string) get_post_meta( $post->ID, 'visual', true ),
+					'badge'      => (string) get_post_meta( $post->ID, 'badge', true ),
+					'link_label' => (string) get_post_meta( $post->ID, 'link_label', true ),
+					'link_url'   => (string) get_post_meta( $post->ID, 'link_url', true ),
+				);
+			}
+			$migrated += count( $out );
+			if ( $dry_run ) {
+				WP_CLI::log( "$placement: would copy " . count( $out ) . " card(s) into {$target['page']}.{$target['field']}." );
+				continue;
+			}
+			update_field( "field_sc_{$target['page']}_{$target['field']}", $out, $page->ID );
+			$affected[ $target['page'] ] = true;
+			WP_CLI::log( "$placement: copied " . count( $out ) . " card(s) into {$target['page']}.{$target['field']}." );
+		}
+
+		// Report cards that were not copied.
+		$report = static function ( string $label, array $items ): void {
+			if ( ! $items ) {
+				return;
+			}
+			WP_CLI::warning( "$label (" . count( $items ) . '): ' . implode( '; ', $items ) );
+		};
+		$report( 'Drafts not copied', $drafts );
+		$report( 'Cards with no placement not copied', $unplaced );
+		$report( 'Cards with several placements not copied', $multi );
+		$report( 'Cards with an unknown placement not copied', $unknown );
+
+		$placement_terms = get_terms(
+			array(
+				'taxonomy'   => 'sc_placement',
+				'hide_empty' => false,
+			)
+		);
+		$term_count = is_array( $placement_terms ) ? count( $placement_terms ) : 0;
+
+		if ( $dry_run ) {
+			WP_CLI::log( 'Would delete ' . count( $all_cards ) . " old card(s) and $term_count placement term(s)." );
+			WP_CLI::success( 'Dry run finished.' );
+			return;
+		}
+
+		// Remove the old post type data (the cards and their placements).
+		$deleted = 0;
+		foreach ( $all_cards as $post ) {
+			if ( wp_delete_post( $post->ID, true ) ) {
+				++$deleted;
+			}
+		}
+		foreach ( is_array( $placement_terms ) ? $placement_terms : array() as $term ) {
+			wp_delete_term( $term->term_id, 'sc_placement' );
+		}
+		WP_CLI::log( "Deleted $deleted old card(s) and $term_count placement term(s)." );
+
+		if ( $affected ) {
+			foreach ( array_keys( $affected ) as $slug ) {
+				Shipcove_Site_Revalidate::queue(
+					array(
+						'type' => 'page',
+						'slug' => $slug,
+					)
+				);
+			}
+			Shipcove_Site_Revalidate::flush();
+			Shipcove_Site_Revalidate::deliver();
+		}
+
+		WP_CLI::success( "Migrated $migrated card(s) into repeaters." );
 	}
 }

@@ -65,9 +65,6 @@ async function getList(
   return Array.isArray(raw) && raw.length ? raw : null;
 }
 
-/** Cards in one placement (home-features, contact-ways, …), in their WordPress order. */
-const getCards = (placement: string, draft: boolean) =>
-  getList("shipcove-site/v1/cards", { placement }, tags.cards(placement), draft);
 const getFaqs = (draft: boolean) => getList("shipcove-site/v1/faqs", {}, tags.faqs, draft);
 const getPeople = (draft: boolean) => getList("shipcove-site/v1/people", {}, tags.people, draft);
 
@@ -81,39 +78,32 @@ const withLists = (acf: Record<string, unknown>, lists: Record<string, unknown[]
 };
 
 export const getHomeContent = cache(async (draft = false): Promise<HomeContent> => {
-  const [page, features, steps, security, faqs] = await Promise.all([
-    getPage("home", draft),
-    getCards("home-features", draft),
-    getCards("home-steps", draft),
-    getCards("home-security", draft),
-    getFaqs(draft),
-  ]);
-  return merge("page home", defaultHome, withLists(acfOf(page), { features, steps, security_items: security, faqs }));
+  const [page, faqs] = await Promise.all([getPage("home", draft), getFaqs(draft)]);
+  return merge("page home", defaultHome, withLists(acfOf(page), { faqs }));
 });
 
 export const getDownloadContent = cache(async (draft = false): Promise<DownloadContent> => {
-  const [page, builds] = await Promise.all([getPage("download", draft), getCards("download-builds", draft)]);
-  return merge("page download", defaultDownload, withLists(acfOf(page), { builds }));
+  const page = await getPage("download", draft);
+  return merge("page download", defaultDownload, acfOf(page));
 });
 
 export const getAboutContent = cache(async (draft = false): Promise<AboutContent> => {
-  const [page, promises, people] = await Promise.all([getPage("about", draft), getCards("about-promises", draft), getPeople(draft)]);
-  return merge("page about", defaultAbout, withLists(acfOf(page), { promises, people }));
+  const [page, people] = await Promise.all([getPage("about", draft), getPeople(draft)]);
+  return merge("page about", defaultAbout, withLists(acfOf(page), { people }));
 });
 
 export const getContactContent = cache(async (draft = false): Promise<ContactContent> => {
-  const [page, ways] = await Promise.all([getPage("contact", draft), getCards("contact-ways", draft)]);
-  return merge("page contact", defaultContact, withLists(acfOf(page), { ways }));
+  const page = await getPage("contact", draft);
+  return merge("page contact", defaultContact, acfOf(page));
 });
 
 export const getPrivacyContent = cache(async (draft = false): Promise<PrivacyContent> => {
-  const [page, storage] = await Promise.all([getPage("privacy", draft), getCards("privacy-storage", draft)]);
+  const page = await getPage("privacy", draft);
   const body = page?.content?.rendered;
-  const merged = merge("page privacy", defaultPrivacy, withLists(acfOf(page), { storage }));
+  const merged = merge("page privacy", defaultPrivacy, acfOf(page));
   return {
     ...merged,
     body_html: cleanHtml(typeof body === "string" && body.trim() ? body : merged.body_html),
     modified: page?.modified_gmt ? `${page.modified_gmt}Z` : merged.modified,
   };
 });
-

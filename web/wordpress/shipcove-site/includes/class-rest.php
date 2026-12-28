@@ -30,20 +30,6 @@ final class Shipcove_Site_Rest {
 		);
 		register_rest_route( self::NS, '/settings', $public + array( 'callback' => array( __CLASS__, 'settings' ) ) );
 		register_rest_route( self::NS, '/menus', $public + array( 'callback' => array( __CLASS__, 'menus' ) ) );
-		register_rest_route(
-			self::NS,
-			'/cards',
-			$public + array(
-				'callback' => array( __CLASS__, 'cards' ),
-				'args'     => array(
-					'placement' => array(
-						'required'          => true,
-						'type'              => 'string',
-						'validate_callback' => static fn( $v ) => is_string( $v ) && (bool) preg_match( '/^[a-z0-9-]{1,64}$/', $v ),
-					),
-				),
-			)
-		);
 		register_rest_route( self::NS, '/faqs', $public + array( 'callback' => array( __CLASS__, 'faqs' ) ) );
 		register_rest_route( self::NS, '/people', $public + array( 'callback' => array( __CLASS__, 'people' ) ) );
 	}
@@ -140,34 +126,6 @@ final class Shipcove_Site_Rest {
 	/** Drafts only for signed-in editors (the website's preview uses an application password). */
 	private static function statuses(): array {
 		return current_user_can( 'edit_pages' ) && ! empty( $_GET['preview'] ) ? array( 'publish', 'draft', 'pending', 'future' ) : array( 'publish' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	}
-
-	public static function cards( WP_REST_Request $request ): WP_REST_Response {
-		$posts = self::posts(
-			'sc_card',
-			array(
-				'tax_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
-					array(
-						'taxonomy' => 'sc_placement',
-						'field'    => 'slug',
-						'terms'    => $request['placement'],
-					),
-				),
-			)
-		);
-		$out = array();
-		foreach ( $posts as $post ) {
-			$out[] = array(
-				'title'      => html_entity_decode( get_the_title( $post ), ENT_QUOTES ),
-				'body'       => self::field( 'body', $post->ID ),
-				'icon'       => self::field( 'icon', $post->ID ),
-				'visual'     => self::field( 'visual', $post->ID ),
-				'badge'      => self::field( 'badge', $post->ID ),
-				'link_label' => self::field( 'link_label', $post->ID ),
-				'link_url'   => self::field( 'link_url', $post->ID ),
-			);
-		}
-		return new WP_REST_Response( $out );
 	}
 
 	public static function faqs(): WP_REST_Response {
