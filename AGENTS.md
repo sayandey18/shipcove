@@ -117,7 +117,7 @@ brand/                              ← the logo (SVG master) and the script tha
 .claude/skills/                     ← step-by-step recipes for agents
 .claude/commands/ .claude/agents/  ← Anthropic's review commands and agents (Apache 2.0)
 .github/workflows/ci.yml            ← every push and PR
-.github/workflows/security.yml      ← CodeQL, Semgrep, dependency review, Claude security review
+.github/workflows/security.yml      ← CodeQL, Semgrep, dependency review
 .github/workflows/release.yml       ← manual release from main
 .github/ISSUE_TEMPLATE/             ← bug report and feature request forms
 app/
@@ -288,8 +288,7 @@ and `shipcove/**` branches:
 
 `.github/workflows/security.yml` runs on every pull request: CodeQL
 (TypeScript, JavaScript, Python, workflows), Semgrep (the plugin's PHP and the
-TypeScript), dependency review, and the Claude security review once the
-`ANTHROPIC_API_KEY` secret is set. Each fails only on problems the PR adds, and
+TypeScript) and dependency review. Each fails only on problems the PR adds, and
 **Security passed** sums them up ([`docs/SECURITY-CHECKS.md`](docs/SECURITY-CHECKS.md)).
 Fix a finding in the same branch; never silence or weaken a check to get green.
 

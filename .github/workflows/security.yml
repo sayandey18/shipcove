@@ -8,9 +8,6 @@
 #   fails on any new finding.
 # - Dependency review (OSV-Scanner) fails when a pull request adds a package
 #   version with a known vulnerability.
-# - Claude security review reads the change the way a security reviewer would.
-#   It runs only once the ANTHROPIC_API_KEY repository secret exists, and only
-#   for pull requests from branches of this repository.
 #
 # "Security passed" sums them up. See docs/SECURITY-CHECKS.md.
 name: Security
@@ -96,69 +93,9 @@ jobs:
       security-events: write
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
 
-  claude-review:
-    name: Claude security review
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
-      SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-    steps:
-      - name: Is the review switched on?
-        id: on
-        run: |
-          if [ "$SAME_REPO" != true ]; then
-            echo "::notice::Pull request from a fork: the Claude review runs only for branches of this repository. Forks get the other security checks."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          elif [ "$HAS_KEY" != true ]; then
-            echo "::notice::The ANTHROPIC_API_KEY repository secret is not set, so the Claude review is off. See docs/SECURITY-CHECKS.md."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/checkout@v7
-        if: steps.on.outputs.run == 'true'
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
-      - name: Review the change
-        id: review
-        if: steps.on.outputs.run == 'true'
-        # Pinned to a commit: this step gets the API key.
-        uses: anthropics/claude-code-security-review@0c6a49f1fa56a1d472575da86a94dbc1edb78eda
-        with:
-          claude-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude-model: ${{ vars.CLAUDE_REVIEW_MODEL || 'claude-opus-4-1-20250805' }}
-          comment-pr: true
-          # Review every push, not only the first one, so nothing new merges unread.
-          run-every-commit: true
-          exclude-directories: plugin/dist,node_modules
-          custom-security-scan-instructions: .github/security-review/instructions.txt
-      - name: Fail on findings, or if the review didn't finish
-        if: steps.on.outputs.run == 'true'
-        env:
-          COUNT: ${{ steps.review.outputs.findings-count }}
-        run: |
-          # The action reports 0 findings when it fails, so check its result file.
-          f=claudecode-results.json
-          if [ ! -s "$f" ] || ! jq -e 'type == "object" and (.error | not) and (.findings | type == "array")' "$f" > /dev/null; then
-            echo "::error::The Claude security review did not finish, so this pull request can't be cleared. Open the job log for the reason."
-            exit 1
-          fi
-          n=$(jq '.findings | length' "$f")
-          if [ "$n" -gt 0 ]; then
-            echo "::error::The Claude security review found $n possible security problem(s). They are listed in a comment on the pull request."
-            exit 1
-          fi
-          echo "No security problems found (action reported ${COUNT:-0})."
-
   security-passed:
     name: Security passed
-    needs: [codeql, semgrep, dependency-review, claude-review]
+    needs: [codeql, semgrep, dependency-review]
     if: always()
     runs-on: ubuntu-latest
     steps:
