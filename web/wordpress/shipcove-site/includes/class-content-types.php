@@ -17,8 +17,8 @@ final class Shipcove_Site_Content_Types {
 	public static function register(): void {
 		register_nav_menus(
 			array(
-				'primary' => 'Primary',
-				'footer'  => 'Secondary, top items are column titles',
+				'primary' => 'Header menu',
+				'footer'  => 'Footer menu',
 			)
 		);
 

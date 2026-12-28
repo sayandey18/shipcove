@@ -155,11 +155,11 @@ final class Shipcove_Site_CLI {
 			}
 			return (int) wp_create_nav_menu( $name );
 		};
-		$primary = $fresh_menu( 'Primary' );
+		$primary = $fresh_menu( 'Header menu' );
 		foreach ( $data['menus']['primary'] as $item ) {
 			$add_item( $primary, $item['label'], $item['url'] );
 		}
-		$footer = $fresh_menu( 'Secondary, top items are column titles' );
+		$footer = $fresh_menu( 'Footer menu' );
 		foreach ( $data['menus']['footer'] as $group ) {
 			// A group heading isn't a link on the website; give it the group's first link rather than '#'.
 			$parent = $add_item( $footer, $group['title'], $group['items'][0]['url'] ?? '/' );
@@ -168,7 +168,7 @@ final class Shipcove_Site_CLI {
 			}
 		}
 		set_theme_mod( 'nav_menu_locations', array( 'primary' => $primary, 'footer' => $footer ) );
-		WP_CLI::log( 'Menus: primary and secondary' );
+		WP_CLI::log( 'Menus: header and footer' );
 
 		// The Contact Form 7 form. Messages go to the contact email in Global.
 		$cf = $data['contact_form'];

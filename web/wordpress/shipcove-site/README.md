@@ -11,7 +11,7 @@ address redirects to the website. Editors work in wp-admin.
 | **FAQs** | “Questions, answered” on Home |
 | **People** | Maintainers on About |
 | **Global** | Site name, announcement pill, GitHub links, contact and privacy emails, the trademark notice in the footer, the contact form |
-| **Appearance → Menus** | Header menu (“Primary”) and footer columns (“Secondary, top items are column titles”: top items are column titles; their own link isn't shown). Link to pages, not to #sections |
+| **Appearance → Menus** | Header menu (“Header menu”) and footer columns (“Footer menu”: top items are column titles; their own link isn't shown). Link to pages, not to #sections |
 | **Contact → Contact forms** | The form's rules, messages and where emails go (Mail tab). Keep the field names and the topic list as they are |
 
 Saving sends a signed notification to the website; the page updates within
