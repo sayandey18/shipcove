@@ -24,6 +24,13 @@ find on the repository's Security tab; Semgrep lists findings on `main` in its
 job log. The plugin uses no outside PHP packages, so there is nothing of its
 to scan for known vulnerabilities.
 
+## Known limitation: Node 20 warnings
+
+The Claude security review action (`anthropics/claude-code-security-review`,
+pinned to a commit in `security.yml`) still uses Node 20 actions internally, so
+GitHub may show a Node 20 deprecation warning for that job. The other workflows
+run on Node 24; this warning remains until that action is updated.
+
 A pull request is ready to merge when both **CI passed** and **Security
 passed** are green.
 

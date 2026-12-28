@@ -29,7 +29,7 @@ jobs:
       plugin: ${{ steps.d.outputs.plugin }}
       web: ${{ steps.d.outputs.web }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: d
         run: |
           echo "engine=$([ -f engine/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -52,8 +52,8 @@ jobs:
         working-directory: engine
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Install
@@ -80,8 +80,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Build engine (the app depends on it)
@@ -109,7 +109,7 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: app
         run: if npm run | grep -q '^  smoke'; then npm run smoke; else echo "no smoke script"; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && runner.os == 'Windows'
         with:
           name: app-screenshots
@@ -127,7 +127,7 @@ jobs:
         php: ["7.4", "8.1", "8.3"]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Pinned to a commit: a third-party action. This is the commit of tag 2.41.0 (v2).
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -163,7 +163,7 @@ jobs:
       - name: Build plugin ZIP
         if: matrix.php == '8.3'
         run: bash installer/scripts/build-plugin-zip.sh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.php == '8.3'
         with:
           name: shipcove-receiver-plugin
@@ -185,11 +185,11 @@ jobs:
           - { slug: sqlite-v3-mariadb, sqlite: "v3.2.1", db: "mariadb:10.11", via: engine }
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: shipcove-receiver-plugin
           path: dist
@@ -227,7 +227,7 @@ jobs:
         run: |
           mkdir -p e2e/work/logs
           docker compose -f e2e/docker-compose.yml logs --no-color > e2e/work/logs/compose.log 2>&1 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-report-${{ matrix.slug }}
@@ -259,11 +259,11 @@ jobs:
           - { slug: sqlite-v3-mysql8-app, sqlite: "v3.2.1", db: "mysql:8.0", via: app }
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: shipcove-receiver-plugin
           path: dist
@@ -301,7 +301,7 @@ jobs:
         run: |
           mkdir -p e2e/work/logs
           docker compose -f e2e/docker-compose.yml logs --no-color > e2e/work/logs/compose.log 2>&1 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-report-${{ matrix.slug }}
@@ -324,11 +324,11 @@ jobs:
     if: needs.detect.outputs.app == 'true' && needs.detect.outputs.engine == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: shipcove-receiver-plugin
           path: dist
@@ -354,13 +354,13 @@ jobs:
           $u = Start-Process -FilePath $un -ArgumentList '/S' -Wait -PassThru
           Start-Sleep -Seconds 5
           if (Test-Path $exe) { throw 'uninstall left Shipcove.exe behind' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: shipcove-windows-smoke-screenshot
           path: dist-installer/smoke-packaged.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shipcove-windows-installer
           path: |
@@ -375,11 +375,11 @@ jobs:
     if: needs.detect.outputs.app == 'true' && needs.detect.outputs.engine == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: shipcove-receiver-plugin
           path: dist
@@ -425,13 +425,13 @@ jobs:
           chmod +x "$IMAGE"
           e2e/scripts/with-desktop.sh node installer/scripts/smoke-packaged.mjs "$PWD/$IMAGE"
           mv dist-installer/smoke-packaged.png dist-installer/smoke-appimage.png || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: shipcove-linux-smoke-screenshots
           path: dist-installer/smoke-*.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shipcove-linux-packages
           path: |
@@ -451,8 +451,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -477,7 +477,7 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
       - name: End-to-end and accessibility checks
         run: npm run e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: website-e2e-report
@@ -497,8 +497,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -520,7 +520,7 @@ jobs:
       - name: WordPress logs
         if: failure()
         run: docker compose -f docker/compose.yaml logs --tail 200 wordpress
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: website-wordpress-e2e-report
