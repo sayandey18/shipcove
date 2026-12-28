@@ -155,6 +155,108 @@
             "key": "field_sc_about_promises_head"
         },
         {
+            "name": "promises",
+            "label": "Promises",
+            "type": "repeater",
+            "layout": "block",
+            "button_label": "Add promise",
+            "collapsed": "field_sc_about_promises_title",
+            "sub_fields": [
+                {
+                    "name": "title",
+                    "label": "Title",
+                    "type": "text",
+                    "key": "field_sc_about_promises_title"
+                },
+                {
+                    "name": "body",
+                    "label": "Text",
+                    "type": "textarea",
+                    "rows": 3,
+                    "new_lines": "",
+                    "key": "field_sc_about_promises_body"
+                },
+                {
+                    "name": "icon",
+                    "label": "Icon",
+                    "type": "select",
+                    "choices": {
+                        "": "None",
+                        "check": "check",
+                        "arrow": "arrow",
+                        "rocket": "rocket",
+                        "shield": "shield",
+                        "undo": "undo",
+                        "users": "users",
+                        "folder": "folder",
+                        "server": "server",
+                        "lock": "lock",
+                        "key": "key",
+                        "file": "file",
+                        "db": "db",
+                        "upload": "upload",
+                        "eye_off": "eye_off",
+                        "pause": "pause",
+                        "swap": "swap",
+                        "chev": "chev",
+                        "plus": "plus",
+                        "menu": "menu",
+                        "github": "github",
+                        "windows": "windows",
+                        "linux": "linux",
+                        "mail": "mail",
+                        "bug": "bug",
+                        "idea": "idea",
+                        "globe": "globe",
+                        "code": "code",
+                        "heart": "heart",
+                        "terminal": "terminal",
+                        "x": "x",
+                        "alert": "alert",
+                        "close": "close"
+                    },
+                    "allow_null": 1,
+                    "ui": 0,
+                    "return_format": "value",
+                    "key": "field_sc_about_promises_icon"
+                },
+                {
+                    "name": "visual",
+                    "label": "Visual or slot",
+                    "type": "select",
+                    "choices": {
+                        "": "None (plain card)"
+                    },
+                    "allow_null": 1,
+                    "ui": 0,
+                    "return_format": "value",
+                    "instructions": "Picks the picture or place this card gets on its page. Layout stays in code.",
+                    "key": "field_sc_about_promises_visual"
+                },
+                {
+                    "name": "badge",
+                    "label": "Badge",
+                    "type": "text",
+                    "key": "field_sc_about_promises_badge"
+                },
+                {
+                    "name": "link_label",
+                    "label": "Link or button text",
+                    "type": "text",
+                    "key": "field_sc_about_promises_link_label"
+                },
+                {
+                    "name": "link_url",
+                    "label": "Link",
+                    "type": "text",
+                    "instructions": "A full address (https://…), an email link (mailto:…) or a page of this site (/about).",
+                    "key": "field_sc_about_promises_link_url"
+                }
+            ],
+            "instructions": "The promises, in order.",
+            "key": "field_sc_about_promises"
+        },
+        {
             "name": "timeline_head",
             "label": "Timeline heading",
             "type": "group",
@@ -243,7 +345,7 @@
         "the_content"
     ],
     "active": true,
-    "description": "Promises are Cards; maintainers are People.",
+    "description": "Promises are repeaters on this page; maintainers are People.",
     "show_in_rest": 1,
-    "modified": 1766102400
+    "modified": 1798440667
 }

@@ -25,7 +25,6 @@ final class Shipcove_Site_Revalidate {
 		add_action( 'save_post', array( __CLASS__, 'on_post' ), 20, 2 );
 		add_action( 'before_delete_post', array( __CLASS__, 'on_delete' ), 10, 2 );
 		add_action( 'transition_post_status', array( __CLASS__, 'on_status' ), 10, 3 );
-		add_action( 'set_object_terms', array( __CLASS__, 'on_terms' ), 10, 4 );
 		add_action( 'wp_update_nav_menu', array( __CLASS__, 'on_menu' ) );
 		add_action( 'acf/save_post', array( __CLASS__, 'on_acf_save' ), 20 );
 		add_action( 'shutdown', array( __CLASS__, 'flush' ) );
@@ -49,15 +48,6 @@ final class Shipcove_Site_Revalidate {
 		$post = $post instanceof WP_Post ? $post : get_post( $post_id );
 		if ( $post ) {
 			self::queue_post( $post );
-		}
-	}
-
-	public static function on_terms( int $object_id, $terms, $tt_ids, string $taxonomy ): void {
-		if ( 'sc_placement' === $taxonomy ) {
-			$post = get_post( $object_id );
-			if ( $post ) {
-				self::queue_post( $post );
-			}
 		}
 	}
 
@@ -91,10 +81,6 @@ final class Shipcove_Site_Revalidate {
 		switch ( $post->post_type ) {
 			case 'page':
 				return null !== Shipcove_Site_Config::path_for_slug( $post->post_name ) ? array( 'type' => 'page', 'slug' => $post->post_name ) : null;
-			case 'sc_card':
-				$terms = wp_get_object_terms( $post->ID, 'sc_placement', array( 'fields' => 'slugs' ) );
-				$terms = is_array( $terms ) ? array_values( array_filter( $terms, 'is_string' ) ) : array();
-				return $terms ? array( 'type' => 'card', 'placements' => $terms ) : null;
 			case 'sc_faq':
 				return array( 'type' => 'faq' );
 			case 'sc_person':

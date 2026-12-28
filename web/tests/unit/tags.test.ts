@@ -6,7 +6,6 @@ describe("tagsForEvent", () => {
     expect(tagsForEvent({ type: "settings" })).toEqual(["wp:settings"]);
     expect(tagsForEvent({ type: "menus" })).toEqual(["wp:menus"]);
     expect(tagsForEvent({ type: "page", slug: "about" })).toEqual(["wp:page:about"]);
-    expect(tagsForEvent({ type: "card", placements: ["home-features", "contact-ways"] })).toEqual(["wp:cards:home-features", "wp:cards:contact-ways"]);
     expect(tagsForEvent({ type: "faq" })).toEqual(["wp:faqs"]);
     expect(tagsForEvent({ type: "person" })).toEqual(["wp:people"]);
   });
@@ -19,7 +18,7 @@ describe("tagsForEvent", () => {
   });
 
   it("refuses anything it doesn't understand", () => {
-    for (const bad of [null, "x", {}, { type: "post" }, { type: "page" }, { type: "page", slug: "../x" }, { type: "card", placements: [] }]) {
+    for (const bad of [null, "x", {}, { type: "post" }, { type: "page" }, { type: "page", slug: "../x" }, { type: "card", placements: ["home-features"] }]) {
       expect(tagsForEvent(bad)).toBeNull();
     }
     expect(tagsForEvent({ type: "batch", events: [{ type: "faq" }, { type: "nope" }] })).toBeNull();

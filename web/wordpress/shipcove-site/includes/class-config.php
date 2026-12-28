@@ -18,14 +18,39 @@ final class Shipcove_Site_Config {
 		'privacy'  => '/privacy',
 	);
 
-	const PLACEMENTS = array(
-		'home-features'   => 'Home: feature tiles',
-		'home-steps'      => 'Home: setup steps',
-		'home-security'   => 'Home: security items',
-		'download-builds' => 'Download: app builds',
-		'about-promises'  => 'About: promises',
-		'contact-ways'    => 'Contact: ways to reach us',
-		'privacy-storage' => 'Privacy: where data is kept',
+	/**
+	 * Cards are SCF repeaters on each page. Maps the old card placement slug to
+	 * the page that holds the repeater and the repeater field name.
+	 */
+	const REPEATERS = array(
+		'home-features'   => array(
+			'page'  => 'home',
+			'field' => 'features',
+		),
+		'home-steps'      => array(
+			'page'  => 'home',
+			'field' => 'steps',
+		),
+		'home-security'   => array(
+			'page'  => 'home',
+			'field' => 'security_items',
+		),
+		'download-builds' => array(
+			'page'  => 'download',
+			'field' => 'builds',
+		),
+		'about-promises'  => array(
+			'page'  => 'about',
+			'field' => 'promises',
+		),
+		'contact-ways'    => array(
+			'page'  => 'contact',
+			'field' => 'ways',
+		),
+		'privacy-storage' => array(
+			'page'  => 'privacy',
+			'field' => 'storage',
+		),
 	);
 
 	private static function constant( string $name ): string {

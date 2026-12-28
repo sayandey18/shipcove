@@ -7,7 +7,7 @@
  * - field groups in scf-json/ that are new or newer than the database copy are
  *   imported when an administrator opens wp-admin (and by `wp shipcove-site
  *   seed`), so a fresh install lists them without SCF's manual "Sync" step.
- * Also adds the Site settings options page and a "Page slug" location rule, so
+ * Also adds the Global options page and a "Page slug" location rule, so
  * field groups attach to the right page on any install.
  *
  * @package ShipcoveSite
@@ -107,9 +107,9 @@ final class Shipcove_Site_Fields {
 		if ( function_exists( 'acf_add_options_page' ) ) {
 			acf_add_options_page(
 				array(
-					'page_title'      => 'Site settings',
-					'menu_title'      => 'Site settings',
-					'menu_slug'       => 'shipcove-site-settings',
+					'page_title'      => 'Global',
+					'menu_title'      => 'Global',
+					'menu_slug'       => 'shipcove-global',
 					'capability'      => 'edit_pages',
 					'position'        => 20,
 					'icon_url'        => 'dashicons-admin-site-alt3',

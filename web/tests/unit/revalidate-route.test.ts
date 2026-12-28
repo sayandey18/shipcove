@@ -20,9 +20,9 @@ describe("POST /api/revalidate", () => {
   beforeEach(() => revalidateTag.mockClear());
 
   it("clears only the tags of what changed", async () => {
-    const res = await POST(signed(JSON.stringify({ type: "card", placements: ["home-steps"] })));
+    const res = await POST(signed(JSON.stringify({ type: "page", slug: "home" })));
     expect(res.status).toBe(200);
-    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith("wp:cards:home-steps", "max");
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith("wp:page:home", "max");
   });
 
   it("refuses a forged, replayed or unsigned request", async () => {

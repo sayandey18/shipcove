@@ -13,7 +13,7 @@ export function ContactPage({ c, settings }: { c: ContactContent; settings: Sett
           <Phead n={1} head={c.ways_head} />
           <div className="g4 keep2" style={{ gap: "20px" }}>
             {c.ways.map((w) => {
-              // The "email" card always uses the contact address from Site settings.
+              // The "email" card always uses the contact address from Global.
               const isEmail = w.visual === "email";
               const href = isEmail ? `mailto:${settings.contact_email}` : w.link_url;
               const label = isEmail ? w.link_label || settings.contact_email : w.link_label;

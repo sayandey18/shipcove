@@ -52,14 +52,14 @@ final class Shipcove_Site_Admin {
 		echo '<input type="hidden" name="action" value="shipcove_site_test"><button class="button">Send a test notification</button></form>';
 		echo '<h2>Recent notifications</h2>';
 		if ( ! is_array( $log ) || ! $log ) {
-			echo '<p>None yet. Saving a page, card, question, person, menu or the site settings sends one.</p></div>';
+			echo '<p>None yet. Saving a page, question, person, menu or the site settings sends one.</p></div>';
 			return;
 		}
 		echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th>When</th><th>What changed</th><th>Result</th></tr></thead><tbody>';
 		foreach ( $log as $row ) {
 			$what = array();
 			foreach ( (array) ( $row['events'] ?? array() ) as $event ) {
-				$what[] = trim( ( $event['type'] ?? '' ) . ' ' . ( $event['slug'] ?? '' ) . ' ' . implode( ', ', (array) ( $event['placements'] ?? array() ) ) );
+				$what[] = trim( ( $event['type'] ?? '' ) . ' ' . ( $event['slug'] ?? '' ) );
 			}
 			$result = ! empty( $row['ok'] ) ? 'Delivered (' . (int) $row['status'] . ')' : 'Failed, try ' . (int) ( $row['attempt'] ?? 1 ) . ': ' . ( ! empty( $row['status'] ) ? (int) $row['status'] . ' ' : '' ) . ( $row['message'] ?? '' );
 			echo '<tr><td>' . esc_html( wp_date( 'Y-m-d H:i:s', (int) ( $row['time'] ?? 0 ) ) ) . '</td><td>' . esc_html( implode( '; ', $what ) ) . '</td><td>' . esc_html( $result ) . '</td></tr>';

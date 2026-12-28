@@ -253,16 +253,184 @@
           "title": "Every careful step of a publish, done for you.",
           "lead": "The steps a careful developer would take by hand, in the same order, every time. You watch each one happen."
         },
+        "features": [
+          {
+            "icon": "",
+            "visual": "progress",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Watch every step, live",
+            "body": "Export, upload, checks, import, URL rewrite, backup and switch-over, each with its own status. Cancel at any point before the switch."
+          },
+          {
+            "icon": "",
+            "visual": "backup",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Backup before every publish",
+            "body": "The live database and folders are saved first. The 3 newest backups stay on your server."
+          },
+          {
+            "icon": "",
+            "visual": "accounts",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Live accounts kept",
+            "body": "Users and passwords on the live site stay as they are by default."
+          },
+          {
+            "icon": "",
+            "visual": "rollback",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "One-click rollback",
+            "body": "Every publish and rollback is recorded on your server. Changed your mind? Undo it from History, or undo the undo."
+          },
+          {
+            "icon": "",
+            "visual": "urls",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "URLs rewritten, even in serialized data",
+            "body": "Widgets, page builders and plugin settings keep working, because string lengths are fixed without ever unserializing your data."
+          },
+          {
+            "icon": "",
+            "visual": "sqlite",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "SQLite to MySQL",
+            "body": "Studio sites run on SQLite. Shipcove converts the database for your live MySQL or MariaDB server."
+          },
+          {
+            "icon": "",
+            "visual": "resumable",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Big sites, resumable",
+            "body": "Packages upload in chunks. A dropped connection picks up where it stopped."
+          },
+          {
+            "icon": "",
+            "visual": "holding",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Visitors see a holding page",
+            "body": "While the switch happens, visitors get a short maintenance page instead of a half-updated site."
+          },
+          {
+            "icon": "",
+            "visual": "swap",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "A swap, not a slow overwrite",
+            "body": "New tables load beside the live ones, then switch in within seconds. Permalinks are rebuilt after."
+          }
+        ],
         "how": {
           "kicker": "How it works",
           "title": "Set up once. Publish whenever you like.",
           "lead": "Three steps the first time. After that, it's one button."
         },
+        "steps": [
+          {
+            "icon": "",
+            "visual": "receiver",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Install the receiver",
+            "body": "Add the free Shipcove Receiver plugin to your live site and create an access key under Settings → Shipcove."
+          },
+          {
+            "icon": "",
+            "visual": "connect",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Connect the app",
+            "body": "Paste the connection string into Target hosts and test it. The secret stays encrypted on your computer."
+          },
+          {
+            "icon": "",
+            "visual": "publish",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Publish to live site",
+            "body": "Pick your Studio site and click once. If you change your mind, roll back from History."
+          }
+        ],
         "security": {
           "kicker": "Security",
           "title": "Built so a publish can't hurt your live site.",
           "lead": "Your files go straight from your computer to your server. Nothing passes through us, and every step is checked before it runs."
         },
+        "security_items": [
+          {
+            "icon": "lock",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "HTTPS only",
+            "body": "The app and plugin talk only over your site's HTTPS address. The plugin refuses anything else."
+          },
+          {
+            "icon": "key",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Signed requests",
+            "body": "Every request is signed with HMAC-SHA256. The secret itself is never sent."
+          },
+          {
+            "icon": "file",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Every file checked",
+            "body": "Each file is checked against its SHA-256 checksum before anything changes."
+          },
+          {
+            "icon": "code",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Restricted SQL",
+            "body": "Only CREATE TABLE and INSERT statements from a package are allowed to run."
+          },
+          {
+            "icon": "shield",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Guessing blocked",
+            "body": "30 failed attempts in 5 minutes blocks that address for 15 minutes."
+          },
+          {
+            "icon": "eye_off",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "No tracking",
+            "body": "No analytics, no telemetry. Secrets stay in Windows or your Linux keyring."
+          }
+        ],
         "requirements": {
           "kicker": "Requirements",
           "title": "What you need.",
@@ -350,6 +518,35 @@
           "title": "The desktop app.",
           "lead": "Pick the build for your system. macOS isn't supported yet."
         },
+        "builds": [
+          {
+            "icon": "windows",
+            "visual": "windows",
+            "badge": "Most people",
+            "link_label": "Download for Windows",
+            "link_url": "",
+            "title": "Windows",
+            "body": "64-bit. The installer isn't code-signed yet, so the first time Windows shows a SmartScreen warning: choose More info, then Run anyway."
+          },
+          {
+            "icon": "terminal",
+            "visual": "deb",
+            "badge": "",
+            "link_label": "Download .deb",
+            "link_url": "",
+            "title": "Debian and Ubuntu",
+            "body": "Install with sudo apt install, then open Shipcove from your apps. Needs GNOME Keyring or KWallet."
+          },
+          {
+            "icon": "terminal",
+            "visual": "appimage",
+            "badge": "",
+            "link_label": "Download AppImage",
+            "link_url": "",
+            "title": "Other Linux",
+            "body": "No install needed: make it executable and run it. Needs GNOME Keyring or KWallet."
+          }
+        ],
         "plugin": {
           "kicker": "On your live site",
           "title": "The Shipcove Receiver plugin.",
@@ -426,6 +623,44 @@
           "title": "Four promises.",
           "lead": ""
         },
+        "promises": [
+          {
+            "icon": "shield",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Safe by default",
+            "body": "The live site is backed up first and can be rolled back, and the app says so next to every button that replaces it."
+          },
+          {
+            "icon": "idea",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Plain words",
+            "body": "You shouldn't need to be a developer to publish your own site, so the app names things by what they mean."
+          },
+          {
+            "icon": "file",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Honest about limits",
+            "body": "What has and hasn't been tested is published, and updated with every release."
+          },
+          {
+            "icon": "code",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Open by default",
+            "body": "The app, the engine and the plugin are GPL-2.0-or-later and built in public on GitHub."
+          }
+        ],
         "timeline_head": {
           "kicker": "The story so far",
           "title": "Shipped in public.",
@@ -470,6 +705,44 @@
           "title": "Where to reach us.",
           "lead": ""
         },
+        "ways": [
+          {
+            "icon": "bug",
+            "visual": "",
+            "badge": "",
+            "link_label": "Open a bug report",
+            "link_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
+            "title": "Report a bug",
+            "body": "Include the app and plugin versions, your control panel and any error code starting with shipcove_."
+          },
+          {
+            "icon": "idea",
+            "visual": "",
+            "badge": "",
+            "link_label": "Request a feature",
+            "link_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
+            "title": "Suggest a feature",
+            "body": "Tell us the problem you want solved, not only the solution you have in mind."
+          },
+          {
+            "icon": "lock",
+            "visual": "",
+            "badge": "",
+            "link_label": "Report privately",
+            "link_url": "https://github.com/sayandey18/shipcove/security/advisories/new",
+            "title": "Security issue",
+            "body": "Please don't post it in a public issue. Report it privately instead."
+          },
+          {
+            "icon": "mail",
+            "visual": "email",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "Everything else",
+            "body": "Partnerships, hosting companies, press and anything that isn't a bug."
+          }
+        ],
         "form_head": {
           "kicker": "Send a message",
           "title": "We read every message.",
@@ -531,313 +804,38 @@
           {
             "text": "This website only collects what you send through the contact form."
           }
+        ],
+        "storage": [
+          {
+            "icon": "",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "On your computer",
+            "body": "Your Studio sites, target hosts and settings. Key secrets are encrypted by Windows for your account, or with a key in your Linux keyring."
+          },
+          {
+            "icon": "",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "On your server",
+            "body": "Access keys (encrypted with your site's WordPress keys), publish history and logs, the 3 newest backups, and IP addresses of recent failed sign-in attempts, kept briefly to block guessing."
+          },
+          {
+            "icon": "",
+            "visual": "",
+            "badge": "",
+            "link_label": "",
+            "link_url": "",
+            "title": "In transit",
+            "body": "Packages go directly from your computer to your server over HTTPS. They never pass through us."
+          }
         ]
       }
     }
-  },
-  "cards": {
-    "home-features": [
-      {
-        "icon": "",
-        "visual": "progress",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Watch every step, live",
-        "body": "Export, upload, checks, import, URL rewrite, backup and switch-over, each with its own status. Cancel at any point before the switch."
-      },
-      {
-        "icon": "",
-        "visual": "backup",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Backup before every publish",
-        "body": "The live database and folders are saved first. The 3 newest backups stay on your server."
-      },
-      {
-        "icon": "",
-        "visual": "accounts",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Live accounts kept",
-        "body": "Users and passwords on the live site stay as they are by default."
-      },
-      {
-        "icon": "",
-        "visual": "rollback",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "One-click rollback",
-        "body": "Every publish and rollback is recorded on your server. Changed your mind? Undo it from History, or undo the undo."
-      },
-      {
-        "icon": "",
-        "visual": "urls",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "URLs rewritten, even in serialized data",
-        "body": "Widgets, page builders and plugin settings keep working, because string lengths are fixed without ever unserializing your data."
-      },
-      {
-        "icon": "",
-        "visual": "sqlite",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "SQLite to MySQL",
-        "body": "Studio sites run on SQLite. Shipcove converts the database for your live MySQL or MariaDB server."
-      },
-      {
-        "icon": "",
-        "visual": "resumable",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Big sites, resumable",
-        "body": "Packages upload in chunks. A dropped connection picks up where it stopped."
-      },
-      {
-        "icon": "",
-        "visual": "holding",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Visitors see a holding page",
-        "body": "While the switch happens, visitors get a short maintenance page instead of a half-updated site."
-      },
-      {
-        "icon": "",
-        "visual": "swap",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "A swap, not a slow overwrite",
-        "body": "New tables load beside the live ones, then switch in within seconds. Permalinks are rebuilt after."
-      }
-    ],
-    "home-steps": [
-      {
-        "icon": "",
-        "visual": "receiver",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Install the receiver",
-        "body": "Add the free Shipcove Receiver plugin to your live site and create an access key under Settings → Shipcove."
-      },
-      {
-        "icon": "",
-        "visual": "connect",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Connect the app",
-        "body": "Paste the connection string into Target hosts and test it. The secret stays encrypted on your computer."
-      },
-      {
-        "icon": "",
-        "visual": "publish",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Publish to live site",
-        "body": "Pick your Studio site and click once. If you change your mind, roll back from History."
-      }
-    ],
-    "home-security": [
-      {
-        "icon": "lock",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "HTTPS only",
-        "body": "The app and plugin talk only over your site's HTTPS address. The plugin refuses anything else."
-      },
-      {
-        "icon": "key",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Signed requests",
-        "body": "Every request is signed with HMAC-SHA256. The secret itself is never sent."
-      },
-      {
-        "icon": "file",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Every file checked",
-        "body": "Each file is checked against its SHA-256 checksum before anything changes."
-      },
-      {
-        "icon": "code",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Restricted SQL",
-        "body": "Only CREATE TABLE and INSERT statements from a package are allowed to run."
-      },
-      {
-        "icon": "shield",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Guessing blocked",
-        "body": "30 failed attempts in 5 minutes blocks that address for 15 minutes."
-      },
-      {
-        "icon": "eye_off",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "No tracking",
-        "body": "No analytics, no telemetry. Secrets stay in Windows or your Linux keyring."
-      }
-    ],
-    "download-builds": [
-      {
-        "icon": "windows",
-        "visual": "windows",
-        "badge": "Most people",
-        "link_label": "Download for Windows",
-        "link_url": "",
-        "title": "Windows",
-        "body": "64-bit. The installer isn't code-signed yet, so the first time Windows shows a SmartScreen warning: choose More info, then Run anyway."
-      },
-      {
-        "icon": "terminal",
-        "visual": "deb",
-        "badge": "",
-        "link_label": "Download .deb",
-        "link_url": "",
-        "title": "Debian and Ubuntu",
-        "body": "Install with sudo apt install, then open Shipcove from your apps. Needs GNOME Keyring or KWallet."
-      },
-      {
-        "icon": "terminal",
-        "visual": "appimage",
-        "badge": "",
-        "link_label": "Download AppImage",
-        "link_url": "",
-        "title": "Other Linux",
-        "body": "No install needed: make it executable and run it. Needs GNOME Keyring or KWallet."
-      }
-    ],
-    "about-promises": [
-      {
-        "icon": "shield",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Safe by default",
-        "body": "The live site is backed up first and can be rolled back, and the app says so next to every button that replaces it."
-      },
-      {
-        "icon": "idea",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Plain words",
-        "body": "You shouldn't need to be a developer to publish your own site, so the app names things by what they mean."
-      },
-      {
-        "icon": "file",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Honest about limits",
-        "body": "What has and hasn't been tested is published, and updated with every release."
-      },
-      {
-        "icon": "code",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Open by default",
-        "body": "The app, the engine and the plugin are GPL-2.0-or-later and built in public on GitHub."
-      }
-    ],
-    "contact-ways": [
-      {
-        "icon": "bug",
-        "visual": "",
-        "badge": "",
-        "link_label": "Open a bug report",
-        "link_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
-        "title": "Report a bug",
-        "body": "Include the app and plugin versions, your control panel and any error code starting with shipcove_."
-      },
-      {
-        "icon": "idea",
-        "visual": "",
-        "badge": "",
-        "link_label": "Request a feature",
-        "link_url": "https://github.com/sayandey18/shipcove/issues/new/choose",
-        "title": "Suggest a feature",
-        "body": "Tell us the problem you want solved, not only the solution you have in mind."
-      },
-      {
-        "icon": "lock",
-        "visual": "",
-        "badge": "",
-        "link_label": "Report privately",
-        "link_url": "https://github.com/sayandey18/shipcove/security/advisories/new",
-        "title": "Security issue",
-        "body": "Please don't post it in a public issue. Report it privately instead."
-      },
-      {
-        "icon": "mail",
-        "visual": "email",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "Everything else",
-        "body": "Partnerships, hosting companies, press and anything that isn't a bug."
-      }
-    ],
-    "privacy-storage": [
-      {
-        "icon": "",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "On your computer",
-        "body": "Your Studio sites, target hosts and settings. Key secrets are encrypted by Windows for your account, or with a key in your Linux keyring."
-      },
-      {
-        "icon": "",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "On your server",
-        "body": "Access keys (encrypted with your site's WordPress keys), publish history and logs, the 3 newest backups, and IP addresses of recent failed sign-in attempts, kept briefly to block guessing."
-      },
-      {
-        "icon": "",
-        "visual": "",
-        "badge": "",
-        "link_label": "",
-        "link_url": "",
-        "title": "In transit",
-        "body": "Packages go directly from your computer to your server over HTTPS. They never pass through us."
-      }
-    ]
   },
   "faqs": [
     {
