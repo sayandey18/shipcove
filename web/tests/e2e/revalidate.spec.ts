@@ -29,12 +29,13 @@ test("editing a question in WordPress updates the Home page", async ({ page, req
 test("the Shipcove Site settings page sends a test notification and returns to itself", async ({ page }) => {
   const wp = process.env.WORDPRESS_URL ?? "http://localhost:8890";
   await page.goto(`${wp}/wp-login.php`);
-  await page.getByLabel("Username or Email Address").fill("admin");
-  await page.getByLabel("Password").fill("admin");
-  await page.getByRole("button", { name: "Log In" }).click();
+  await page.locator("#user_login").fill("admin");
+  await page.locator("#user_pass").fill("admin");
+  await page.locator("#wp-submit").click();
+  await page.waitForURL(/\/wp-admin\//);
   await page.goto(`${wp}/wp-admin/options-general.php?page=shipcove-site`);
   await page.getByRole("button", { name: "Send a test notification" }).click();
   // A blank admin-post.php page (the old bug) would not return here.
   await expect(page).toHaveURL(/options-general\.php\?page=shipcove-site/);
-  await expect(page.locator("tr", { hasText: "settings" }).last()).toContainText(/Delivered|Failed/);
+  await expect(page.locator("tr", { hasText: "settings" }).first()).toContainText("Delivered");
 });
