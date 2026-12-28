@@ -20,7 +20,7 @@ publish can be rolled back from History.
 | Package | What it is | Language |
 |---|---|---|
 | `plugin/` | Shipcove Receiver, the WordPress plugin installed on the live site. Signed REST API under `shipcove/v1`. | PHP 7.4+ |
-| `engine/` | `@shipcove/engine`: finds Studio sites, exports them, builds and verifies packages, uploads and drives a deploy. Also a CLI. | TypeScript, Node 22.5+ (`node:sqlite`) |
+| `engine/` | `@shipcove/engine`: finds Studio sites, exports them, builds and verifies packages, uploads and drives a deploy. Also a CLI. | TypeScript, Node 24.x (`node:sqlite`) |
 | `app/` | The desktop app for Windows and Linux (Electron 45 + React 19 + Tailwind v4 + Vite). Uses the engine in the main process. | TypeScript |
 | `installer/` | Windows NSIS installer and Linux `.deb` + AppImage (electron-builder). Bundle the plugin ZIP. Not signed (Windows signing can be switched on, see `docs/CODE-SIGNING.md`). | Node scripts |
 | `e2e/` | Docker end-to-end suite: real Studio-style SQLite source, real Apache/PHP/MySQL target behind TLS. | Node + PHP |
@@ -186,7 +186,7 @@ file or `DESIGN.md`, Shipcove's rules win.
 
 ## Setup and commands
 
-Needs Node 22 (22.5 or newer), PHP 8.x with Composer for the plugin, and Docker
+Needs Node 24.x, PHP 8.x with Composer for the plugin, and Docker
 Compose v2 for the end-to-end suite. All commands below were run on this
 repository and pass.
 

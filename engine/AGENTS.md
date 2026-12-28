@@ -41,7 +41,7 @@ Rules for `@shipcove/engine`. Read the root `AGENTS.md` and `docs/PROTOCOL.md` f
   receiver's rules. If you change what is packaged, update PROTOCOL.md §4.3
   and add a test in `test/package.test.ts`.
 - TypeScript is strict with `noUncheckedIndexedAccess`; CommonJS output
-  (`module: Node16`). Node 22.5+ (`node:sqlite`).
+  (`module: Node16`). Node 24.x (`node:sqlite`).
 - The engine version (`src/version.ts`, `package.json`) stays `0.1.0`; the
   product version lives in `app/package.json`.
 - `allowScripts` in `package.json` lists the dependencies whose install

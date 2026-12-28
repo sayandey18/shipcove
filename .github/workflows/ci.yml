@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
   # No code-signing certificate is configured; stop electron-builder from
   # searching the runner for one.
   CSC_IDENTITY_AUTO_DISCOVERY: "false"

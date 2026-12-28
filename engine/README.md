@@ -9,8 +9,8 @@ It is a Node.js library (the Electron app in `/app` imports it) with a small
 command-line tool for testing and scripting. It speaks the wire protocol in
 `docs/PROTOCOL.md` (v1).
 
-Requires Node.js 22.5 or newer (it uses the built-in `node:sqlite`). Electron
-36+ ships a new enough Node.
+Requires Node.js 24.x (it uses the built-in `node:sqlite`). Electron 45 ships
+Node 24.
 
 ## Using it from code
 
