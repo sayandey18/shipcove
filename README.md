@@ -539,7 +539,6 @@ Shipcove/
 │   └── tools/            Test helpers (package maker, protocol client)
 ├── installer/            Windows installer and Linux packages (electron-builder) and their scripts
 ├── e2e/                  Docker end-to-end suite (Studio-style source, HTTPS target)
-├── web/                  The public website: Next.js front end and its headless WordPress plugin
 ├── brand/                Logo master (SVG) and the script that makes every icon
 ├── docs/                 User guides, protocol, security, release notes, design reference
 ├── .github/              CI and release workflows, pull request and issue templates
