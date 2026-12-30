@@ -25,7 +25,7 @@ here so Claude Code loads it automatically:
 - Anthropic's official review and design tools are also in `.claude/`
   (Apache 2.0, see `.claude/THIRD_PARTY_NOTICES.md`):
   - Skills: `frontend-design` (visual direction and UI copy where DESIGN.md
-    or `web/AGENTS.md` leave room) and `claude-md-improver` (audit CLAUDE.md
+    leaves room) and `claude-md-improver` (audit CLAUDE.md
     and AGENTS.md files).
   - Commands: `/code-review` (high-signal review of a pull request; posts to
     GitHub only with `--comment`), `/review-pr` (runs the review agents on
