@@ -5,7 +5,7 @@
 # Shipcove
 
 **Publish a WordPress Studio site to your live WordPress site in one click.**<br>
-Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host.
+Over HTTPS, with a backup first and one-click rollback. No SSH or FTP; for PHP 7.4+ and HTTPS hosts.
 
 [![CI](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml)
 [![End-to-end tests](https://img.shields.io/github/check-runs/sayandey18/shipcove/main?nameFilter=End-to-end%20%28sqlite-v3-mysql8-app%29&label=end-to-end%20tests)](https://github.com/sayandey18/shipcove/actions/workflows/ci.yml)
@@ -25,6 +25,7 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 ![Electron 45](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
+[Website](https://shipcove.me) ·
 [Download](https://github.com/sayandey18/shipcove/releases) ·
 [Setup guide](docs/SETUP.md) ·
 [Troubleshooting](docs/TROUBLESHOOTING.md) ·
@@ -34,11 +35,15 @@ Over HTTPS, with a backup first and one-click rollback. No SSH, no FTP, any host
 </div>
 
 > [!IMPORTANT]
-> Shipcove is in **test releases** (every release so far is a GitHub
-> pre-release). It has published to a real Plesk server, but it has not been
-> tried yet on cPanel or other control panels, or with a real WordPress Studio
-> install. Try your first publish on a test site, not your live one. Publishing
-> **replaces** the live site's content; see [Known limitations](#known-limitations).
+> Shipcove is in **test releases** (every release so far, including
+> `v0.9.1`, is a GitHub pre-release). Core publishing was tried by hand on
+> Plesk, cPanel and Rocket.net before the newer features were added. Pull from
+> live was tried by hand on Windows with a development build. Files-only/database-only,
+> changed-files-only and Don't publish have only automated tests. Still, try
+> your first publish on a test site, not your live one. Publishing **replaces**
+> the live site's content (with options to keep live users, comments,
+> WooCommerce HPOS orders or supported form entries); see
+> [Known limitations](#known-limitations).
 
 ## Contents
 
@@ -73,6 +78,16 @@ over a signed HTTPS API:
 |---|---|---|
 | **Shipcove** (desktop app) | Your Windows or Linux computer | Finds your Studio sites, packages one up, uploads it and drives the publish. |
 | **Shipcove Receiver** (WordPress plugin) | Your live site | Checks the package, backs up the live site, swaps the new version in, and can roll it back. |
+
+### Screenshots
+
+<!-- TODO: Replace or add a 20-second demo GIF here once recorded (e.g., docs/design/demo.gif) -->
+
+| Publish from Studio | History and one-click rollback | Receiver plugin in WordPress |
+|---|---|---|
+| ![Publish screen](docs/design/studio-frame/app-1-publish-ready-light.png) | ![History screen](docs/design/studio-frame/app-4-history.png) | ![Plugin status](docs/design/studio-frame/plugin-1-status.png) |
+
+More screenshots (including dark theme and Pull from live) are in [docs/design/studio-frame/](docs/design/studio-frame/README.md).
 
 ### Key features
 
@@ -683,9 +698,11 @@ To check a download, put it next to `SHA256SUMS` and run
 
 The main ones today (full list in [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)):
 
-- **Publishing replaces the live site's content.** Anything added on the live
-  site since the last publish (orders, comments, form entries, new users) is
-  overwritten. There is no merge or selective sync.
+- **Publishing replaces the live site's content.** Posts, pages, products and
+  settings come from Studio. Production's user accounts are kept by default,
+  and comments, WooCommerce HPOS orders and supported form entries (Gravity
+  Forms, Formidable, WPForms) can be kept per publish, but there is no
+  row-by-row merge.
 - **Windows and Linux (64-bit) only** for the desktop app, no macOS. The Windows
   installer and the Linux packages are not signed yet.
 - **Single-site WordPress only;** multisite is refused.
